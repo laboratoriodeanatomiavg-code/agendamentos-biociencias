@@ -1,0 +1,717 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowRight,
+  Copy,
+  Loader2,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { BookingConflictError, type BookingInput } from '../hooks/useLabData';
+import type {
+  Booking,
+  BookingStatus,
+  CatalogItem,
+  CatalogItemType,
+  Cronograma,
+  Lab,
+  LabCategory,
+  Sector,
+  TimeSlot,
+} from '../types';
+import { BOOKING_STATUS_OPTIONS } from '../utils/colorPalette';
+import { ConfirmDialog } from './ConfirmDialog';
+import { useToast } from './ToastProvider';
+
+interface BookingModalProps {
+  open: boolean;
+  canEdit: boolean;
+  initialBooking: Booking | null;
+  presetDate?: string;
+  presetSlotId?: string;
+  presetLabId?: string;
+  isDuplicateMode?: boolean;
+  sectors: Sector[];
+  categories: LabCategory[];
+  labs: Lab[];
+  timeSlots: TimeSlot[];
+  catalogItems: CatalogItem[];
+  cronogramas: Cronograma[];
+  autoReallocate: boolean;
+  findFreeLabsForSlot: (
+    dateISO: string,
+    timeSlotId: string,
+    sectorId: string,
+    excludeBookingId?: string
+  ) => Lab[];
+  onSave: (input: BookingInput, existingId?: string) => Promise<Booking>;
+  onDelete: (bookingId: string) => Promise<void>;
+  onQuickAddCatalog: (
+    tipo: CatalogItemType,
+    sectorId: string | null,
+    valor: string
+  ) => Promise<CatalogItem>;
+  onClose: () => void;
+}
+
+export function BookingModal({
+  open,
+  canEdit,
+  initialBooking,
+  presetDate,
+  presetSlotId,
+  presetLabId,
+  isDuplicateMode = false,
+  sectors,
+  categories,
+  labs,
+  timeSlots,
+  catalogItems,
+  cronogramas,
+  autoReallocate,
+  findFreeLabsForSlot,
+  onSave,
+  onDelete,
+  onQuickAddCatalog,
+  onClose,
+}: BookingModalProps) {
+  const { showToast } = useToast();
+
+  const isEditing = Boolean(initialBooking && !isDuplicateMode);
+
+  const categoryById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories]
+  );
+
+  const [data, setData] = useState('');
+  const [timeSlotId, setTimeSlotId] = useState('');
+  const [labId, setLabId] = useState('');
+  const [disciplina, setDisciplina] = useState('');
+  const [professor, setProfessor] = useState('');
+  const [curso, setCurso] = useState('');
+  const [turma, setTurma] = useState('');
+  const [periodoAcademico, setPeriodoAcademico] = useState('');
+  const [tema, setTema] = useState('');
+  const [qtdAlunos, setQtdAlunos] = useState(0);
+  const [status, setStatus] = useState<BookingStatus>('agendada');
+  const [observacoes, setObservacoes] = useState('');
+  const [materiaisText, setMateriaisText] = useState('');
+  const [cronogramaId, setCronogramaId] = useState('');
+
+  const [saving, setSaving] = useState(false);
+  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
+  const [conflictState, setConflictState] = useState<{
+    message: string;
+    freeLabs: Lab[];
+  } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setConflictState(null);
+
+    if (initialBooking) {
+      setData(initialBooking.data);
+      setTimeSlotId(initialBooking.time_slot_id);
+      setLabId(initialBooking.lab_id);
+      setDisciplina(initialBooking.disciplina);
+      setProfessor(initialBooking.professor);
+      setCurso(initialBooking.curso);
+      setTurma(initialBooking.turma);
+      setPeriodoAcademico(initialBooking.periodo_academico || initialBooking.periodo || '');
+      setTema(initialBooking.tema || initialBooking.aula || '');
+      setQtdAlunos(initialBooking.qtd_alunos || 0);
+      setStatus(isDuplicateMode ? 'agendada' : initialBooking.status);
+      setObservacoes(initialBooking.observacoes || '');
+      setMateriaisText((initialBooking.materiais || []).join(', '));
+      setCronogramaId(initialBooking.cronograma_id || '');
+    } else {
+      const defaultLab =
+        labs.find((l) => l.id === presetLabId) || labs.find((l) => l.ativo) || labs[0];
+      const defaultSlot =
+        timeSlots.find((t) => t.id === presetSlotId) || timeSlots[0];
+      setData(presetDate || new Date().toISOString().slice(0, 10));
+      setTimeSlotId(defaultSlot?.id || '');
+      setLabId(defaultLab?.id || '');
+      setDisciplina('');
+      setProfessor('');
+      setCurso('');
+      setTurma('');
+      setPeriodoAcademico('');
+      setTema('');
+      setQtdAlunos(0);
+      setStatus('agendada');
+      setObservacoes('');
+      setMateriaisText('');
+      setCronogramaId('');
+    }
+  }, [initialBooking, isDuplicateMode, labs, open, presetDate, presetLabId, presetSlotId, timeSlots]);
+
+  const selectedLab = useMemo(() => labs.find((l) => l.id === labId), [labs, labId]);
+  const selectedCategory = selectedLab ? categoryById.get(selectedLab.category_id) : undefined;
+  const activeSectorId = selectedCategory?.sector_id || sectors[0]?.id || 'anatomia';
+
+  const getOptionsFor = (tipo: CatalogItemType) =>
+    catalogItems
+      .filter((i) => i.tipo === tipo && (!i.sector_id || i.sector_id === activeSectorId))
+      .map((i) => i.valor);
+
+  const professorOptions = useMemo(() => getOptionsFor('professor'), [catalogItems, activeSectorId]);
+  const disciplineOptions = useMemo(() => getOptionsFor('disciplina'), [catalogItems, activeSectorId]);
+  const courseOptions = useMemo(() => getOptionsFor('curso'), [catalogItems, activeSectorId]);
+  const turmaOptions = useMemo(() => getOptionsFor('turma'), [catalogItems, activeSectorId]);
+  const themeOptions = useMemo(() => getOptionsFor('conteudo'), [catalogItems, activeSectorId]);
+  const materialOptions = useMemo(() => getOptionsFor('material'), [catalogItems, activeSectorId]);
+
+  const submitWithLab = async (targetLabId: string) => {
+    const targetLab = labs.find((l) => l.id === targetLabId);
+    const targetSlot = timeSlots.find((s) => s.id === timeSlotId);
+    if (!targetLab || !targetSlot || !data) {
+      showToast('warning', 'Dados obrigatórios', 'Preencha data, horário e laboratório.');
+      return;
+    }
+
+    const cat = categoryById.get(targetLab.category_id);
+    const sectorId = cat?.sector_id || activeSectorId;
+
+    // Se laboratório estiver inativo e auto_reallocate ativo, sugere livre automaticamente
+    if (!targetLab.ativo && autoReallocate) {
+      const freeLabs = findFreeLabsForSlot(data, targetSlot.id, sectorId, isEditing ? initialBooking?.id : undefined);
+      if (freeLabs.length > 0) {
+        setConflictState({
+          message: `O laboratório "${targetLab.nome}" está desativado/bloqueado. Sugerimos realocar para um laboratório livre do mesmo setor:`,
+          freeLabs,
+        });
+        return;
+      }
+    }
+
+    const materiais = materiaisText
+      .split(/[,;\n]/)
+      .map((m) => m.trim())
+      .filter(Boolean);
+
+    const payload: BookingInput = {
+      data,
+      shift: targetSlot.shift,
+      time_slot_id: targetSlot.id,
+      categoria: targetLab.category_id,
+      lab_id: targetLab.id,
+      lab_nome: targetLab.nome,
+      disciplina: disciplina.trim(),
+      professor: professor.trim(),
+      curso: curso.trim(),
+      turma: turma.trim(),
+      periodo: targetSlot.rotulo,
+      periodo_academico: periodoAcademico.trim(),
+      aula: tema.trim(),
+      tema: tema.trim(),
+      qtd_alunos: Math.max(0, Number(qtdAlunos) || 0),
+      status,
+      observacoes: observacoes.trim(),
+      materiais,
+      cronograma_id: cronogramaId || null,
+      sector_id: sectorId,
+    };
+
+    setSaving(true);
+    setConflictState(null);
+    try {
+      await onSave(payload, isEditing ? initialBooking?.id : undefined);
+      showToast('success', isEditing ? 'Agendamento atualizado' : 'Aula agendada com sucesso');
+      onClose();
+    } catch (err) {
+      if (err instanceof BookingConflictError) {
+        setConflictState({
+          message: err.message,
+          freeLabs: err.freeLabs,
+        });
+        showToast('warning', 'Conflito de horário', err.message);
+      } else {
+        showToast('error', 'Erro ao salvar', err instanceof Error ? err.message : '');
+      }
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!canEdit) return;
+    await submitWithLab(labId);
+  };
+
+  const handleQuickAdd = async (tipo: CatalogItemType, value: string) => {
+    if (!value.trim()) return;
+    try {
+      await onQuickAddCatalog(tipo, activeSectorId, value.trim());
+      showToast('success', 'Item adicionado aos cadastros', value.trim());
+    } catch (err) {
+      showToast('error', 'Não foi possível cadastrar', err instanceof Error ? err.message : '');
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!initialBooking) return;
+    try {
+      await onDelete(initialBooking.id);
+      showToast('success', 'Agendamento excluído');
+      onClose();
+    } catch (err) {
+      showToast('error', 'Falha ao excluir', err instanceof Error ? err.message : '');
+    }
+  };
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-4 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              {isEditing
+                ? 'Editar Agendamento'
+                : isDuplicateMode
+                  ? 'Duplicar Agendamento'
+                  : 'Novo Agendamento'}
+            </p>
+            <h2 className="mt-0.5 text-lg font-bold text-slate-900">
+              {selectedLab ? selectedLab.nome : 'Selecione o laboratório'}
+            </h2>
+          </div>
+
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar janela"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {conflictState && (
+          <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+            <div className="flex items-start gap-2 font-bold">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+              <span>{conflictState.message}</span>
+            </div>
+            {conflictState.freeLabs.length > 0 ? (
+              <div className="mt-3">
+                <p className="font-semibold text-amber-900">
+                  Laboratórios livres do mesmo setor neste horário:
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {conflictState.freeLabs.map((freeLab) => (
+                    <button
+                      key={freeLab.id}
+                      type="button"
+                      disabled={saving}
+                      onClick={() => {
+                        setLabId(freeLab.id);
+                        void submitWithLab(freeLab.id);
+                      }}
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                    >
+                      Mover para {freeLab.nome}
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <p className="mt-2 text-amber-900">
+                Não há outros laboratórios livres neste mesmo setor e horário. Escolha outra data ou
+                horário.
+              </p>
+            )}
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Data</label>
+              <input
+                type="date"
+                required
+                disabled={!canEdit}
+                value={data}
+                onChange={(e) => setData(e.target.value)}
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm tabular-nums disabled:bg-slate-50"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Turno / Horário</label>
+              <select
+                required
+                disabled={!canEdit}
+                value={timeSlotId}
+                onChange={(e) => setTimeSlotId(e.target.value)}
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+              >
+                {timeSlots.map((slot) => (
+                  <option key={slot.id} value={slot.id}>
+                    {slot.shift.toUpperCase()} — {slot.rotulo}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Laboratório</label>
+              <select
+                required
+                disabled={!canEdit}
+                value={labId}
+                onChange={(e) => setLabId(e.target.value)}
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+              >
+                {labs
+                  .filter((l) => l.ativo || l.id === labId)
+                  .map((lab) => {
+                    const cat = categoryById.get(lab.category_id);
+                    return (
+                      <option key={lab.id} value={lab.id}>
+                        {lab.nome} ({cat?.nome || ''})
+                      </option>
+                    );
+                  })}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-slate-700">Professor(a)</label>
+                {canEdit && professor.trim() && !professorOptions.includes(professor.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickAdd('professor', professor)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                  >
+                    <Plus className="h-3 w-3" /> Salvar no catálogo
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                list="catalog-professors"
+                disabled={!canEdit}
+                value={professor}
+                onChange={(e) => setProfessor(e.target.value)}
+                placeholder="Nome do docente"
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
+              />
+              <datalist id="catalog-professors">
+                {professorOptions.map((opt) => (
+                  <option key={opt} value={opt} />
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-slate-700">Disciplina</label>
+                {canEdit && disciplina.trim() && !disciplineOptions.includes(disciplina.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickAdd('disciplina', disciplina)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                  >
+                    <Plus className="h-3 w-3" /> Salvar no catálogo
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                list="catalog-disciplines"
+                disabled={!canEdit}
+                value={disciplina}
+                onChange={(e) => setDisciplina(e.target.value)}
+                placeholder="Nome da disciplina"
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
+              />
+              <datalist id="catalog-disciplines">
+                {disciplineOptions.map((opt) => (
+                  <option key={opt} value={opt} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-slate-700">Curso</label>
+                {canEdit && curso.trim() && !courseOptions.includes(curso.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickAdd('curso', curso)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                  >
+                    <Plus className="h-3 w-3" /> Salvar
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                list="catalog-courses"
+                disabled={!canEdit}
+                value={curso}
+                onChange={(e) => setCurso(e.target.value)}
+                placeholder="Ex.: Medicina"
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
+              />
+              <datalist id="catalog-courses">
+                {courseOptions.map((opt) => (
+                  <option key={opt} value={opt} />
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-slate-700">Turma</label>
+                {canEdit && turma.trim() && !turmaOptions.includes(turma.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickAdd('turma', turma)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                  >
+                    <Plus className="h-3 w-3" /> Salvar
+                  </button>
+                )}
+              </div>
+              <input
+                type="text"
+                list="catalog-turmas"
+                disabled={!canEdit}
+                value={turma}
+                onChange={(e) => setTurma(e.target.value)}
+                placeholder="Ex.: MED-2A"
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
+              />
+              <datalist id="catalog-turmas">
+                {turmaOptions.map((opt) => (
+                  <option key={opt} value={opt} />
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Período / Módulo
+              </label>
+              <input
+                type="text"
+                disabled={!canEdit}
+                value={periodoAcademico}
+                onChange={(e) => setPeriodoAcademico(e.target.value)}
+                placeholder="Ex.: 2º Período"
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <label className="block text-xs font-semibold text-slate-700">
+                Tema / Conteúdo da Aula
+              </label>
+              {canEdit && tema.trim() && !themeOptions.includes(tema.trim()) && (
+                <button
+                  type="button"
+                  onClick={() => void handleQuickAdd('conteudo', tema)}
+                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                >
+                  <Plus className="h-3 w-3" /> Salvar conteúdo
+                </button>
+              )}
+            </div>
+            <input
+              type="text"
+              list="catalog-themes"
+              disabled={!canEdit}
+              value={tema}
+              onChange={(e) => setTema(e.target.value)}
+              placeholder="Descreva o roteiro ou prática da aula"
+              className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
+            />
+            <datalist id="catalog-themes">
+              {themeOptions.map((opt) => (
+                <option key={opt} value={opt} />
+              ))}
+            </datalist>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Status</label>
+              <select
+                disabled={!canEdit}
+                value={status}
+                onChange={(e) => setStatus(e.target.value as BookingStatus)}
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+              >
+                {BOOKING_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.id} value={opt.id}>
+                    {opt.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">Qtd. Alunos</label>
+              <input
+                type="number"
+                min={0}
+                disabled={!canEdit}
+                value={qtdAlunos}
+                onChange={(e) => setQtdAlunos(Number(e.target.value))}
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm tabular-nums disabled:bg-slate-50"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Cronograma Vinculado
+              </label>
+              <select
+                disabled={!canEdit}
+                value={cronogramaId}
+                onChange={(e) => setCronogramaId(e.target.value)}
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+              >
+                <option value="">Nenhum</option>
+                {cronogramas.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.titulo}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">
+              Materiais (separados por vírgula ou ponto e vírgula)
+            </label>
+            <input
+              type="text"
+              disabled={!canEdit}
+              value={materiaisText}
+              onChange={(e) => setMateriaisText(e.target.value)}
+              placeholder="Ex.: Microscópios, Lâminas histológicas, EPI"
+              className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
+            />
+            {canEdit && materialOptions.length > 0 && (
+              <div className="mt-1.5 flex flex-wrap gap-1.5">
+                {materialOptions.slice(0, 8).map((mat) => (
+                  <button
+                    key={mat}
+                    type="button"
+                    onClick={() => {
+                      const current = materiaisText
+                        .split(/[,;\n]/)
+                        .map((x) => x.trim())
+                        .filter(Boolean);
+                      if (!current.includes(mat)) {
+                        setMateriaisText([...current, mat].join(', '));
+                      }
+                    }}
+                    className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 text-[11px] text-slate-700 hover:bg-slate-100"
+                  >
+                    + {mat}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700">Observações</label>
+            <textarea
+              rows={2}
+              disabled={!canEdit}
+              value={observacoes}
+              onChange={(e) => setObservacoes(e.target.value)}
+              placeholder="Observações operacionais para técnicos e docentes"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+            <div className="flex items-center gap-2">
+              {canEdit && isEditing && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDeleteOpen(true)}
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    Excluir
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void submitWithLab(labId)}
+                    className="hidden"
+                  />
+                </>
+              )}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="min-h-[44px] rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                {canEdit ? 'Cancelar' : 'Fechar'}
+              </button>
+              {canEdit && (
+                <button
+                  type="submit"
+                  disabled={saving}
+                  className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                >
+                  {saving ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Salvando...
+                    </>
+                  ) : isDuplicateMode ? (
+                    <>
+                      <Copy className="h-4 w-4" />
+                      Criar cópia
+                    </>
+                  ) : (
+                    'Salvar agendamento'
+                  )}
+                </button>
+              )}
+            </div>
+          </div>
+        </form>
+      </div>
+
+      <ConfirmDialog
+        open={confirmDeleteOpen}
+        danger
+        title="Excluir agendamento?"
+        description="Esta ação removerá o agendamento permanentemente do banco de dados Supabase e ficará registrada na auditoria."
+        confirmLabel="Excluir definitivamente"
+        onConfirm={handleDelete}
+        onClose={() => setConfirmDeleteOpen(false)}
+      />
+    </div>
+  );
+}

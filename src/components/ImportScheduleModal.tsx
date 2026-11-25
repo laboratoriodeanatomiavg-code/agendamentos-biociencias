@@ -1,0 +1,812 @@
+import React, { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  FileUp,
+  Loader2,
+  Plus,
+  Sparkles,
+  Table2,
+  Trash2,
+  X,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import type { Booking, Lab, LabCategory, Sector, TimeSlot } from '../types';
+import { useToast } from './ToastProvider';
+
+interface ImportScheduleModalProps {
+  open: boolean;
+  sectors: Sector[];
+  categories: LabCategory[];
+  labs: Lab[];
+  timeSlots: TimeSlot[];
+  bookings: Booking[];
+  onRefreshAll: () => Promise<void>;
+  onClose: () => void;
+}
+
+interface EditableImportRow {
+  localId: string;
+  data: string;
+  time_slot_id: string;
+  lab_id: string;
+  disciplina: string;
+  curso: string;
+  turma: string;
+  professor: string;
+  tema: string;
+  materiaisText: string;
+  observacoes: string;
+}
+
+interface BatchReport {
+  inserted_count: number;
+  conflicted_count: number;
+  ignored_count: number;
+  conflicted_items: { data?: string; lab_nome?: string; tema?: string; ocupado_por?: string }[];
+  ignored_items: { data?: string; tema?: string; motivo?: string }[];
+}
+
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+function normalizeDateToISO(raw: string): string {
+  const s = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const brMatch = s.match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?$/);
+  if (brMatch) {
+    const dd = brMatch[1].padStart(2, '0');
+    const mm = brMatch[2].padStart(2, '0');
+    let yyyy = brMatch[3] || String(new Date().getFullYear());
+    if (yyyy.length === 2) yyyy = `20${yyyy}`;
+    return `${yyyy}-${mm}-${dd}`;
+  }
+  return '';
+}
+
+function matchTimeSlot(turno: string, horario: string, timeSlots: TimeSlot[]): string {
+  const h = horario.toLowerCase();
+  const t = turno.toLowerCase();
+  const byExactHour = timeSlots.find(
+    (slot) => h.includes(slot.horario.toLowerCase()) || slot.rotulo.toLowerCase().includes(h)
+  );
+  if (byExactHour) return byExactHour.id;
+  if (h.includes('12')) return timeSlots.find((s) => s.horario.includes('12'))?.id || timeSlots[0]?.id || '';
+  if (h.includes('18')) return timeSlots.find((s) => s.horario.includes('18'))?.id || timeSlots[0]?.id || '';
+  if (h.includes('19')) return timeSlots.find((s) => s.shift === 'noite' && !s.extra)?.id || timeSlots[0]?.id || '';
+  if (h.includes('14') || t.includes('tarde')) {
+    return timeSlots.find((s) => s.shift === 'tarde')?.id || timeSlots[0]?.id || '';
+  }
+  if (t.includes('noite')) {
+    return timeSlots.find((s) => s.shift === 'noite' && !s.extra)?.id || timeSlots[0]?.id || '';
+  }
+  return timeSlots.find((s) => s.shift === 'manha' && !s.extra)?.id || timeSlots[0]?.id || '';
+}
+
+function matchLab(rawLab: string, sectorLabs: Lab[]): string {
+  const q = rawLab.trim().toLowerCase();
+  if (!q) return sectorLabs[0]?.id || '';
+  const exact = sectorLabs.find((l) => l.nome.toLowerCase() === q);
+  if (exact) return exact.id;
+  const partial = sectorLabs.find(
+    (l) => l.nome.toLowerCase().includes(q) || q.includes(l.nome.toLowerCase())
+  );
+  return partial?.id || sectorLabs[0]?.id || '';
+}
+
+export function ImportScheduleModal({
+  open,
+  sectors,
+  categories,
+  labs,
+  timeSlots,
+  bookings,
+  onRefreshAll,
+  onClose,
+}: ImportScheduleModalProps) {
+  const { showToast } = useToast();
+
+  const [step, setStep] = useState<'input' | 'preview' | 'report'>('input');
+  const [sectorId, setSectorId] = useState(sectors[0]?.id || 'anatomia');
+  const [titulo, setTitulo] = useState('');
+  const [pastedText, setPastedText] = useState('');
+  const [file, setFile] = useState<File | null>(null);
+  const [saveOriginalFile, setSaveOriginalFile] = useState(true);
+
+  const [analyzing, setAnalyzing] = useState(false);
+  const [savingBatch, setSavingBatch] = useState(false);
+  const [aiErrorNotice, setAiErrorNotice] = useState<string | null>(null);
+  const [rows, setRows] = useState<EditableImportRow[]>([]);
+  const [report, setReport] = useState<BatchReport | null>(null);
+
+  const categoryById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories]
+  );
+
+  const sectorLabs = useMemo(() => {
+    return labs.filter((l) => {
+      if (!l.ativo) return false;
+      const cat = categoryById.get(l.category_id);
+      return cat?.sector_id === sectorId;
+    });
+  }, [labs, categoryById, sectorId]);
+
+  const activeBookingsMap = useMemo(() => {
+    const map = new Map<string, Booking>();
+    for (const b of bookings) {
+      if (b.status !== 'cancelada') {
+        map.set(`${b.data}__${b.time_slot_id}__${b.lab_id}`, b);
+      }
+    }
+    return map;
+  }, [bookings]);
+
+  if (!open) return null;
+
+  const readFileAsBase64 = (targetFile: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Falha ao ler o arquivo selecionado.'));
+      reader.readAsDataURL(targetFile);
+    });
+
+  const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if (f.size > MAX_UPLOAD_BYTES) {
+      showToast('error', 'Arquivo acima do limite', 'Limite máximo de 10 MB por arquivo.');
+      e.target.value = '';
+      return;
+    }
+    setFile(f);
+    if (!titulo.trim()) {
+      setTitulo(f.name.replace(/\.[^.]+$/, ''));
+    }
+  };
+
+  const handleAnalyzeWithGemini = async () => {
+    if (!supabase) return;
+    if (!file && !pastedText.trim()) {
+      showToast('warning', 'Envie um arquivo ou cole o texto', 'Nenhum conteúdo informado.');
+      return;
+    }
+
+    setAnalyzing(true);
+    setAiErrorNotice(null);
+
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error('Sessão expirada. Faça login novamente.');
+
+      const fileBase64 = file ? await readFileAsBase64(file) : undefined;
+      const sectorName = sectors.find((s) => s.id === sectorId)?.nome || sectorId;
+
+      const res = await fetch('/api/parse-schedule', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          fileName: file?.name,
+          mimeType: file?.type,
+          fileBase64,
+          pastedText: pastedText.trim(),
+          sectorName,
+          availableLabs: sectorLabs.map((l) => l.nome),
+          availableTimeSlots: timeSlots.map((t) => `${t.shift} ${t.rotulo}`),
+        }),
+      });
+
+      const data = (await res.json()) as {
+        error?: string;
+        code?: string;
+        extractedText?: string;
+        metadata?: { titulo?: string };
+        aulas?: {
+          data: string;
+          turno: string;
+          horario: string;
+          disciplina: string;
+          curso: string;
+          turma: string;
+          tema: string;
+          professor: string;
+          laboratorio: string;
+          materiais: string[];
+          observacoes: string;
+        }[];
+      };
+
+      if (!res.ok) {
+        if (data.extractedText && !pastedText.trim()) {
+          setPastedText(data.extractedText);
+        }
+        setAiErrorNotice(data.error || 'Falha ao processar com IA.');
+        showToast('warning', 'Atenção na extração IA', data.error || '');
+        return;
+      }
+
+      if (!titulo.trim() && data.metadata?.titulo) {
+        setTitulo(data.metadata.titulo);
+      }
+
+      const mapped: EditableImportRow[] = (data.aulas || []).map((a, idx) => ({
+        localId: `${Date.now()}-${idx}`,
+        data: normalizeDateToISO(a.data),
+        time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
+        lab_id: matchLab(a.laboratorio, sectorLabs),
+        disciplina: a.disciplina || '',
+        curso: a.curso || '',
+        turma: a.turma || '',
+        professor: a.professor || '',
+        tema: a.tema || '',
+        materiaisText: (a.materiais || []).join(', '),
+        observacoes: a.observacoes || '',
+      }));
+
+      if (mapped.length === 0) {
+        setAiErrorNotice('Nenhuma aula foi identificada automaticamente. Tente colar a tabela e usar o parser manual.');
+        return;
+      }
+
+      setRows(mapped);
+      setStep('preview');
+      showToast('success', `${mapped.length} aula(s) extraída(s)`, 'Revise antes de gravar.');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro desconhecido.';
+      setAiErrorNotice(msg);
+      showToast('error', 'Erro na importação', msg);
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  // Fallback manual: cada linha com colunas separadas por TAB, ; ou | (Data | Horário | Lab | Disciplina | Professor | Turma | Tema | Materiais)
+  const handleManualTableParse = () => {
+    const lines = pastedText
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    if (lines.length === 0) {
+      showToast('warning', 'Cole os dados da tabela primeiro');
+      return;
+    }
+
+    const parsed: EditableImportRow[] = [];
+    lines.forEach((line, idx) => {
+      const sep = line.includes('\t') ? '\t' : line.includes(';') ? ';' : '|';
+      const cols = line.split(sep).map((c) => c.trim());
+      if (cols.length < 2) return;
+      const iso = normalizeDateToISO(cols[0]);
+      if (!iso && idx === 0 && /data|dia|date/i.test(cols[0])) return; // ignora cabeçalho
+
+      parsed.push({
+        localId: `manual-${Date.now()}-${idx}`,
+        data: iso,
+        time_slot_id: matchTimeSlot('', cols[1] || '', timeSlots),
+        lab_id: matchLab(cols[2] || '', sectorLabs),
+        disciplina: cols[3] || '',
+        professor: cols[4] || '',
+        turma: cols[5] || '',
+        curso: cols[6] || '',
+        tema: cols[7] || cols[3] || line,
+        materiaisText: cols[8] || '',
+        observacoes: '',
+      });
+    });
+
+    if (parsed.length === 0) {
+      showToast(
+        'warning',
+        'Formato não reconhecido',
+        'Use colunas separadas por TAB ou ponto e vírgula: Data; Horário; Laboratório; Disciplina; Professor; Turma; Curso; Tema'
+      );
+      return;
+    }
+
+    setRows(parsed);
+    setStep('preview');
+  };
+
+  const updateRow = (localId: string, patch: Partial<EditableImportRow>) => {
+    setRows((prev) => prev.map((r) => (r.localId === localId ? { ...r, ...patch } : r)));
+  };
+
+  const handleConfirmBatch = async () => {
+    if (!supabase || rows.length === 0) return;
+
+    setSavingBatch(true);
+    let uploadedPath: string | null = null;
+
+    try {
+      if (file && saveOriginalFile) {
+        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        uploadedPath = `${sectorId}/${Date.now()}_${safeName}`;
+        const { error: uploadErr } = await supabase.storage
+          .from('cronogramas')
+          .upload(uploadedPath, file, {
+            contentType: file.type || 'application/octet-stream',
+            upsert: false,
+          });
+        if (uploadErr) {
+          throw new Error(`Falha no upload do arquivo: ${uploadErr.message}`);
+        }
+      }
+
+      const payload = {
+        titulo: titulo.trim() || file?.name || `Cronograma ${new Date().toLocaleDateString('pt-BR')}`,
+        sector_id: sectorId,
+        disciplina: rows.find((r) => r.disciplina)?.disciplina || '',
+        curso: rows.find((r) => r.curso)?.curso || '',
+        professor: rows.find((r) => r.professor)?.professor || '',
+        turma: rows.find((r) => r.turma)?.turma || '',
+        arquivo_path: uploadedPath,
+        arquivo_nome: file?.name || null,
+        arquivo_tipo: file?.type || null,
+        arquivo_tamanho: file?.size || null,
+        create_cronograma: true,
+        create_bookings: true,
+        items: rows.map((r, idx) => ({
+          ordem: idx + 1,
+          data: r.data,
+          time_slot_id: r.time_slot_id,
+          lab_id: r.lab_id,
+          disciplina: r.disciplina,
+          curso: r.curso,
+          turma: r.turma,
+          professor: r.professor,
+          tema: r.tema,
+          aula: r.tema,
+          materiais: r.materiaisText
+            .split(/[,;\n]/)
+            .map((m) => m.trim())
+            .filter(Boolean),
+          observacoes: r.observacoes,
+          status: 'agendada',
+        })),
+      };
+
+      const { data, error } = await supabase.rpc('import_schedule_batch', {
+        p_payload: payload,
+      });
+
+      if (error) {
+        if (uploadedPath) {
+          await supabase.storage.from('cronogramas').remove([uploadedPath]);
+        }
+        throw new Error(error.message);
+      }
+
+      const result = data as BatchReport;
+      setReport(result);
+      setStep('report');
+      await onRefreshAll();
+      showToast(
+        'success',
+        'Importação concluída',
+        `${result.inserted_count} aula(s) agendada(s) em transação única.`
+      );
+    } catch (err) {
+      showToast('error', 'Erro ao gravar lote', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingBatch(false);
+    }
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-4 backdrop-blur-[1px]"
+      role="dialog"
+      aria-modal="true"
+    >
+      <div className="flex max-h-[92vh] w-full max-w-6xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden">
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <Sparkles className="h-5 w-5 text-amber-600" />
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                Importação Inteligente de Cronograma
+              </h2>
+              <p className="text-xs text-slate-500">
+                Extrai PDF, Word, Excel ou texto colado com Gemini Flash e valida conflitos antes
+                de gravar.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Fechar"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto p-5">
+          {step === 'input' && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Setor de destino
+                  </label>
+                  <select
+                    value={sectorId}
+                    onChange={(e) => setSectorId(e.target.value)}
+                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                  >
+                    {sectors.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Título do cronograma
+                  </label>
+                  <input
+                    type="text"
+                    value={titulo}
+                    onChange={(e) => setTitulo(e.target.value)}
+                    placeholder="Ex.: Anatomia Humana I - 2026.2"
+                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
+                <label className="block text-xs font-semibold text-slate-700">
+                  1. Enviar arquivo (PDF, .docx, .xlsx, .xls, .csv, .txt — máx. 10 MB)
+                </label>
+                <input
+                  type="file"
+                  accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
+                  onChange={handleFilePick}
+                  className="mt-2 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-100"
+                />
+                {file && (
+                  <label className="mt-3 inline-flex items-center gap-2 text-xs text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={saveOriginalFile}
+                      onChange={(e) => setSaveOriginalFile(e.target.checked)}
+                    />
+                    Guardar arquivo original no Banco de Cronogramas (Supabase Storage)
+                  </label>
+                )}
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700">
+                  2. Ou cole o texto / tabela do cronograma
+                </label>
+                <textarea
+                  rows={7}
+                  value={pastedText}
+                  onChange={(e) => setPastedText(e.target.value)}
+                  placeholder="Cole aqui o texto do PDF/Word ou linhas de planilha (Data; Horário; Laboratório; Disciplina; Professor; Turma; Curso; Tema)"
+                  className="mt-1.5 w-full rounded-lg border border-slate-300 p-3 font-mono text-xs leading-relaxed"
+                />
+              </div>
+
+              {aiErrorNotice && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+                  <p className="font-bold">Aviso da extração automática:</p>
+                  <p className="mt-1">{aiErrorNotice}</p>
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={handleManualTableParse}
+                  className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-xs sm:text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                >
+                  <Table2 className="h-4 w-4" />
+                  Processar tabela colada (manual)
+                </button>
+                <button
+                  type="button"
+                  disabled={analyzing}
+                  onClick={() => void handleAnalyzeWithGemini()}
+                  className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 text-xs sm:text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                >
+                  {analyzing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Analisando com Gemini...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4 text-amber-400" />
+                      Extrair com Gemini
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {step === 'preview' && (
+            <div className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Pré-visualização editável ({rows.length} aulas)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Corrija datas, horários, laboratórios ou conflitos antes de confirmar a
+                    gravação transacional.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setRows((prev) => [
+                      ...prev,
+                      {
+                        localId: `new-${Date.now()}`,
+                        data: new Date().toISOString().slice(0, 10),
+                        time_slot_id: timeSlots[0]?.id || '',
+                        lab_id: sectorLabs[0]?.id || '',
+                        disciplina: '',
+                        curso: '',
+                        turma: '',
+                        professor: '',
+                        tema: '',
+                        materiaisText: '',
+                        observacoes: '',
+                      },
+                    ])
+                  }
+                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+                >
+                  <Plus className="h-4 w-4" />
+                  Adicionar linha
+                </button>
+              </div>
+
+              <div className="overflow-x-auto rounded-xl border border-slate-200">
+                <table className="w-full min-w-[1000px] border-collapse text-left text-xs">
+                  <thead className="bg-slate-50 font-semibold uppercase text-slate-500">
+                    <tr className="border-b border-slate-200">
+                      <th className="p-2.5">Data</th>
+                      <th className="p-2.5">Horário</th>
+                      <th className="p-2.5">Laboratório</th>
+                      <th className="p-2.5">Professor</th>
+                      <th className="p-2.5">Disciplina / Turma</th>
+                      <th className="p-2.5">Tema</th>
+                      <th className="p-2.5">Status Prévia</th>
+                      <th className="p-2.5 text-right">Remover</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {rows.map((r) => {
+                      const conflict =
+                        r.data && r.time_slot_id && r.lab_id
+                          ? activeBookingsMap.get(`${r.data}__${r.time_slot_id}__${r.lab_id}`)
+                          : undefined;
+                      const invalid = !r.data || !r.time_slot_id || !r.lab_id;
+
+                      return (
+                        <tr
+                          key={r.localId}
+                          className={
+                            conflict
+                              ? 'bg-amber-50/70'
+                              : invalid
+                                ? 'bg-rose-50/60'
+                                : 'bg-white'
+                          }
+                        >
+                          <td className="p-2">
+                            <input
+                              type="date"
+                              value={r.data}
+                              onChange={(e) => updateRow(r.localId, { data: e.target.value })}
+                              className="min-h-[36px] rounded border border-slate-300 px-2 font-mono text-xs"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <select
+                              value={r.time_slot_id}
+                              onChange={(e) =>
+                                updateRow(r.localId, { time_slot_id: e.target.value })
+                              }
+                              className="min-h-[36px] rounded border border-slate-300 bg-white px-2 text-xs"
+                            >
+                              {timeSlots.map((t) => (
+                                <option key={t.id} value={t.id}>
+                                  {t.shift} · {t.rotulo}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="p-2">
+                            <select
+                              value={r.lab_id}
+                              onChange={(e) => updateRow(r.localId, { lab_id: e.target.value })}
+                              className="min-h-[36px] rounded border border-slate-300 bg-white px-2 text-xs"
+                            >
+                              {sectorLabs.map((l) => (
+                                <option key={l.id} value={l.id}>
+                                  {l.nome}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={r.professor}
+                              onChange={(e) => updateRow(r.localId, { professor: e.target.value })}
+                              placeholder="Professor"
+                              className="w-36 min-h-[36px] rounded border border-slate-300 px-2 text-xs"
+                            />
+                          </td>
+                          <td className="p-2 space-y-1">
+                            <input
+                              type="text"
+                              value={r.disciplina}
+                              onChange={(e) => updateRow(r.localId, { disciplina: e.target.value })}
+                              placeholder="Disciplina"
+                              className="w-40 min-h-[34px] rounded border border-slate-300 px-2 text-xs block"
+                            />
+                            <input
+                              type="text"
+                              value={r.turma}
+                              onChange={(e) => updateRow(r.localId, { turma: e.target.value })}
+                              placeholder="Turma"
+                              className="w-40 min-h-[34px] rounded border border-slate-300 px-2 text-xs block"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              value={r.tema}
+                              onChange={(e) => updateRow(r.localId, { tema: e.target.value })}
+                              placeholder="Tema da aula"
+                              className="w-52 min-h-[36px] rounded border border-slate-300 px-2 text-xs"
+                            />
+                          </td>
+                          <td className="p-2">
+                            {invalid ? (
+                              <span className="font-semibold text-rose-700">Data/Slot ausente</span>
+                            ) : conflict ? (
+                              <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
+                                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                Ocupado ({conflict.professor || conflict.turma || 'outro'})
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                                <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
+                                Livre
+                              </span>
+                            )}
+                          </td>
+                          <td className="p-2 text-right">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setRows((prev) => prev.filter((item) => item.localId !== r.localId))
+                              }
+                              className="inline-flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+                <button
+                  type="button"
+                  onClick={() => setStep('input')}
+                  className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700"
+                >
+                  Voltar
+                </button>
+                <button
+                  type="button"
+                  disabled={savingBatch || rows.length === 0}
+                  onClick={() => void handleConfirmBatch()}
+                  className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                >
+                  {savingBatch ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Gravando em transação...
+                    </>
+                  ) : (
+                    <>
+                      <FileUp className="h-4 w-4" />
+                      Confirmar e Agendar Lote
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {step === 'report' && report && (
+            <div className="space-y-5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
+                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+                  <p className="text-xs font-semibold uppercase text-emerald-700">Inseridos</p>
+                  <p className="mt-1 text-2xl font-bold text-emerald-950">
+                    {report.inserted_count}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
+                  <p className="text-xs font-semibold uppercase text-amber-800">Conflitos</p>
+                  <p className="mt-1 text-2xl font-bold text-amber-950">
+                    {report.conflicted_count}
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <p className="text-xs font-semibold uppercase text-slate-600">Ignorados</p>
+                  <p className="mt-1 text-2xl font-bold text-slate-900">{report.ignored_count}</p>
+                </div>
+              </div>
+
+              {report.conflicted_items && report.conflicted_items.length > 0 && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
+                  <h4 className="text-xs font-bold uppercase text-amber-900">
+                    Aulas que conflitaram com horários já ocupados
+                  </h4>
+                  <ul className="mt-2 space-y-1 text-xs text-amber-950">
+                    {report.conflicted_items.map((c, idx) => (
+                      <li key={idx}>
+                        {c.data} · {c.lab_nome} · {c.tema || 'Sem tema'} — ocupado por{' '}
+                        <strong>{c.ocupado_por}</strong>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {report.ignored_items && report.ignored_items.length > 0 && (
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+                  <h4 className="text-xs font-bold uppercase text-slate-700">Itens ignorados</h4>
+                  <ul className="mt-2 space-y-1 text-xs text-slate-700">
+                    {report.ignored_items.map((ig, idx) => (
+                      <li key={idx}>
+                        {ig.data || 'Sem data'} · {ig.tema || 'Sem tema'} — {ig.motivo}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep('input');
+                    setRows([]);
+                    setReport(null);
+                    onClose();
+                  }}
+                  className="min-h-[44px] rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white"
+                >
+                  Concluir
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

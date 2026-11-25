@@ -1,0 +1,318 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Loader2, Plus, RefreshCw, Shield, UserCheck, UserX } from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { useAuth } from '../contexts/AuthContext';
+import type { AppRole, AppUserRecord } from '../types';
+import { useToast } from './ToastProvider';
+
+const ROLE_LABELS: Record<AppRole, string> = {
+  admin: 'Administrador',
+  coordenador: 'Coordenador',
+  consulta: 'Consulta',
+};
+
+export function UserManagementPanel() {
+  const { isAdmin, sessionUser, refreshDirectory } = useAuth();
+  const { showToast } = useToast();
+
+  const [users, setUsers] = useState<AppUserRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  const [nome, setNome] = useState('');
+  const [papel, setPapel] = useState<AppRole>('coordenador');
+  const [pin, setPin] = useState('');
+
+  const [resetTargetId, setResetTargetId] = useState<string | null>(null);
+  const [resetPin, setResetPin] = useState('');
+
+  const getToken = useCallback(async () => {
+    if (!supabase) return null;
+    const { data } = await supabase.auth.getSession();
+    return data.session?.access_token || null;
+  }, []);
+
+  const loadUsers = useCallback(async () => {
+    if (!isAdmin) return;
+    setLoading(true);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/users', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = (await res.json()) as { users?: AppUserRecord[]; error?: string };
+      if (!res.ok) throw new Error(data.error || 'Falha ao carregar usuários.');
+      setUsers(data.users || []);
+    } catch (err) {
+      showToast('error', 'Erro ao carregar usuários', err instanceof Error ? err.message : '');
+    } finally {
+      setLoading(false);
+    }
+  }, [getToken, isAdmin, showToast]);
+
+  useEffect(() => {
+    void loadUsers();
+  }, [loadUsers]);
+
+  const handleCreateUser = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (nome.trim().length < 2 || pin.trim().length < 4) {
+      showToast('warning', 'Campos inválidos', 'Informe nome (mín. 2) e PIN (mín. 4 caracteres).');
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/users', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ nome: nome.trim(), papel, pin: pin.trim() }),
+      });
+      const data = (await res.json()) as { user?: AppUserRecord; error?: string };
+      if (!res.ok) throw new Error(data.error || 'Erro ao cadastrar usuário.');
+
+      setNome('');
+      setPin('');
+      setPapel('coordenador');
+      showToast('success', 'Usuário cadastrado', `${data.user?.nome} adicionado com sucesso.`);
+      await Promise.all([loadUsers(), refreshDirectory()]);
+    } catch (err) {
+      showToast('error', 'Erro ao criar usuário', err instanceof Error ? err.message : '');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleUpdateUser = async (
+    userId: string,
+    patch: { papel?: AppRole; ativo?: boolean; pin?: string }
+  ) => {
+    setSaving(true);
+    try {
+      const token = await getToken();
+      const res = await fetch('/api/users', {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ id: userId, ...patch }),
+      });
+      const data = (await res.json()) as { user?: AppUserRecord; error?: string };
+      if (!res.ok) throw new Error(data.error || 'Erro ao atualizar usuário.');
+
+      showToast('success', 'Usuário atualizado');
+      setResetTargetId(null);
+      setResetPin('');
+      await Promise.all([loadUsers(), refreshDirectory()]);
+    } catch (err) {
+      showToast('error', 'Falha ao atualizar', err instanceof Error ? err.message : '');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (!isAdmin) return null;
+
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+        <div className="flex items-center gap-2.5">
+          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
+            <Shield className="h-4 w-4" />
+          </div>
+          <div>
+            <h2 className="text-base font-bold text-slate-900">Usuários e Permissões</h2>
+            <p className="text-xs text-slate-500">
+              PINs armazenados com hash bcrypt; troca de papel ou desativação aplica imediatamente
+              via RLS.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => void loadUsers()}
+          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+        >
+          <RefreshCw className="h-3.5 w-3.5" />
+          Atualizar
+        </button>
+      </div>
+
+      <form
+        onSubmit={handleCreateUser}
+        className="mt-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+      >
+        <div className="sm:col-span-5">
+          <label className="block text-xs font-semibold text-slate-700">Nome completo</label>
+          <input
+            type="text"
+            required
+            value={nome}
+            onChange={(e) => setNome(e.target.value)}
+            placeholder="Ex.: Profa. Marina Costa"
+            className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+          />
+        </div>
+        <div className="sm:col-span-3">
+          <label className="block text-xs font-semibold text-slate-700">Papel</label>
+          <select
+            value={papel}
+            onChange={(e) => setPapel(e.target.value as AppRole)}
+            className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+          >
+            <option value="coordenador">Coordenador</option>
+            <option value="consulta">Consulta</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </div>
+        <div className="sm:col-span-2">
+          <label className="block text-xs font-semibold text-slate-700">PIN</label>
+          <input
+            type="password"
+            inputMode="numeric"
+            required
+            minLength={4}
+            maxLength={16}
+            value={pin}
+            onChange={(e) => setPin(e.target.value)}
+            placeholder="4+ dígitos"
+            className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 font-mono text-sm focus:border-slate-900 focus:outline-none"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <button
+            type="submit"
+            disabled={saving}
+            className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" />
+            Adicionar
+          </button>
+        </div>
+      </form>
+
+      <div className="mt-5 overflow-x-auto">
+        {loading ? (
+          <div className="flex items-center gap-2 py-6 text-sm text-slate-500">
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Carregando usuários...
+          </div>
+        ) : (
+          <table className="w-full border-collapse text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <th className="py-2.5 pr-4">Nome</th>
+                <th className="py-2.5 pr-4">Papel</th>
+                <th className="py-2.5 pr-4">Status</th>
+                <th className="py-2.5 text-right">Ações</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {users.map((u) => (
+                <tr key={u.id} className="hover:bg-slate-50/70">
+                  <td className="py-3 pr-4 font-medium text-slate-900">
+                    {u.nome}
+                    {u.id === sessionUser?.id && (
+                      <span className="ml-2 text-xs font-normal text-slate-500">(você)</span>
+                    )}
+                  </td>
+                  <td className="py-3 pr-4">
+                    <select
+                      aria-label={`Papel de ${u.nome}`}
+                      value={u.papel}
+                      disabled={saving}
+                      onChange={(e) =>
+                        void handleUpdateUser(u.id, { papel: e.target.value as AppRole })
+                      }
+                      className="min-h-[36px] rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800"
+                    >
+                      <option value="admin">{ROLE_LABELS.admin}</option>
+                      <option value="coordenador">{ROLE_LABELS.coordenador}</option>
+                      <option value="consulta">{ROLE_LABELS.consulta}</option>
+                    </select>
+                  </td>
+                  <td className="py-3 pr-4 text-xs font-semibold">
+                    {u.ativo ? (
+                      <span className="text-emerald-700">Ativo</span>
+                    ) : (
+                      <span className="text-slate-400">Inativo</span>
+                    )}
+                  </td>
+                  <td className="py-3 text-right">
+                    <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                      {resetTargetId === u.id ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <input
+                            type="password"
+                            inputMode="numeric"
+                            value={resetPin}
+                            onChange={(e) => setResetPin(e.target.value)}
+                            placeholder="Novo PIN"
+                            className="w-24 min-h-[36px] rounded-md border border-slate-300 px-2 font-mono text-xs"
+                          />
+                          <button
+                            type="button"
+                            disabled={saving || resetPin.trim().length < 4}
+                            onClick={() => void handleUpdateUser(u.id, { pin: resetPin.trim() })}
+                            className="min-h-[36px] rounded-md bg-slate-900 px-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                          >
+                            Salvar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setResetTargetId(null);
+                              setResetPin('');
+                            }}
+                            className="min-h-[36px] rounded-md border border-slate-200 px-2 text-xs text-slate-600"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setResetTargetId(u.id);
+                            setResetPin('');
+                          }}
+                          className="min-h-[36px] rounded-md border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          Redefinir PIN
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={() => void handleUpdateUser(u.id, { ativo: !u.ativo })}
+                        className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                      >
+                        {u.ativo ? (
+                          <>
+                            <UserX className="h-3.5 w-3.5 text-rose-600" />
+                            Desativar
+                          </>
+                        ) : (
+                          <>
+                            <UserCheck className="h-3.5 w-3.5 text-emerald-600" />
+                            Reativar
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+    </section>
+  );
+}

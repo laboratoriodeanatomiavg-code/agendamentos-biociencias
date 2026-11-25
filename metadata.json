@@ -1,0 +1,6 @@
+{
+  "name": "Agendamento de Laboratórios de Saúde",
+  "description": "Sistema sincronizado de agendamento de aulas em laboratórios de saúde com importação inteligente de cronogramas e edição em tempo real.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
