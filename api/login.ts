@@ -13,9 +13,16 @@ interface LoginBody {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
 
+  let admin;
   try {
-    const admin = createAdminSupabase();
+    admin = createAdminSupabase();
+  } catch (configErr) {
+    return res.status(500).json({
+      error: `[Configuração Vercel] ${configErr instanceof Error ? configErr.message : 'Variáveis do Supabase ausentes ou inválidas.'}`,
+    });
+  }
 
+  try {
     if (req.method === 'GET') {
       const { count, error: countError } = await admin
         .from('app_users')
@@ -23,8 +30,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (countError) {
         return res.status(500).json({
-          error:
-            'Erro ao consultar tabela app_users no Supabase. Certifique-se de que executou os 4 scripts SQL de migração no SQL Editor do seu projeto Supabase.',
+          error: `[Supabase DB Error] ${JSON.stringify(countError)}. Verifique se executou os 4 scripts SQL no Supabase.`,
         });
       }
 
