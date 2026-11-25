@@ -22,7 +22,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .select('id', { count: 'exact', head: true });
 
       if (countError) {
-        return res.status(500).json({ error: 'Erro ao consultar usuários no Supabase.' });
+        return res.status(500).json({
+          error:
+            'Erro ao consultar tabela app_users no Supabase. Certifique-se de que executou os 4 scripts SQL de migração no SQL Editor do seu projeto Supabase.',
+        });
       }
 
       if ((count ?? 0) === 0) {
