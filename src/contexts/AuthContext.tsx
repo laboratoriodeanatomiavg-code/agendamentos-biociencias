@@ -36,12 +36,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
 
+  const parseApiResponse = async (response: Response): Promise<LoginApiResponse> => {
+    const text = await response.text();
+    let payload: LoginApiResponse = {};
+    try {
+      payload = text ? (JSON.parse(text) as LoginApiResponse) : {};
+    } catch {
+      if (response.status === 429 || text.toLowerCase().includes('rate')) {
+        throw new Error('Limite temporário de requisições excedido. Aguarde alguns segundos antes de tentar novamente.');
+      }
+      throw new Error(`Resposta inesperada do servidor: ${text.slice(0, 140)}`);
+    }
+    return payload;
+  };
+
   const loadDirectory = useCallback(async () => {
     const response = await fetch('/api/login', {
       method: 'GET',
       cache: 'no-store',
     });
-    const payload = (await response.json()) as LoginApiResponse;
+    const payload = await parseApiResponse(response);
     if (!response.ok) {
       throw new Error(payload.error || 'Erro ao consultar usuários cadastrados.');
     }
@@ -161,7 +175,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'setup-admin', nome, pin }),
       });
-      const payload = (await response.json()) as LoginApiResponse;
+      const payload = await parseApiResponse(response);
       if (!response.ok) {
         throw new Error(payload.error || 'Erro ao cadastrar administrador inicial.');
       }
@@ -177,7 +191,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ action: 'login', userId, pin }),
       });
-      const payload = (await response.json()) as LoginApiResponse;
+      const payload = await parseApiResponse(response);
       if (!response.ok) {
         throw new Error(payload.error || 'Falha na autenticação.');
       }
