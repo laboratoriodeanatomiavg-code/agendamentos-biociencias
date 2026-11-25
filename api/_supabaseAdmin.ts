@@ -12,25 +12,61 @@ function isPlaceholder(val: string | undefined): boolean {
   );
 }
 
+function detectKeyRole(key: string): string {
+  if (key.startsWith('sb_secret_')) return 'sb_secret';
+  if (key.startsWith('sb_publishable_')) return 'sb_publishable';
+  const parts = key.split('.');
+  if (parts.length === 3 && key.startsWith('eyJ')) {
+    try {
+      const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as {
+        role?: string;
+      };
+      return payload.role ? `jwt:${payload.role}` : 'jwt:unknown';
+    } catch {
+      return 'jwt:invalid';
+    }
+  }
+  return 'unknown';
+}
+
 export function getServerSupabaseConfig(): {
   url: string;
   serviceRoleKey: string;
   anonKey: string;
+  keyRole: string;
 } {
-  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL || '';
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY || serviceRoleKey;
+  const url = process.env.SUPABASE_URL || process.env.URL_SUPABASE || process.env.VITE_SUPABASE_URL || '';
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '';
+  const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || serviceRoleKey;
 
   if (isPlaceholder(url) || isPlaceholder(serviceRoleKey)) {
     throw new Error(
-      'Configuração do Supabase ausente no servidor (SUPABASE_URL ou SUPABASE_SERVICE_ROLE_KEY).'
+      'Configuração do Supabase ausente no servidor (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY ou SUPABASE_SECRET_KEY).'
+    );
+  }
+
+  const trimmedUrl = url.trim().replace(/\/+$/, '');
+  if (!trimmedUrl.startsWith('https://')) {
+    throw new Error(`SUPABASE_URL inválida ("${trimmedUrl}"). Deve começar com https://`);
+  }
+
+  const trimmedKey = serviceRoleKey.trim();
+  if (trimmedKey.length < 20) {
+    throw new Error('SUPABASE_SERVICE_ROLE_KEY parece inválida ou incompleta.');
+  }
+
+  const keyRole = detectKeyRole(trimmedKey);
+  if (keyRole === 'sb_publishable' || keyRole === 'jwt:anon') {
+    throw new Error(
+      'A variável SUPABASE_SERVICE_ROLE_KEY está configurada com uma chave pública (anon/publishable). Use a chave secreta (service_role ou sb_secret_...).'
     );
   }
 
   return {
-    url: url.trim(),
-    serviceRoleKey: serviceRoleKey.trim(),
+    url: trimmedUrl,
+    serviceRoleKey: trimmedKey,
     anonKey: anonKey.trim(),
+    keyRole,
   };
 }
 

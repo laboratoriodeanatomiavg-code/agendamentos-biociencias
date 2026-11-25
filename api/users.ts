@@ -130,14 +130,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       // Impedir remoção ou desativação do último admin ativo
       if (target.papel === 'admin' && (nextRole !== 'admin' || !nextActive)) {
-        const { count } = await admin
+        const { data: otherAdmins, error: otherAdminErr } = await admin
           .from('app_users')
-          .select('id', { count: 'exact', head: true })
+          .select('id')
           .eq('papel', 'admin')
           .eq('ativo', true)
-          .neq('id', targetId);
+          .neq('id', targetId)
+          .limit(1);
 
-        if ((count ?? 0) === 0) {
+        if (otherAdminErr || !otherAdmins || otherAdmins.length === 0) {
           return res.status(400).json({
             error: 'Não é possível desativar ou rebaixar o único administrador ativo.',
           });

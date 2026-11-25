@@ -24,28 +24,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     if (req.method === 'GET') {
-      const { count, error: countError } = await admin
+      const { data: usersCheck, error: countError, status, statusText } = await admin
         .from('app_users')
-        .select('id', { count: 'exact', head: true });
+        .select('id')
+        .limit(1);
 
       if (countError) {
+        const isPermDenied =
+          countError.code === '42501' ||
+          String(countError.message || '').toLowerCase().includes('permission denied');
         return res.status(500).json({
-          error: `[Supabase DB Error] ${JSON.stringify(countError)}. Verifique se executou os 4 scripts SQL no Supabase.`,
+          error: isPermDenied
+            ? `[Permissão negada no Supabase] Execute novamente o script atualizado supabase/002_rls.sql (com os comandos GRANT para service_role e authenticated) no SQL Editor do Supabase.`
+            : `[Supabase DB Error ${status} ${statusText}] ${countError.message || JSON.stringify(countError)}`,
         });
       }
 
-      if ((count ?? 0) === 0) {
+      if (!usersCheck || usersCheck.length === 0) {
         return res.status(200).json({ needsSetup: true, users: [] });
       }
 
-      const { data: users, error: listError } = await admin
+      const { data: users, error: listError, status: listStatus } = await admin
         .from('app_users')
         .select('id, nome, papel')
         .eq('ativo', true)
         .order('nome', { ascending: true });
 
       if (listError) {
-        return res.status(500).json({ error: 'Erro ao carregar lista de usuários.' });
+        return res.status(500).json({
+          error: `[Supabase DB Error ${listStatus}] ${listError.message || 'Erro ao carregar lista de usuários.'}`,
+        });
       }
 
       return res.status(200).json({
@@ -73,15 +81,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ error: 'Informe um nome válido (mínimo 2 caracteres).' });
       }
 
-      const { count, error: countError } = await admin
+      const { data: existingUsers, error: countError } = await admin
         .from('app_users')
-        .select('id', { count: 'exact', head: true });
+        .select('id')
+        .limit(1);
 
       if (countError) {
-        return res.status(500).json({ error: 'Erro ao verificar usuários existentes.' });
+        return res.status(500).json({
+          error: countError.message || 'Erro ao verificar usuários existentes.',
+        });
       }
 
-      if ((count ?? 0) > 0) {
+      if (existingUsers && existingUsers.length > 0) {
         return res.status(403).json({ error: 'O administrador inicial já foi cadastrado.' });
       }
 

@@ -149,3 +149,31 @@ DROP POLICY IF EXISTS p_select_audit_admin ON public.audit_log;
 CREATE POLICY p_select_audit_admin ON public.audit_log
   FOR SELECT TO authenticated
   USING (public.is_admin_app_user());
+
+-- -----------------------------------------------------------------------------
+-- Permissões explícitas de schema e tabelas (garante acesso correto de service_role e authenticated)
+-- -----------------------------------------------------------------------------
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+
+GRANT ALL ON ALL TABLES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO service_role;
+GRANT ALL ON ALL FUNCTIONS IN SCHEMA public TO service_role;
+
+GRANT SELECT, INSERT, UPDATE, DELETE ON
+  public.sectors,
+  public.lab_categories,
+  public.labs,
+  public.time_slots,
+  public.catalog_items,
+  public.cronogramas,
+  public.import_batches,
+  public.bookings,
+  public.cronograma_lessons,
+  public.app_settings
+TO authenticated;
+
+GRANT SELECT (id, auth_user_id, nome, papel, ativo, created_at, updated_at, updated_by)
+  ON public.app_users TO authenticated;
+GRANT INSERT, UPDATE, DELETE ON public.app_users TO authenticated;
+GRANT SELECT ON public.audit_log TO authenticated;
+GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authenticated;
