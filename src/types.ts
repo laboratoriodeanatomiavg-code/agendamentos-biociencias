@@ -149,6 +149,7 @@ export interface Booking {
   cronograma_id: string | null;
   batch_id: string | null;
   sector_id: string;
+  created_by?: string | null;
   created_at?: string;
   updated_at?: string;
   updated_by?: string | null;

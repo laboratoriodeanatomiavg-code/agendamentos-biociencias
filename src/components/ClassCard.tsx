@@ -14,6 +14,19 @@ interface ClassCardProps {
   onDragStart?: (e: React.DragEvent, booking: Booking) => void;
 }
 
+function formatFullDateTime(isoString?: string | null): string {
+  if (!isoString) return '—';
+  try {
+    const dt = new Date(isoString);
+    if (isNaN(dt.getTime())) return '—';
+    const dateStr = dt.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const timeStr = dt.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+    return `${dateStr} às ${timeStr}`;
+  } catch {
+    return '—';
+  }
+}
+
 export function ClassCard({
   booking,
   canEdit,
@@ -41,6 +54,7 @@ export function ClassCard({
           onEdit(booking);
         }
       }}
+      title={booking.updated_by ? `Última alteração por ${booking.updated_by} em ${formatFullDateTime(booking.updated_at)}` : undefined}
       className={`group relative flex flex-col gap-1.5 rounded-lg border p-2.5 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 print-break-inside-avoid ${statusStyle.cardClass}`}
     >
       {/* Linha 1: Nome do professor em negrito (uma única vez, bem visível) + ações rápidas */}

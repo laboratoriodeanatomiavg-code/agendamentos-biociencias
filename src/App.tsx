@@ -291,6 +291,21 @@ function LabSchedulerWorkspace() {
     showToast('success', 'Planilha Excel gerada');
   };
 
+  const latestBooking = useMemo(() => {
+    if (!bookings || bookings.length === 0) return null;
+    let latest = bookings[0];
+    let latestTime = latest.updated_at ? new Date(latest.updated_at).getTime() : 0;
+    for (let i = 1; i < bookings.length; i++) {
+      const b = bookings[i];
+      const t = b.updated_at ? new Date(b.updated_at).getTime() : 0;
+      if (t > latestTime) {
+        latestTime = t;
+        latest = b;
+      }
+    }
+    return latestTime > 0 ? latest : null;
+  }, [bookings]);
+
   if (!sessionUser) return null;
 
   return (
@@ -817,7 +832,12 @@ function LabSchedulerWorkspace() {
       </div>
 
       {/* Área principal */}
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-3.5 py-4 sm:px-6 sm:py-6">
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-3.5 py-4 sm:px-6 sm:py-6 space-y-3">
+        {latestBooking && latestBooking.updated_by && latestBooking.updated_at && (
+          <div className="no-print text-xs text-slate-500 font-medium">
+            Última alteração na agenda: {latestBooking.updated_by} · {formatFullDateTime(latestBooking.updated_at)}
+          </div>
+        )}
         {loadError ? (
           <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-900">
             <p className="font-bold">Erro ao carregar dados do Supabase</p>
@@ -1100,6 +1120,19 @@ function AppGate() {
   }
 
   return <LabSchedulerWorkspace />;
+}
+
+function formatFullDateTime(isoString?: string | null): string {
+  if (!isoString) return '—';
+  try {
+    const dt = new Date(isoString);
+    if (isNaN(dt.getTime())) return '—';
+    const dateStr = dt.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const timeStr = dt.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+    return `${dateStr} às ${timeStr}`;
+  } catch {
+    return '—';
+  }
 }
 
 export default function App() {

@@ -23,6 +23,51 @@ import type {
 import { BOOKING_STATUS_OPTIONS } from '../utils/colorPalette';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useToast } from './ToastProvider';
+import { supabase } from '../lib/supabase';
+
+function formatFullDateTime(isoString?: string | null): string {
+  if (!isoString) return '—';
+  try {
+    const dt = new Date(isoString);
+    if (isNaN(dt.getTime())) return '—';
+    const dateStr = dt.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });
+    const timeStr = dt.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+    return `${dateStr} às ${timeStr}`;
+  } catch {
+    return '—';
+  }
+}
+
+function formatShortDateTime(isoString?: string | null): string {
+  if (!isoString) return '—';
+  try {
+    const dt = new Date(isoString);
+    if (isNaN(dt.getTime())) return '—';
+    const dateStr = dt.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit' });
+    const timeStr = dt.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+    return `${dateStr} ${timeStr}`;
+  } catch {
+    return '—';
+  }
+}
+
+const FIELD_TRANSLATIONS: Record<string, string> = {
+  data: 'data',
+  time_slot_id: 'horário',
+  lab_id: 'laboratório',
+  disciplina: 'disciplina',
+  professor: 'professor',
+  curso: 'curso',
+  turma: 'turma',
+  periodo_academico: 'período',
+  aula: 'aula',
+  tema: 'tema',
+  qtd_alunos: 'nº de alunos',
+  status: 'status',
+  observacoes: 'observações',
+  materiais: 'materiais',
+  cronograma_id: 'cronograma',
+};
 
 interface BookingModalProps {
   open: boolean;
@@ -106,6 +151,39 @@ export function BookingModal({
     message: string;
     freeLabs: Lab[];
   } | null>(null);
+
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyItems, setHistoryItems] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (!open) {
+      setHistoryOpen(false);
+      setHistoryItems([]);
+    }
+  }, [open]);
+
+  const handleToggleHistory = async () => {
+    if (!historyOpen) {
+      if (!initialBooking?.id) return;
+      setHistoryOpen(true);
+      setHistoryLoading(true);
+      try {
+        const { data, error } = await supabase.rpc('booking_history', {
+          p_booking_id: initialBooking.id,
+        });
+        if (error) throw error;
+        setHistoryItems(Array.isArray(data) ? data.slice(0, 10) : []);
+      } catch (err) {
+        showToast('error', 'Erro ao carregar histórico');
+        setHistoryItems([]);
+      } finally {
+        setHistoryLoading(false);
+      }
+    } else {
+      setHistoryOpen(false);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -647,6 +725,59 @@ export function BookingModal({
               className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50"
             />
           </div>
+
+          {isEditing && initialBooking && (
+            <div className="border-t border-slate-100 pt-3 pb-1 space-y-1.5">
+              <p className="text-xs text-slate-500">
+                {initialBooking.created_by ? `Criada por ${initialBooking.created_by} em ${formatFullDateTime(initialBooking.created_at)} · ` : ''}
+                Última alteração por {initialBooking.updated_by || 'Sistema'} em {formatFullDateTime(initialBooking.updated_at)}
+              </p>
+              <div>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleHistory()}
+                  className="text-xs font-semibold text-slate-900 underline hover:text-slate-700"
+                >
+                  {historyOpen ? 'Ocultar histórico' : 'Ver histórico'}
+                </button>
+
+                {historyOpen && (
+                  <div className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700 space-y-1.5 max-h-48 overflow-y-auto">
+                    {historyLoading ? (
+                      <p className="text-slate-500">Carregando...</p>
+                    ) : historyItems.length === 0 ? (
+                      <p className="text-slate-500">Sem histórico.</p>
+                    ) : (
+                      historyItems.map((item, idx) => {
+                        const tipo = item.tipo || item.action || 'UPDATE';
+                        const ator = item.ator || item.actor_nome || 'Sistema';
+                        const quando = item.quando || item.timestamp || item.created_at;
+                        const whenStr = formatShortDateTime(quando);
+                        const rawCampos = item.campos || item.fields || item.columns || [];
+                        const camposArr = Array.isArray(rawCampos)
+                          ? rawCampos.map((c: string) => FIELD_TRANSLATIONS[c] || c)
+                          : [];
+
+                        if (tipo === 'INSERT') {
+                          return (
+                            <div key={idx} className="leading-snug">
+                              {whenStr} · {ator} criou a aula
+                            </div>
+                          );
+                        } else {
+                          return (
+                            <div key={idx} className="leading-snug">
+                              {whenStr} · {ator} alterou: {camposArr.length > 0 ? camposArr.join(', ') : 'dados'}
+                            </div>
+                          );
+                        }
+                      })
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
             <div className="flex items-center gap-2">
