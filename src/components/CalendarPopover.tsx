@@ -83,7 +83,7 @@ export function CalendarPopover({
       ref={ref}
       role="dialog"
       aria-label="Calendário"
-      className="absolute left-0 top-full z-50 mt-2 w-72 rounded-xl border border-slate-200 bg-white p-3.5 shadow-lg"
+      className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-28px)] rounded-xl border border-slate-200 bg-white p-3.5 shadow-lg"
     >
       <div className="flex items-center justify-between gap-2 pb-2.5">
         <button

@@ -10,6 +10,15 @@
   html,
   body {
     font-family: var(--font-sans);
+    overflow-x: hidden;
+    width: 100%;
+    max-width: 100vw;
+  }
+
+  #root {
+    width: 100%;
+    max-width: 100vw;
+    overflow-x: hidden;
   }
 
   h1,
@@ -22,6 +31,15 @@
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Utilitário para rolagem horizontal suave no mobile sem exibir barra feia */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
 
 @media print {

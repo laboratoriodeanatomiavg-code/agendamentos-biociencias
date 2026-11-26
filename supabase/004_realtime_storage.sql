@@ -63,9 +63,7 @@ BEGIN
     'cronograma_lessons',
     'bookings',
     'import_batches',
-    'app_settings',
-    'app_users',
-    'audit_log'
+    'app_settings'
   ]
   LOOP
     EXECUTE format('ALTER TABLE public.%I REPLICA IDENTITY FULL;', tbl);

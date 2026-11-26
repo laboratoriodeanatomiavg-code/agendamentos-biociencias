@@ -54,8 +54,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (!papel || !VALID_ROLES.has(papel)) {
         return res.status(400).json({ error: 'Papel inválido.' });
       }
-      if (pin.length < 4 || pin.length > 16) {
-        return res.status(400).json({ error: 'PIN deve ter entre 4 e 16 caracteres.' });
+      if (pin.length < 6 || pin.length > 16) {
+        return res.status(400).json({ error: 'PIN deve ter entre 6 e 16 caracteres.' });
       }
 
       const userId = crypto.randomUUID();
@@ -161,8 +161,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       if (typeof body.pin === 'string' && body.pin.trim() !== '') {
         const cleanPin = body.pin.trim();
-        if (cleanPin.length < 4 || cleanPin.length > 16) {
-          return res.status(400).json({ error: 'PIN deve ter entre 4 e 16 caracteres.' });
+        if (cleanPin.length < 6 || cleanPin.length > 16) {
+          return res.status(400).json({ error: 'PIN deve ter entre 6 e 16 caracteres.' });
         }
         updates.pin_hash = await bcrypt.hash(cleanPin, 10);
       }

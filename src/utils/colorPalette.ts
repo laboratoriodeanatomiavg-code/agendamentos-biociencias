@@ -14,63 +14,8 @@ export interface ColorTheme {
 
 export const LAB_COLOR_PALETTE: ColorTheme[] = [
   {
-    id: 'amber',
-    label: 'Âmbar',
-    dot: 'bg-amber-500',
-    headerBg: 'bg-amber-50',
-    headerText: 'text-amber-950',
-    badgeBg: 'bg-amber-100',
-    badgeText: 'text-amber-900',
-    border: 'border-amber-300',
-    softBg: 'bg-amber-50/50',
-  },
-  {
-    id: 'orange',
-    label: 'Laranja',
-    dot: 'bg-orange-500',
-    headerBg: 'bg-orange-50',
-    headerText: 'text-orange-950',
-    badgeBg: 'bg-orange-100',
-    badgeText: 'text-orange-900',
-    border: 'border-orange-300',
-    softBg: 'bg-orange-50/50',
-  },
-  {
-    id: 'blue',
-    label: 'Azul',
-    dot: 'bg-blue-600',
-    headerBg: 'bg-blue-50',
-    headerText: 'text-blue-950',
-    badgeBg: 'bg-blue-100',
-    badgeText: 'text-blue-900',
-    border: 'border-blue-300',
-    softBg: 'bg-blue-50/50',
-  },
-  {
-    id: 'indigo',
-    label: 'Índigo',
-    dot: 'bg-indigo-600',
-    headerBg: 'bg-indigo-50',
-    headerText: 'text-indigo-950',
-    badgeBg: 'bg-indigo-100',
-    badgeText: 'text-indigo-900',
-    border: 'border-indigo-300',
-    softBg: 'bg-indigo-50/50',
-  },
-  {
-    id: 'rose',
-    label: 'Rosa',
-    dot: 'bg-rose-500',
-    headerBg: 'bg-rose-50',
-    headerText: 'text-rose-950',
-    badgeBg: 'bg-rose-100',
-    badgeText: 'text-rose-900',
-    border: 'border-rose-300',
-    softBg: 'bg-rose-50/50',
-  },
-  {
     id: 'purple',
-    label: 'Roxo',
+    label: 'Roxo / Anatomia',
     dot: 'bg-purple-600',
     headerBg: 'bg-purple-50',
     headerText: 'text-purple-950',
@@ -80,31 +25,9 @@ export const LAB_COLOR_PALETTE: ColorTheme[] = [
     softBg: 'bg-purple-50/50',
   },
   {
-    id: 'emerald',
-    label: 'Verde',
-    dot: 'bg-emerald-600',
-    headerBg: 'bg-emerald-50',
-    headerText: 'text-emerald-950',
-    badgeBg: 'bg-emerald-100',
-    badgeText: 'text-emerald-900',
-    border: 'border-emerald-300',
-    softBg: 'bg-emerald-50/50',
-  },
-  {
-    id: 'teal',
-    label: 'Turquesa',
-    dot: 'bg-teal-600',
-    headerBg: 'bg-teal-50',
-    headerText: 'text-teal-950',
-    badgeBg: 'bg-teal-100',
-    badgeText: 'text-teal-900',
-    border: 'border-teal-300',
-    softBg: 'bg-teal-50/50',
-  },
-  {
     id: 'slate',
-    label: 'Ardósia',
-    dot: 'bg-slate-600',
+    label: 'Grafite / Biociências',
+    dot: 'bg-slate-700',
     headerBg: 'bg-slate-100',
     headerText: 'text-slate-900',
     badgeBg: 'bg-slate-200',
@@ -112,11 +35,138 @@ export const LAB_COLOR_PALETTE: ColorTheme[] = [
     border: 'border-slate-300',
     softBg: 'bg-slate-50',
   },
+  {
+    id: 'fuchsia',
+    label: 'Fúcsia / Odonto',
+    dot: 'bg-fuchsia-600',
+    headerBg: 'bg-fuchsia-50',
+    headerText: 'text-fuchsia-950',
+    badgeBg: 'bg-fuchsia-100',
+    badgeText: 'text-fuchsia-900',
+    border: 'border-fuchsia-300',
+    softBg: 'bg-fuchsia-50/50',
+  },
+  {
+    id: 'stone',
+    label: 'Pedra / Ed. Física',
+    dot: 'bg-stone-600',
+    headerBg: 'bg-stone-100',
+    headerText: 'text-stone-900',
+    badgeBg: 'bg-stone-200',
+    badgeText: 'text-stone-800',
+    border: 'border-stone-300',
+    softBg: 'bg-stone-50',
+  },
+  {
+    id: 'zinc',
+    label: 'Zinco Metálico',
+    dot: 'bg-zinc-600',
+    headerBg: 'bg-zinc-100',
+    headerText: 'text-zinc-900',
+    badgeBg: 'bg-zinc-200',
+    badgeText: 'text-zinc-800',
+    border: 'border-zinc-300',
+    softBg: 'bg-zinc-50',
+  },
+  {
+    id: 'violet',
+    label: 'Violeta / Ametista',
+    dot: 'bg-violet-600',
+    headerBg: 'bg-violet-50',
+    headerText: 'text-violet-950',
+    badgeBg: 'bg-violet-100',
+    badgeText: 'text-violet-900',
+    border: 'border-violet-300',
+    softBg: 'bg-violet-50/50',
+  },
+  {
+    id: 'indigo',
+    label: 'Índigo Noturno',
+    dot: 'bg-indigo-700',
+    headerBg: 'bg-indigo-50',
+    headerText: 'text-indigo-950',
+    badgeBg: 'bg-indigo-100',
+    badgeText: 'text-indigo-900',
+    border: 'border-indigo-300',
+    softBg: 'bg-indigo-50/50',
+  },
+  {
+    id: 'neutral',
+    label: 'Neutro Clínico',
+    dot: 'bg-neutral-600',
+    headerBg: 'bg-neutral-100',
+    headerText: 'text-neutral-900',
+    badgeBg: 'bg-neutral-200',
+    badgeText: 'text-neutral-800',
+    border: 'border-neutral-300',
+    softBg: 'bg-neutral-50',
+  },
 ];
 
-export function getColorTheme(colorId: string | undefined | null): ColorTheme {
-  const clean = (colorId || '').toLowerCase();
-  return LAB_COLOR_PALETTE.find((c) => c.id === clean) || LAB_COLOR_PALETTE[8];
+/**
+ * Mapeamento seguro para desvincular as cores dos laboratórios das cores dos 4 status:
+ * - Confirmada = Verde (emerald)
+ * - Agendada = Azul (blue)
+ * - Em verificação / Atenção = Âmbar (amber/orange/yellow)
+ * - Cancelada = Vermelho / Rosa (rose/red)
+ */
+const STATUS_CONFLICT_COLOR_MAP: Record<string, string> = {
+  amber: 'purple',
+  orange: 'purple',
+  yellow: 'purple',
+  blue: 'slate',
+  emerald: 'stone',
+  green: 'stone',
+  rose: 'fuchsia',
+  red: 'fuchsia',
+  teal: 'zinc',
+};
+
+const SECTOR_DEFAULT_COLOR_MAP: Record<string, string> = {
+  anatomia: 'purple',
+  biociencias: 'slate',
+  odonto: 'fuchsia',
+  edfisica: 'stone',
+};
+
+const CATEGORY_DEFAULT_COLOR_MAP: Record<string, string> = {
+  'cat-anatomia': 'purple',
+  'cat-biociencias-subsolo': 'zinc',
+  'cat-biociencias-3andar': 'slate',
+  'cat-odonto-subsolo': 'fuchsia',
+  'cat-odonto-4andar': 'violet',
+  'cat-edfisica-11andar': 'stone',
+};
+
+export function getColorTheme(
+  colorId: string | undefined | null,
+  categoryIdOrSectorId?: string,
+  sectorId?: string
+): ColorTheme {
+  const clean = (colorId || '').toLowerCase().trim();
+
+  // 1. Prioriza mapeamento por categoria se for conflitante ou não definida
+  if (categoryIdOrSectorId && CATEGORY_DEFAULT_COLOR_MAP[categoryIdOrSectorId]) {
+    const defaultCatColor = CATEGORY_DEFAULT_COLOR_MAP[categoryIdOrSectorId];
+    if (!clean || STATUS_CONFLICT_COLOR_MAP[clean]) {
+      return LAB_COLOR_PALETTE.find((c) => c.id === defaultCatColor) || LAB_COLOR_PALETTE[0];
+    }
+  }
+
+  // 2. Prioriza mapeamento por setor se for conflitante ou não definida
+  const sec = sectorId || categoryIdOrSectorId;
+  if (sec && SECTOR_DEFAULT_COLOR_MAP[sec]) {
+    const defaultSecColor = SECTOR_DEFAULT_COLOR_MAP[sec];
+    if (!clean || STATUS_CONFLICT_COLOR_MAP[clean]) {
+      return LAB_COLOR_PALETTE.find((c) => c.id === defaultSecColor) || LAB_COLOR_PALETTE[0];
+    }
+  }
+
+  // 3. Se a cor fornecida conflita com status (verde, azul, amarelo, rosa), remapeia
+  const safeColorId = STATUS_CONFLICT_COLOR_MAP[clean] || clean;
+
+  const found = LAB_COLOR_PALETTE.find((c) => c.id === safeColorId);
+  return found || LAB_COLOR_PALETTE[1]; // fallback padrão para 'slate'
 }
 
 export interface StatusStyle {

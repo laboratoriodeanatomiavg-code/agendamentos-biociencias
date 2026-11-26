@@ -266,7 +266,7 @@ export function ScheduleGrid({
               {visibleLabs.map((lab) => {
                 const cat = categoryById.get(lab.category_id);
                 const sector = cat ? sectorById.get(cat.sector_id) : undefined;
-                const theme = getColorTheme(lab.cor || cat?.cor || sector?.cor);
+                const theme = getColorTheme(lab.cor || cat?.cor || sector?.cor, lab.category_id, sector?.id);
                 return (
                   <th
                     key={lab.id}

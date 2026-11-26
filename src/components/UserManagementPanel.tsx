@@ -56,8 +56,8 @@ export function UserManagementPanel() {
 
   const handleCreateUser = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (nome.trim().length < 2 || pin.trim().length < 4) {
-      showToast('warning', 'Campos inválidos', 'Informe nome (mín. 2) e PIN (mín. 4 caracteres).');
+    if (nome.trim().length < 2 || pin.trim().length < 6) {
+      showToast('warning', 'Campos inválidos', 'Informe nome (mín. 2) e PIN (mín. 6 caracteres).');
       return;
     }
 
@@ -176,11 +176,11 @@ export function UserManagementPanel() {
             type="password"
             inputMode="numeric"
             required
-            minLength={4}
+            minLength={6}
             maxLength={16}
             value={pin}
             onChange={(e) => setPin(e.target.value)}
-            placeholder="4+ dígitos"
+            placeholder="6+ dígitos"
             className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 font-mono text-sm focus:border-slate-900 focus:outline-none"
           />
         </div>
@@ -252,12 +252,12 @@ export function UserManagementPanel() {
                             inputMode="numeric"
                             value={resetPin}
                             onChange={(e) => setResetPin(e.target.value)}
-                            placeholder="Novo PIN"
+                            placeholder="Novo PIN (6+)"
                             className="w-24 min-h-[36px] rounded-md border border-slate-300 px-2 font-mono text-xs"
                           />
                           <button
                             type="button"
-                            disabled={saving || resetPin.trim().length < 4}
+                            disabled={saving || resetPin.trim().length < 6}
                             onClick={() => void handleUpdateUser(u.id, { pin: resetPin.trim() })}
                             className="min-h-[36px] rounded-md bg-slate-900 px-2.5 text-xs font-semibold text-white disabled:opacity-50"
                           >

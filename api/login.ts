@@ -5,9 +5,14 @@ import { createAdminSupabase, createAnonSupabase } from './_supabaseAdmin.js';
 
 interface LoginBody {
   action?: 'login' | 'setup-admin';
-  userId?: string;
   nome?: string;
   pin?: string;
+}
+
+const DUMMY_HASH = bcrypt.hashSync('dummy_password_for_timing_safety_314159', 10);
+
+function escapeLike(str: string): string {
+  return str.replace(/([\\%_])/g, '\\$1');
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -40,26 +45,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
       }
 
-      if (!usersCheck || usersCheck.length === 0) {
-        return res.status(200).json({ needsSetup: true, users: [] });
-      }
-
-      const { data: users, error: listError, status: listStatus } = await admin
-        .from('app_users')
-        .select('id, nome, papel')
-        .eq('ativo', true)
-        .order('nome', { ascending: true });
-
-      if (listError) {
-        return res.status(500).json({
-          error: `[Supabase DB Error ${listStatus}] ${listError.message || 'Erro ao carregar lista de usuários.'}`,
-        });
-      }
-
-      return res.status(200).json({
-        needsSetup: false,
-        users: users ?? [],
-      });
+      const needsSetup = !usersCheck || usersCheck.length === 0;
+      return res.status(200).json({ needsSetup });
     }
 
     if (req.method !== 'POST') {
@@ -71,11 +58,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const action = body.action === 'setup-admin' ? 'setup-admin' : 'login';
     const pin = String(body.pin || '').trim();
 
-    if (pin.length < 4 || pin.length > 16) {
-      return res.status(400).json({ error: 'O PIN deve ter entre 4 e 16 caracteres.' });
-    }
-
     if (action === 'setup-admin') {
+      if (pin.length < 6 || pin.length > 16) {
+        return res.status(400).json({ error: 'O PIN deve ter entre 6 e 16 caracteres.' });
+      }
+
       const nome = String(body.nome || '').trim();
       if (nome.length < 2 || nome.length > 80) {
         return res.status(400).json({ error: 'Informe um nome válido (mínimo 2 caracteres).' });
@@ -158,31 +145,104 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
-    // Fluxo padrão de login por userId + PIN
-    const userId = String(body.userId || '').trim();
-    if (!userId) {
-      return res.status(400).json({ error: 'Selecione o usuário antes de entrar.' });
+    // Ação 'login'
+    if (pin.length < 4 || pin.length > 16) {
+      return res.status(400).json({ error: 'O PIN deve ter entre 4 e 16 caracteres.' });
     }
 
-    const { data: user, error: fetchError } = await admin
+    const nomeInput = String(body.nome || '').trim();
+    if (nomeInput.length < 2 || nomeInput.length > 80) {
+      return res.status(401).json({ error: 'Nome ou PIN incorretos.' });
+    }
+
+    const nomeChave = nomeInput.toLowerCase().trim().normalize('NFC');
+    const ip = String(
+      req.headers['x-real-ip'] ||
+        (req.headers['x-forwarded-for']
+          ? String(req.headers['x-forwarded-for']).split(',')[0].trim()
+          : 'unknown')
+    );
+
+    // Verificar tentativas (brute force protection)
+    const windowStart = new Date(Date.now() - 15 * 60 * 1000).toISOString();
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+
+    // Limpar tentativas antigas (> 1 dia)
+    await admin.from('login_attempts').delete().lt('created_at', oneDayAgo);
+
+    const { count: nameCount, error: nameErr } = await admin
+      .from('login_attempts')
+      .select('*', { count: 'exact', head: true })
+      .eq('nome_chave', nomeChave)
+      .gte('created_at', windowStart);
+
+    if (nameErr) {
+      return res.status(500).json({
+        error: 'Erro na verificação de tentativas. Execute o script supabase/005_hardening.sql.',
+      });
+    }
+
+    const { count: ipCount, error: ipErr } = await admin
+      .from('login_attempts')
+      .select('*', { count: 'exact', head: true })
+      .eq('ip', ip)
+      .gte('created_at', windowStart);
+
+    if (ipErr) {
+      return res.status(500).json({
+        error: 'Erro na verificação de tentativas. Execute o script supabase/005_hardening.sql.',
+      });
+    }
+
+    if ((nameCount ?? 0) >= 8 || (ipCount ?? 0) >= 25) {
+      res.setHeader('Retry-After', '900');
+      return res.status(429).json({
+        error: 'Muitas tentativas incorretas. Aguarde 15 minutos e tente novamente.',
+      });
+    }
+
+    // Buscar usuário por nome ilike
+    const escaped = escapeLike(nomeInput);
+    const { data: usersFound, error: fetchError } = await admin
       .from('app_users')
       .select('id, auth_user_id, nome, papel, pin_hash, ativo')
-      .eq('id', userId)
-      .maybeSingle();
+      .ilike('nome', escaped);
 
     if (fetchError) {
       return res.status(500).json({ error: 'Erro ao validar usuário.' });
     }
 
-    if (!user || !user.ativo) {
-      return res.status(401).json({ error: 'Usuário não encontrado ou desativado.' });
+    let selectedUser: any = null;
+    if (usersFound && usersFound.length > 0) {
+      if (usersFound.length === 1) {
+        selectedUser = usersFound[0];
+      } else {
+        const exactMatches = usersFound.filter((u: any) => u.nome === nomeInput);
+        if (exactMatches.length === 1) {
+          selectedUser = exactMatches[0];
+        } else if (exactMatches.length === 0) {
+          const ciExact = usersFound.filter(
+            (u: any) => u.nome.toLowerCase() === nomeInput.toLowerCase()
+          );
+          if (ciExact.length === 1) {
+            selectedUser = ciExact[0];
+          }
+        }
+      }
     }
 
-    const pinValid = await bcrypt.compare(pin, user.pin_hash);
-    if (!pinValid) {
-      return res.status(401).json({ error: 'PIN incorreto.' });
+    const hashToCompare = selectedUser && selectedUser.pin_hash ? selectedUser.pin_hash : DUMMY_HASH;
+    const pinValid = await bcrypt.compare(pin, hashToCompare);
+
+    if (!selectedUser || !selectedUser.ativo || !pinValid) {
+      await admin.from('login_attempts').insert({ nome_chave: nomeChave, ip });
+      return res.status(401).json({ error: 'Nome ou PIN incorretos.' });
     }
 
+    // Login com sucesso: apagar falhas daquele nome_chave
+    await admin.from('login_attempts').delete().eq('nome_chave', nomeChave);
+
+    const user = selectedUser;
     const oneTimePassword = crypto.randomBytes(24).toString('hex');
     let syntheticEmail = `u.${user.id}@labs.internal`;
     let authUserId = user.auth_user_id as string | null;

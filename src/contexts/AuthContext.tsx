@@ -12,7 +12,7 @@ interface AuthContextValue {
   isAdmin: boolean;
   refreshDirectory: () => Promise<void>;
   setupFirstAdmin: (nome: string, pin: string) => Promise<void>;
-  loginWithPin: (userId: string, pin: string) => Promise<void>;
+  loginWithPin: (nome: string, pin: string) => Promise<void>;
   logout: () => Promise<void>;
 }
 
@@ -185,11 +185,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const loginWithPin = useCallback(
-    async (userId: string, pin: string) => {
+    async (nome: string, pin: string) => {
       const response = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'login', userId, pin }),
+        body: JSON.stringify({ action: 'login', nome, pin }),
       });
       const payload = await parseApiResponse(response);
       if (!response.ok) {

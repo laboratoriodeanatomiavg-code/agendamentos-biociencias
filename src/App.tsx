@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  BarChart3,
   Calendar,
   ChevronDown,
   ChevronLeft,
@@ -12,6 +13,7 @@ import {
   FolderKanban,
   GraduationCap,
   History,
+  LayoutGrid,
   LogOut,
   Menu,
   Plus,
@@ -32,6 +34,7 @@ import { CadastrosModal } from './components/CadastrosModal';
 import { CalendarPopover } from './components/CalendarPopover';
 import { ClearDataModal } from './components/ClearDataModal';
 import { CronogramasModal } from './components/CronogramasModal';
+import { DashboardView } from './components/DashboardView';
 import { ImportScheduleModal } from './components/ImportScheduleModal';
 import { LoginScreen } from './components/LoginScreen';
 import { MissingConfigScreen } from './components/MissingConfigScreen';
@@ -88,6 +91,7 @@ function LabSchedulerWorkspace() {
 
   // Sempre inicia na data local atual
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayISO());
+  const [workspaceView, setWorkspaceView] = useState<'dashboard' | 'grid'>('dashboard');
   const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
   const [calendarOpen, setCalendarOpen] = useState(false);
 
@@ -290,154 +294,122 @@ function LabSchedulerWorkspace() {
   if (!sessionUser) return null;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
+    <div className="min-h-screen bg-slate-50 flex flex-col w-full max-w-full overflow-x-hidden">
       <OfflineBanner />
 
-      {/* Faixa institucional dos 4 setores */}
+      {/* Faixa institucional dos 4 setores (Roxo=Anatomia, Grafite=Biociências, Fúcsia=Odonto, Pedra=Ed.Física) */}
       <div className="no-print h-1 w-full grid grid-cols-4">
-        <div className="bg-amber-500" />
-        <div className="bg-blue-600" />
-        <div className="bg-rose-500" />
-        <div className="bg-emerald-600" />
+        <div className="bg-purple-600" title="Anatomia Humana" />
+        <div className="bg-slate-700" title="Biociências" />
+        <div className="bg-fuchsia-600" title="Odontologia" />
+        <div className="bg-stone-600" title="Educação Física" />
       </div>
 
-      {/* Cabeçalho principal */}
-      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          {/* Esquerda: Identidade + Data */}
-          <div className="flex flex-wrap items-center gap-3 min-w-0">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white">
-                <FlaskConical className="h-5 w-5" />
-              </div>
-              <div className="hidden sm:block">
-                <h1 className="text-sm font-bold text-slate-900 leading-tight">
-                  Laboratórios de Saúde
-                </h1>
-                <p className="text-[11px] text-slate-500">
-                  {sessionUser.nome} · {ROLE_LABELS[sessionUser.papel] || sessionUser.papel}
-                </p>
-              </div>
+      {/* Cabeçalho principal responsivo (Mobile e PC) */}
+      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white w-full max-w-full">
+        {/* Linha 1: Identidade, Visão (Dashboard/Grade) e Ações Rápidas */}
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3.5 sm:px-6 py-2 w-full min-w-0">
+          {/* Esquerda: Identidade (com truncamento fluido para nunca forçar largura) */}
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 sm:flex-initial">
+            <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-2xs">
+              <FlaskConical className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
             </div>
-
-            {/* Navegação de Data + Calendário Popover */}
-            <div className="relative flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedDate((d) => addDaysISO(d, viewMode === 'week' ? -7 : -1))
-                }
-                aria-label="Dia ou semana anterior"
-                className="flex h-9 w-9 items-center justify-center rounded-md text-slate-700 hover:bg-white"
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setCalendarOpen((v) => !v)}
-                className="flex min-h-[36px] items-center gap-2 rounded-md px-3 text-xs sm:text-sm font-bold text-slate-900 hover:bg-white whitespace-nowrap tabular-nums"
-              >
-                <Calendar className="h-4 w-4 text-slate-500" />
-                <span className="hidden md:inline">{formatDateLongPT(selectedDate)}</span>
-                <span className="md:hidden">{formatDateShortPT(selectedDate)}</span>
-                <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedDate((d) => addDaysISO(d, viewMode === 'week' ? 7 : 1))
-                }
-                aria-label="Próximo dia ou semana"
-                className="flex h-9 w-9 items-center justify-center rounded-md text-slate-700 hover:bg-white"
-              >
-                <ChevronRight className="h-4 w-4" />
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setSelectedDate(getTodayISO())}
-                className="ml-0.5 hidden sm:inline-flex min-h-[36px] items-center rounded-md px-2.5 text-xs font-semibold text-slate-700 hover:bg-white whitespace-nowrap"
-              >
-                Hoje
-              </button>
-
-              <CalendarPopover
-                open={calendarOpen}
-                selectedDate={selectedDate}
-                bookedDates={bookedDates}
-                onSelectDate={(iso) => setSelectedDate(iso)}
-                onClose={() => setCalendarOpen(false)}
-              />
-            </div>
-
-            {/* Alternância Dia / Semana */}
-            <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
-              <button
-                type="button"
-                onClick={() => setViewMode('day')}
-                className={`min-h-[36px] rounded-md px-3 text-xs font-semibold whitespace-nowrap ${
-                  viewMode === 'day'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Dia
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('week')}
-                className={`min-h-[36px] rounded-md px-3 text-xs font-semibold whitespace-nowrap ${
-                  viewMode === 'week'
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                Semana
-              </button>
+            <div className="min-w-0 truncate">
+              <h1 className="text-xs sm:text-sm font-bold text-slate-900 leading-tight truncate">
+                Laboratórios de Saúde
+              </h1>
+              <p className="hidden sm:block text-[11px] text-slate-500 truncate">
+                {sessionUser.nome} · {ROLE_LABELS[sessionUser.papel] || sessionUser.papel}
+              </p>
             </div>
           </div>
 
-          {/* Direita: Realtime, Presença, Ações, Usuário */}
-          <div className="flex items-center gap-2">
-            {/* Indicador de Sincronização Realtime */}
-            <div
-              className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
-                syncStatus === 'synced'
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
-                  : 'border-amber-300 bg-amber-50 text-amber-900'
+          {/* Centro (Desktop): Alternância Dashboard / Grade */}
+          <div className="hidden md:inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setWorkspaceView('dashboard')}
+              className={`min-h-[32px] inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                workspaceView === 'dashboard'
+                  ? 'bg-slate-900 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              {syncStatus === 'synced' ? (
-                <>
-                  <Wifi className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Sincronizado</span>
-                </>
-              ) : (
-                <>
-                  <WifiOff className="h-3.5 w-3.5 animate-pulse" />
-                  <span>Reconectando…</span>
-                </>
-              )}
+              <BarChart3 className="h-3.5 w-3.5" />
+              <span>Dashboard</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setWorkspaceView('grid')}
+              className={`min-h-[32px] inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                workspaceView === 'grid'
+                  ? 'bg-slate-900 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <LayoutGrid className="h-3.5 w-3.5" />
+              <span>Grade</span>
+            </button>
+          </div>
+
+          {/* Direita: Ações, Status, Presença e Menu */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Alternância Dashboard / Grade no Mobile (compacta em ícones) */}
+            <div className="inline-flex md:hidden rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+              <button
+                type="button"
+                onClick={() => setWorkspaceView('dashboard')}
+                title="Visão Dashboard"
+                className={`flex h-7 w-7 items-center justify-center rounded transition-colors ${
+                  workspaceView === 'dashboard'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <BarChart3 className="h-3.5 w-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setWorkspaceView('grid')}
+                title="Visão Grade"
+                className={`flex h-7 w-7 items-center justify-center rounded transition-colors ${
+                  workspaceView === 'grid'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <LayoutGrid className="h-3.5 w-3.5" />
+              </button>
             </div>
 
-            {/* Usuários Online (Presence) */}
+            {/* Usuários Online e Status Realtime (Unificado e ultracompacto) */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setPresencePopoverOpen((v) => !v)}
-                className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 tabular-nums whitespace-nowrap shrink-0"
+                title={`Supabase ${syncStatus === 'synced' ? 'Sincronizado em tempo real' : 'Reconectando'} · ${Math.max(1, onlineUsers.length)} usuário(s) conectado(s)`}
+                className="inline-flex h-7 sm:h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 sm:px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 tabular-nums whitespace-nowrap shrink-0 transition-colors"
               >
-                <Users className="h-3.5 w-3.5 text-slate-500" />
+                <span
+                  className={`h-2 w-2 rounded-full shrink-0 ${
+                    syncStatus === 'synced' ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
+                  }`}
+                />
+                <Users className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-slate-500 shrink-0" />
                 <span>{Math.max(1, onlineUsers.length)}</span>
-                <span className="hidden lg:inline">online</span>
+                <span className="hidden xl:inline">online</span>
               </button>
 
               {presencePopoverOpen && (
-                <div className="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+                <div className="absolute right-0 top-full z-40 mt-1.5 w-64 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                    <p className="text-xs font-bold text-slate-900">Conectados agora</p>
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">Conectados agora</p>
+                      <p className="text-[10px] text-emerald-700 font-medium flex items-center gap-1 mt-0.5">
+                        <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
+                        Supabase em Tempo Real
+                      </p>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setPresencePopoverOpen(false)}
@@ -472,9 +444,10 @@ function LabSchedulerWorkspace() {
                     presetDate: selectedDate,
                   })
                 }
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0"
+                title="Agendar nova aula"
+                className="h-7 sm:h-8 inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2 sm:px-3 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0 transition-colors shadow-2xs"
               >
-                <Plus className="h-4 w-4" />
+                <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 <span className="hidden sm:inline">Nova Aula</span>
               </button>
             )}
@@ -484,10 +457,10 @@ function LabSchedulerWorkspace() {
               <button
                 type="button"
                 onClick={() => setActionsMenuOpen((v) => !v)}
-                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+                className="h-7 sm:h-8 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 sm:px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors"
               >
-                <Menu className="h-4 w-4" />
-                <span>Menu</span>
+                <Menu className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                <span className="hidden sm:inline">Menu</span>
               </button>
 
               {actionsMenuOpen && (
@@ -655,93 +628,182 @@ function LabSchedulerWorkspace() {
           </div>
         </div>
 
-        {/* Barra de Filtros: Setores, Categorias, Status e Busca */}
-        <div className="border-t border-slate-100 bg-slate-50/70">
-          <div className="mx-auto flex max-w-[1600px] flex-wrap items-center justify-between gap-2.5 px-4 py-2 sm:px-6">
-            <div className="flex flex-wrap items-center gap-1.5">
+        {/* Linha 2: Navegador de Data e Modo Dia/Semana (Compacta e elegante) */}
+        <div className="border-t border-slate-100 bg-slate-50/70 px-3.5 sm:px-6 py-1.5 w-full">
+          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 min-w-0">
+            {/* Navegação de Data + Calendário Popover */}
+            <div className="relative flex items-center rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs min-w-0">
               <button
                 type="button"
-                onClick={() => {
-                  setSelectedSectorId('all');
-                  setSelectedCategoryId('all');
-                }}
-                className={`min-h-[34px] rounded-lg border px-3 text-xs font-semibold whitespace-nowrap ${
-                  selectedSectorId === 'all'
-                    ? 'border-slate-900 bg-slate-900 text-white'
-                    : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                }`}
+                onClick={() =>
+                  setSelectedDate((d) => addDaysISO(d, viewMode === 'week' ? -7 : -1))
+                }
+                aria-label="Dia ou semana anterior"
+                className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
               >
-                Todos os setores
+                <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
               </button>
 
-              {sectors.map((sector) => {
-                const theme = getColorTheme(sector.cor);
-                const active = selectedSectorId === sector.id;
-                return (
-                  <button
-                    key={sector.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedSectorId(sector.id);
-                      setSelectedCategoryId('all');
-                    }}
-                    className={`min-h-[34px] inline-flex items-center gap-1.5 rounded-lg border px-3 text-xs font-semibold whitespace-nowrap ${
-                      active
-                        ? `${theme.badgeBg} ${theme.badgeText} ${theme.border}`
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <span className={`h-2 w-2 rounded-full ${theme.dot}`} />
-                    {sector.nome}
-                  </button>
-                );
-              })}
+              <button
+                type="button"
+                onClick={() => setCalendarOpen((v) => !v)}
+                className="flex h-7 sm:h-8 items-center gap-1.5 rounded px-2 sm:px-2.5 text-xs sm:text-sm font-bold text-slate-900 hover:bg-slate-100 whitespace-nowrap tabular-nums transition-colors min-w-0"
+              >
+                <Calendar className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                <span className="hidden sm:inline">{formatDateLongPT(selectedDate)}</span>
+                <span className="sm:hidden">{formatDateShortPT(selectedDate)}</span>
+                <ChevronDown className="h-3 w-3 text-slate-400 shrink-0" />
+              </button>
 
-              {visibleCategories.length > 1 && (
-                <select
-                  aria-label="Filtrar por categoria"
-                  value={selectedCategoryId}
-                  onChange={(e) => setSelectedCategoryId(e.target.value)}
-                  className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700"
+              <button
+                type="button"
+                onClick={() =>
+                  setSelectedDate((d) => addDaysISO(d, viewMode === 'week' ? 7 : 1))
+                }
+                aria-label="Próximo dia ou semana"
+                className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
+              >
+                <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setSelectedDate(getTodayISO())}
+                className="ml-0.5 hidden sm:inline-flex h-7 sm:h-8 items-center rounded px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap transition-colors"
+              >
+                Hoje
+              </button>
+
+              <CalendarPopover
+                open={calendarOpen}
+                selectedDate={selectedDate}
+                bookedDates={bookedDates}
+                onSelectDate={(iso) => setSelectedDate(iso)}
+                onClose={() => setCalendarOpen(false)}
+              />
+            </div>
+
+            {/* Alternância Dia / Semana (apenas na visão de Grade) */}
+            {workspaceView === 'grid' && (
+              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setViewMode('day')}
+                  className={`h-7 sm:h-8 rounded px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    viewMode === 'day'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
                 >
-                  <option value="all">Todas as áreas</option>
-                  {visibleCategories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome}
+                  Dia
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setViewMode('week')}
+                  className={`h-7 sm:h-8 rounded px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                    viewMode === 'week'
+                      ? 'bg-slate-900 text-white'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Semana
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Linha 3: Filtros da Grade (Scroll horizontal elegante e sem quebras feias no mobile) */}
+        {workspaceView === 'grid' && (
+          <div className="border-t border-slate-100 bg-slate-50/70 px-3.5 sm:px-6 py-2 w-full max-w-full overflow-hidden">
+            <div className="mx-auto flex max-w-[1600px] flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 min-w-0">
+              {/* Chips de Setor com Rolagem Horizontal Suave */}
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 w-full min-w-0">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedSectorId('all');
+                    setSelectedCategoryId('all');
+                  }}
+                  className={`h-8 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                    selectedSectorId === 'all'
+                      ? 'border-slate-900 bg-slate-900 text-white'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  Todos os setores
+                </button>
+
+                {sectors.map((sector) => {
+                  const theme = getColorTheme(sector.cor, undefined, sector.id);
+                  const active = selectedSectorId === sector.id;
+                  return (
+                    <button
+                      key={sector.id}
+                      type="button"
+                      onClick={() => {
+                        setSelectedSectorId(sector.id);
+                        setSelectedCategoryId('all');
+                      }}
+                      className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                        active
+                          ? `${theme.badgeBg} ${theme.badgeText} ${theme.border}`
+                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <span className={`h-2 w-2 rounded-full ${theme.dot}`} />
+                      <span>{sector.nome}</span>
+                    </button>
+                  );
+                })}
+
+                {visibleCategories.length > 1 && (
+                  <select
+                    aria-label="Filtrar por categoria"
+                    value={selectedCategoryId}
+                    onChange={(e) => setSelectedCategoryId(e.target.value)}
+                    className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 shrink-0"
+                  >
+                    <option value="all">Todas as áreas</option>
+                    {visibleCategories.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.nome}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+
+              {/* Status e Busca */}
+              <div className="flex items-center gap-2 w-full lg:w-auto min-w-0">
+                <select
+                  aria-label="Filtrar por status"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 shrink-0 max-w-[130px] sm:max-w-none"
+                >
+                  <option value="all">Todos os status</option>
+                  {BOOKING_STATUS_OPTIONS.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.label}
                     </option>
                   ))}
                 </select>
-              )}
-            </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              <select
-                aria-label="Filtrar por status"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value)}
-                className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700"
-              >
-                <option value="all">Todos os status</option>
-                {BOOKING_STATUS_OPTIONS.map((st) => (
-                  <option key={st.id} value={st.id}>
-                    {st.label}
-                  </option>
-                ))}
-              </select>
-
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Buscar professor, disciplina, turma..."
-                  className="min-h-[34px] w-52 sm:w-64 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
-                />
+                <div className="relative flex-1 min-w-0 lg:w-64">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar professor, disciplina..."
+                    className="h-8 w-full min-w-0 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                  />
+                </div>
               </div>
             </div>
           </div>
-        </div>
+        )}
       </header>
 
       {/* Cabeçalho exclusivo para impressão/PDF */}
@@ -755,7 +817,7 @@ function LabSchedulerWorkspace() {
       </div>
 
       {/* Área principal */}
-      <main className="mx-auto w-full max-w-[1600px] flex-1 p-4 sm:p-6">
+      <main className="mx-auto w-full max-w-[1600px] flex-1 px-3.5 py-4 sm:px-6 sm:py-6">
         {loadError ? (
           <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-900">
             <p className="font-bold">Erro ao carregar dados do Supabase</p>
@@ -779,6 +841,34 @@ function LabSchedulerWorkspace() {
               <div className="h-32 animate-pulse rounded-lg bg-slate-100" />
             </div>
           </div>
+        ) : workspaceView === 'dashboard' ? (
+          <DashboardView
+            selectedDate={selectedDate}
+            onSelectDate={(iso) => setSelectedDate(iso)}
+            sectors={sectors}
+            categories={categories}
+            labs={labs}
+            timeSlots={timeSlots}
+            bookings={bookings}
+            cronogramas={cronogramas}
+            canEdit={canEdit}
+            onEditBooking={(b) => setBookingModalState({ open: true, booking: b })}
+            onCreateBooking={(date, slotId, labId) =>
+              setBookingModalState({
+                open: true,
+                booking: null,
+                presetDate: date || selectedDate,
+                presetSlotId: slotId,
+                presetLabId: labId,
+              })
+            }
+            onQuickStatusChange={(id, status) => void handleQuickStatusChange(id, status)}
+            onOpenGrid={() => setWorkspaceView('grid')}
+            onOpenImport={() => setImportOpen(true)}
+            onOpenExport={() => handleExport('periodo')}
+            onOpenCronogramas={() => setCronogramasState({ open: true, initialId: null })}
+            onOpenByProfessor={() => setByProfessorOpen(true)}
+          />
         ) : (
           <ScheduleGrid
             viewMode={viewMode}

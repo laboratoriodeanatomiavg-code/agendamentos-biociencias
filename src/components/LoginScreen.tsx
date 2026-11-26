@@ -3,19 +3,12 @@ import { FlaskConical, KeyRound, Loader2, ShieldCheck, UserCheck } from 'lucide-
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from './ToastProvider';
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: 'Administrador',
-  coordenador: 'Coordenador',
-  consulta: 'Consulta',
-};
-
 export function LoginScreen() {
-  const { availableUsers, needsSetup, authError, setupFirstAdmin, loginWithPin, refreshDirectory } =
-    useAuth();
+  const { needsSetup, authError, setupFirstAdmin, loginWithPin, refreshDirectory } = useAuth();
   const { showToast } = useToast();
 
-  // Login padrão: nenhum usuário pré-selecionado, nenhum PIN padrão
-  const [selectedUserId, setSelectedUserId] = useState('');
+  // Login padrão
+  const [loginName, setLoginName] = useState('');
   const [pin, setPin] = useState('');
 
   // Primeiro acesso (quando app_users está vazia)
@@ -36,8 +29,8 @@ export function LoginScreen() {
       setFormError('Informe o nome completo do administrador (mínimo 2 caracteres).');
       return;
     }
-    if (trimmedPin.length < 4) {
-      setFormError('O PIN deve conter pelo menos 4 dígitos ou caracteres.');
+    if (trimmedPin.length < 6) {
+      setFormError('O PIN deve conter pelo menos 6 dígitos ou caracteres.');
       return;
     }
     if (trimmedPin !== adminPinConfirm.trim()) {
@@ -62,8 +55,9 @@ export function LoginScreen() {
     e.preventDefault();
     setFormError(null);
 
-    if (!selectedUserId) {
-      setFormError('Selecione seu nome na lista de usuários.');
+    const trimmedName = loginName.trim();
+    if (!trimmedName) {
+      setFormError('Informe seu nome de usuário.');
       return;
     }
     if (pin.trim().length < 4) {
@@ -73,8 +67,9 @@ export function LoginScreen() {
 
     setSubmitting(true);
     try {
-      await loginWithPin(selectedUserId, pin.trim());
+      await loginWithPin(trimmedName, pin.trim());
       setPin('');
+      setLoginName('');
       showToast('success', 'Sessão iniciada');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Não foi possível entrar.';
@@ -180,12 +175,12 @@ export function LoginScreen() {
                     type="password"
                     inputMode="numeric"
                     required
-                    minLength={4}
+                    minLength={6}
                     maxLength={16}
                     autoComplete="new-password"
                     value={adminPin}
                     onChange={(e) => setAdminPin(e.target.value)}
-                    placeholder="Mín. 4 dígitos"
+                    placeholder="Mín. 6 dígitos"
                     className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
                   />
                 </div>
@@ -201,7 +196,7 @@ export function LoginScreen() {
                     type="password"
                     inputMode="numeric"
                     required
-                    minLength={4}
+                    minLength={6}
                     maxLength={16}
                     autoComplete="new-password"
                     value={adminPinConfirm}
@@ -240,29 +235,25 @@ export function LoginScreen() {
             <form onSubmit={handleLoginSubmit} className="mt-6 space-y-4">
               <div>
                 <label
-                  htmlFor="login-user-select"
+                  htmlFor="login-username"
                   className="block text-xs font-semibold uppercase tracking-wider text-slate-700"
                 >
                   Usuário
                 </label>
                 <div className="relative mt-1.5">
-                  <select
-                    id="login-user-select"
+                  <input
+                    id="login-username"
+                    type="text"
                     required
-                    value={selectedUserId}
+                    autoComplete="username"
+                    value={loginName}
                     onChange={(e) => {
-                      setSelectedUserId(e.target.value);
+                      setLoginName(e.target.value);
                       setFormError(null);
                     }}
-                    className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
-                  >
-                    <option value="">Selecione seu nome...</option>
-                    {availableUsers.map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.nome} ({ROLE_LABELS[u.papel] || u.papel})
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Digite seu nome de usuário"
+                    className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                  />
                 </div>
               </div>
 
@@ -297,7 +288,7 @@ export function LoginScreen() {
 
               <button
                 type="submit"
-                disabled={submitting || availableUsers.length === 0}
+                disabled={submitting}
                 className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2"
               >
                 {submitting ? (
