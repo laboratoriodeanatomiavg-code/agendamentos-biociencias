@@ -8,5 +8,10 @@
       "source": "/((?!api/|assets/|manifest\\.webmanifest|sw\\.js|workbox-.*|.*\\..*).*)",
       "destination": "/index.html"
     }
-  ]
+  ],
+  "functions": {
+    "api/parse-schedule.ts": {
+      "maxDuration": 60
+    }
+  }
 }
