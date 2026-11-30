@@ -136,6 +136,7 @@ CREATE TABLE IF NOT EXISTS public.bookings (
   tema text NOT NULL DEFAULT '',
   qtd_alunos int NOT NULL DEFAULT 0 CHECK (qtd_alunos >= 0),
   status text NOT NULL DEFAULT 'agendada' CHECK (status IN ('agendada', 'confirmada', 'cancelada', 'em_verificacao')),
+  status_presenca text NOT NULL DEFAULT 'pendente' CHECK (status_presenca IN ('pendente', 'presente', 'falta')),
   observacoes text NOT NULL DEFAULT '',
   materiais text[] NOT NULL DEFAULT '{}',
   cronograma_id uuid REFERENCES public.cronogramas(id) ON DELETE SET NULL,
@@ -728,3 +729,303 @@ BEGIN
   RETURN v_deleted;
 END;
 $$;
+
+-- -----------------------------------------------------------------------------
+-- 6. Tabela de Lista de Espera (Waitlist), Regras de Cancelamento e Promoção Automática
+-- -----------------------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS public.waitlist (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  data date NOT NULL,
+  shift text NOT NULL CHECK (shift IN ('manha', 'tarde', 'noite')),
+  time_slot_id text NOT NULL REFERENCES public.time_slots(id) ON DELETE RESTRICT,
+  categoria text NOT NULL DEFAULT '',
+  lab_id text NOT NULL REFERENCES public.labs(id) ON DELETE RESTRICT,
+  lab_nome text NOT NULL DEFAULT '',
+  disciplina text NOT NULL DEFAULT '',
+  professor text NOT NULL DEFAULT '',
+  curso text NOT NULL DEFAULT '',
+  turma text NOT NULL DEFAULT '',
+  periodo text NOT NULL DEFAULT '',
+  periodo_academico text NOT NULL DEFAULT '',
+  aula text NOT NULL DEFAULT '',
+  tema text NOT NULL DEFAULT '',
+  qtd_alunos int NOT NULL DEFAULT 0 CHECK (qtd_alunos >= 0),
+  status text NOT NULL DEFAULT 'pendente' CHECK (status IN ('pendente', 'promovida', 'cancelada')),
+  observacoes text NOT NULL DEFAULT '',
+  materiais text[] NOT NULL DEFAULT '{}',
+  cronograma_id uuid REFERENCES public.cronogramas(id) ON DELETE SET NULL,
+  sector_id text NOT NULL REFERENCES public.sectors(id) ON DELETE RESTRICT,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by text
+);
+
+CREATE INDEX IF NOT EXISTS idx_waitlist_slot_status
+  ON public.waitlist (data, time_slot_id, lab_id, status, created_at);
+
+DROP TRIGGER IF EXISTS trg_set_updated_metadata ON public.waitlist;
+CREATE TRIGGER trg_set_updated_metadata
+  BEFORE INSERT OR UPDATE ON public.waitlist
+  FOR EACH ROW EXECUTE FUNCTION public.set_updated_metadata();
+
+-- Função auxiliar para calcular o timestamp de início da aula
+CREATE OR REPLACE FUNCTION public.get_booking_start_timestamp(p_data date, p_time_slot_id text)
+RETURNS timestamptz
+LANGUAGE plpgsql
+STABLE
+SET search_path = public
+AS $$
+DECLARE
+  v_horario text;
+  v_hour int := 8;
+  v_minute int := 0;
+  v_time_match text[];
+BEGIN
+  SELECT ts.horario INTO v_horario
+  FROM public.time_slots ts
+  WHERE ts.id = p_time_slot_id;
+
+  IF v_horario IS NULL OR p_data IS NULL THEN
+    RETURN NULL;
+  END IF;
+
+  v_time_match := regexp_match(v_horario, '(\d{1,2}):(\d{2})');
+  IF v_time_match IS NOT NULL THEN
+    v_hour := v_time_match[1]::int;
+    v_minute := v_time_match[2]::int;
+  ELSE
+    v_time_match := regexp_match(v_horario, '(\d{1,2})');
+    IF v_time_match IS NOT NULL THEN
+      v_hour := v_time_match[1]::int;
+    END IF;
+  END IF;
+
+  RETURN (p_data + make_time(v_hour, v_minute, 0)) AT TIME ZONE 'America/Sao_Paulo';
+END;
+$$;
+
+-- Trigger para Regra de Cancelamento (< 2 horas) e Promoção Automática da Waitlist
+CREATE OR REPLACE FUNCTION public.bookings_cancellation_and_waitlist_trigger()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_start_ts timestamptz;
+  v_role text;
+  v_next_wl record;
+  v_new_booking_id uuid;
+BEGIN
+  -- 1. Regra de Cancelamento: impede cancelamento se faltarem menos de 2 horas para o início da aula (exceto admin)
+  IF (TG_OP = 'UPDATE' AND OLD.status <> 'cancelada' AND NEW.status = 'cancelada') OR (TG_OP = 'DELETE') THEN
+    v_role := public.current_app_role();
+    v_start_ts := public.get_booking_start_timestamp(
+      COALESCE(NEW.data, OLD.data),
+      COALESCE(NEW.time_slot_id, OLD.time_slot_id)
+    );
+
+    IF v_start_ts IS NOT NULL AND v_role <> 'admin' THEN
+      IF now() >= (v_start_ts - interval '2 hours') THEN
+        RAISE EXCEPTION 'Não é permitido cancelar agendamentos com menos de 2 horas para o início da aula.'
+          USING ERRCODE = 'P0001';
+      END IF;
+    END IF;
+  END IF;
+
+  -- 2. Promoção Automática da Waitlist quando uma reserva é cancelada ou excluída
+  IF (TG_OP = 'UPDATE' AND OLD.status <> 'cancelada' AND NEW.status = 'cancelada') OR (TG_OP = 'DELETE') THEN
+    SELECT * INTO v_next_wl
+    FROM public.waitlist
+    WHERE data = COALESCE(NEW.data, OLD.data)
+      AND time_slot_id = COALESCE(NEW.time_slot_id, OLD.time_slot_id)
+      AND lab_id = COALESCE(NEW.lab_id, OLD.lab_id)
+      AND status = 'pendente'
+    ORDER BY created_at ASC
+    LIMIT 1
+    FOR UPDATE;
+
+    IF FOUND THEN
+      -- Atualiza status da waitlist para promovida
+      UPDATE public.waitlist
+      SET status = 'promovida', updated_at = now()
+      WHERE id = v_next_wl.id;
+
+      -- Insere o primeiro aluno da waitlist na tabela de bookings como agendada
+      INSERT INTO public.bookings (
+        data, shift, time_slot_id, categoria, lab_id, lab_nome,
+        disciplina, professor, curso, turma, periodo, periodo_academico,
+        aula, tema, qtd_alunos, status, observacoes, materiais,
+        cronograma_id, sector_id, updated_by
+      ) VALUES (
+        v_next_wl.data,
+        v_next_wl.shift,
+        v_next_wl.time_slot_id,
+        v_next_wl.categoria,
+        v_next_wl.lab_id,
+        v_next_wl.lab_nome,
+        v_next_wl.disciplina,
+        v_next_wl.professor,
+        v_next_wl.curso,
+        v_next_wl.turma,
+        v_next_wl.periodo,
+        v_next_wl.periodo_academico,
+        v_next_wl.aula,
+        v_next_wl.tema,
+        v_next_wl.qtd_alunos,
+        'agendada',
+        v_next_wl.observacoes,
+        v_next_wl.materiais,
+        v_next_wl.cronograma_id,
+        v_next_wl.sector_id,
+        'sistema (promoção lista de espera)'
+      )
+      RETURNING id INTO v_new_booking_id;
+
+      -- Vincula no cronograma_lessons se houver
+      IF v_next_wl.cronograma_id IS NOT NULL AND v_new_booking_id IS NOT NULL THEN
+        UPDATE public.cronograma_lessons
+        SET booking_id = v_new_booking_id
+        WHERE cronograma_id = v_next_wl.cronograma_id
+          AND data = v_next_wl.data
+          AND slot_id = v_next_wl.time_slot_id
+          AND lab_id = v_next_wl.lab_id
+          AND booking_id IS NULL;
+      END IF;
+    END IF;
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_bookings_cancellation_and_waitlist ON public.bookings;
+CREATE TRIGGER trg_bookings_cancellation_and_waitlist
+  BEFORE UPDATE OR DELETE ON public.bookings
+  FOR EACH ROW EXECUTE FUNCTION public.bookings_cancellation_and_waitlist_trigger();
+
+-- RPC para tentar agendar; se o laboratório estiver cheio, insere automaticamente na waitlist
+CREATE OR REPLACE FUNCTION public.save_booking_safe(p_payload jsonb)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  v_data date;
+  v_slot_id text;
+  v_lab_id text;
+  v_sector_id text;
+  v_existing_id uuid;
+  v_booking_id uuid;
+  v_waitlist_id uuid;
+  v_actor text;
+  v_shift text;
+  v_lab_nome text;
+  v_cat_id text;
+  v_materiais text[];
+BEGIN
+  v_actor := COALESCE(public.current_app_user_name(), 'sistema');
+  v_data := (p_payload->>'data')::date;
+  v_slot_id := p_payload->>'time_slot_id';
+  v_lab_id := p_payload->>'lab_id';
+  v_sector_id := p_payload->>'sector_id';
+
+  SELECT ts.shift INTO v_shift FROM public.time_slots ts WHERE ts.id = v_slot_id;
+  SELECT l.nome, l.category_id INTO v_lab_nome, v_cat_id FROM public.labs l WHERE l.id = v_lab_id;
+
+  SELECT COALESCE(array_agg(elem), '{}'::text[])
+  INTO v_materiais
+  FROM jsonb_array_elements_text(COALESCE(p_payload->'materiais', '[]'::jsonb)) AS elem;
+
+  -- Verifica se já existe agendamento ativo para este laboratório e horário
+  SELECT id INTO v_existing_id
+  FROM public.bookings
+  WHERE data = v_data
+    AND time_slot_id = v_slot_id
+    AND lab_id = v_lab_id
+    AND status <> 'cancelada'
+  LIMIT 1;
+
+  IF v_existing_id IS NOT NULL THEN
+    -- Laboratório cheio: insere na lista de espera (waitlist)
+    INSERT INTO public.waitlist (
+      data, shift, time_slot_id, categoria, lab_id, lab_nome,
+      disciplina, professor, curso, turma, periodo, periodo_academico,
+      aula, tema, qtd_alunos, status, observacoes, materiais,
+      cronograma_id, sector_id, updated_by
+    ) VALUES (
+      v_data,
+      COALESCE(v_shift, 'manha'),
+      v_slot_id,
+      COALESCE(v_cat_id, p_payload->>'categoria', ''),
+      v_lab_id,
+      COALESCE(v_lab_nome, p_payload->>'lab_nome', ''),
+      COALESCE(p_payload->>'disciplina', ''),
+      COALESCE(p_payload->>'professor', ''),
+      COALESCE(p_payload->>'curso', ''),
+      COALESCE(p_payload->>'turma', ''),
+      COALESCE(p_payload->>'periodo', ''),
+      COALESCE(p_payload->>'periodo_academico', ''),
+      COALESCE(p_payload->>'aula', ''),
+      COALESCE(p_payload->>'tema', ''),
+      GREATEST(0, COALESCE((p_payload->>'qtd_alunos')::int, 0)),
+      'pendente',
+      COALESCE(p_payload->>'observacoes', ''),
+      v_materiais,
+      NULLIF(p_payload->>'cronograma_id', '')::uuid,
+      v_sector_id,
+      v_actor
+    )
+    RETURNING id INTO v_waitlist_id;
+
+    RETURN jsonb_build_object(
+      'action', 'waitlisted',
+      'waitlist_id', v_waitlist_id,
+      'message', 'Laboratório já ocupado neste horário. Sua aula foi inserida na Lista de Espera com sucesso.'
+    );
+  ELSE
+    -- Laboratório livre: cria o agendamento normalmente
+    INSERT INTO public.bookings (
+      data, shift, time_slot_id, categoria, lab_id, lab_nome,
+      disciplina, professor, curso, turma, periodo, periodo_academico,
+      aula, tema, qtd_alunos, status, observacoes, materiais,
+      cronograma_id, sector_id, updated_by
+    ) VALUES (
+      v_data,
+      COALESCE(v_shift, 'manha'),
+      v_slot_id,
+      COALESCE(v_cat_id, p_payload->>'categoria', ''),
+      v_lab_id,
+      COALESCE(v_lab_nome, p_payload->>'lab_nome', ''),
+      COALESCE(p_payload->>'disciplina', ''),
+      COALESCE(p_payload->>'professor', ''),
+      COALESCE(p_payload->>'curso', ''),
+      COALESCE(p_payload->>'turma', ''),
+      COALESCE(p_payload->>'periodo', ''),
+      COALESCE(p_payload->>'periodo_academico', ''),
+      COALESCE(p_payload->>'aula', ''),
+      COALESCE(p_payload->>'tema', ''),
+      GREATEST(0, COALESCE((p_payload->>'qtd_alunos')::int, 0)),
+      COALESCE(p_payload->>'status', 'agendada'),
+      COALESCE(p_payload->>'observacoes', ''),
+      v_materiais,
+      NULLIF(p_payload->>'cronograma_id', '')::uuid,
+      v_sector_id,
+      v_actor
+    )
+    RETURNING id INTO v_booking_id;
+
+    RETURN jsonb_build_object(
+      'action', 'booked',
+      'booking_id', v_booking_id,
+      'message', 'Agendamento realizado com sucesso.'
+    );
+  END IF;
+END;
+$$;
+

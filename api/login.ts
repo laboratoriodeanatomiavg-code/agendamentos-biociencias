@@ -23,7 +23,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     admin = createAdminSupabase();
   } catch (configErr) {
     return res.status(500).json({
-      error: `[Configuração Vercel] ${configErr instanceof Error ? configErr.message : 'Variáveis do Supabase ausentes ou inválidas.'}`,
+      error: `[Configuração do Servidor] ${configErr instanceof Error ? configErr.message : 'Variáveis do Supabase ausentes ou inválidas.'}`,
     });
   }
 

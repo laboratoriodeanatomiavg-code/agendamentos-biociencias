@@ -1,5 +1,14 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { VercelRequest } from '@vercel/node';
+import dotenv from 'dotenv';
+
+dotenv.config();
+dotenv.config({ path: '.env.local' });
+
+function cleanEnv(val: string | undefined): string {
+  if (!val) return '';
+  return val.trim().replace(/^["']|["']$/g, '').trim();
+}
 
 function isPlaceholder(val: string | undefined): boolean {
   if (!val) return true;
@@ -35,27 +44,42 @@ export function getServerSupabaseConfig(): {
   anonKey: string;
   keyRole: string;
 } {
-  const url = process.env.SUPABASE_URL || process.env.URL_SUPABASE || process.env.VITE_SUPABASE_URL || '';
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY || '';
-  const anonKey = process.env.VITE_SUPABASE_ANON_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY || process.env.SUPABASE_PUBLISHABLE_KEY || serviceRoleKey;
+  // Lê estritamente variáveis de ambiente do backend (AI Studio Secrets / process.env) SEM prefixo VITE_
+  const url = cleanEnv(
+    process.env.SUPABASE_URL ||
+    process.env.SUPABASE_PROJECT_URL ||
+    process.env.URL_SUPABASE
+  ).replace(/\/+$/, '');
 
-  if (isPlaceholder(url) || isPlaceholder(serviceRoleKey)) {
+  const serviceRoleKey = cleanEnv(
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_SECRET_KEY ||
+    process.env.SUPABASE_SERVICE_KEY ||
+    process.env.SUPABASE_ADMIN_KEY
+  );
+
+  const anonKey = cleanEnv(
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_PUBLIC_KEY ||
+    serviceRoleKey
+  );
+
+  if (!url || isPlaceholder(url) || !serviceRoleKey || isPlaceholder(serviceRoleKey)) {
     throw new Error(
-      'Configuração do Supabase ausente no servidor (SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY ou SUPABASE_SECRET_KEY).'
+      'Configuração do Supabase ausente no servidor. Defina SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nos Secrets do AI Studio.'
     );
   }
 
-  const trimmedUrl = url.trim().replace(/\/+$/, '');
-  if (!trimmedUrl.startsWith('https://')) {
-    throw new Error(`SUPABASE_URL inválida ("${trimmedUrl}"). Deve começar com https://`);
+  if (!url.startsWith('https://') && !url.startsWith('http://localhost')) {
+    throw new Error(`SUPABASE_URL inválida ("${url}"). Deve começar com https://`);
   }
 
-  const trimmedKey = serviceRoleKey.trim();
-  if (trimmedKey.length < 20) {
+  if (serviceRoleKey.length < 20) {
     throw new Error('SUPABASE_SERVICE_ROLE_KEY parece inválida ou incompleta.');
   }
 
-  const keyRole = detectKeyRole(trimmedKey);
+  const keyRole = detectKeyRole(serviceRoleKey);
   if (keyRole === 'sb_publishable' || keyRole === 'jwt:anon') {
     throw new Error(
       'A variável SUPABASE_SERVICE_ROLE_KEY está configurada com uma chave pública (anon/publishable). Use a chave secreta (service_role ou sb_secret_...).'
@@ -63,9 +87,9 @@ export function getServerSupabaseConfig(): {
   }
 
   return {
-    url: trimmedUrl,
-    serviceRoleKey: trimmedKey,
-    anonKey: anonKey.trim(),
+    url,
+    serviceRoleKey,
+    anonKey,
     keyRole,
   };
 }

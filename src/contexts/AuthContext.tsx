@@ -29,8 +29,33 @@ interface LoginApiResponse {
   error?: string;
 }
 
+const APP_USER_STORAGE_KEY = 'lab_saude_app_user_v1';
+
+function getStoredAppUser(): AppUserSummary | null {
+  try {
+    const raw = typeof window !== 'undefined' ? localStorage.getItem(APP_USER_STORAGE_KEY) : null;
+    return raw ? (JSON.parse(raw) as AppUserSummary) : null;
+  } catch {
+    return null;
+  }
+}
+
+function setStoredAppUser(user: AppUserSummary | null) {
+  try {
+    if (typeof window !== 'undefined') {
+      if (user) {
+        localStorage.setItem(APP_USER_STORAGE_KEY, JSON.stringify(user));
+      } else {
+        localStorage.removeItem(APP_USER_STORAGE_KEY);
+      }
+    }
+  } catch {
+    // ignora erro de armazenamento
+  }
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [sessionUser, setSessionUser] = useState<AppUserSummary | null>(null);
+  const [sessionUser, setSessionUser] = useState<AppUserSummary | null>(() => getStoredAppUser());
   const [availableUsers, setAvailableUsers] = useState<AppUserSummary[]>([]);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -51,48 +76,96 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   };
 
   const loadDirectory = useCallback(async () => {
-    const response = await fetch('/api/login', {
-      method: 'GET',
-      cache: 'no-store',
-    });
-    const payload = await parseApiResponse(response);
-    if (!response.ok) {
-      throw new Error(payload.error || 'Erro ao consultar usuários cadastrados.');
+    try {
+      const response = await fetch('/api/login', {
+        method: 'GET',
+        cache: 'no-store',
+      });
+      const payload = await parseApiResponse(response);
+      if (!response.ok) {
+        console.warn('[AuthContext] Resposta não-200 de /api/login:', payload.error);
+        return;
+      }
+      setNeedsSetup(Boolean(payload.needsSetup));
+      setAvailableUsers(Array.isArray(payload.users) ? payload.users : []);
+    } catch (err) {
+      console.warn('[AuthContext] Falha ao consultar /api/login:', err);
     }
-    setNeedsSetup(Boolean(payload.needsSetup));
-    setAvailableUsers(Array.isArray(payload.users) ? payload.users : []);
   }, []);
 
   const syncCurrentSessionUser = useCallback(async () => {
     if (!supabase) {
       setSessionUser(null);
+      setStoredAppUser(null);
       return;
     }
 
     const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
     if (sessionErr || !sessionData.session) {
+      // Se não há sessão válida no Supabase
       setSessionUser(null);
+      setStoredAppUser(null);
       return;
     }
 
-    const authUid = sessionData.session.user.id;
-    const { data: appUser, error: userErr } = await supabase
-      .from('app_users')
-      .select('id, nome, papel, ativo')
-      .eq('auth_user_id', authUid)
-      .maybeSingle();
+    const authUser = sessionData.session.user;
+    const cachedUser = getStoredAppUser();
 
-    if (userErr || !appUser || !appUser.ativo) {
-      await supabase.auth.signOut({ scope: 'local' });
-      setSessionUser(null);
-      return;
+    // Extrai dados gravados no token da sessão Supabase
+    const metaAppUserId =
+      (authUser.app_metadata?.app_user_id as string) ||
+      (authUser.user_metadata?.app_user_id as string) ||
+      authUser.id;
+    const metaPapel =
+      (authUser.app_metadata?.papel as AppRole) ||
+      (authUser.user_metadata?.papel as AppRole) ||
+      'consulta';
+    const metaNome =
+      (authUser.user_metadata?.nome as string) ||
+      (authUser.app_metadata?.nome as string) ||
+      cachedUser?.nome ||
+      '';
+
+    if (cachedUser && (cachedUser.id === metaAppUserId || cachedUser.nome === metaNome)) {
+      setSessionUser(cachedUser);
+    } else if (metaNome) {
+      const userFromMeta: AppUserSummary = {
+        id: metaAppUserId,
+        nome: metaNome,
+        papel: metaPapel,
+      };
+      setSessionUser(userFromMeta);
+      setStoredAppUser(userFromMeta);
     }
 
-    setSessionUser({
-      id: appUser.id,
-      nome: appUser.nome,
-      papel: appUser.papel as AppRole,
-    });
+    // Tenta enriquecer/atualizar consultando app_users sem forçar logout caso haja falha temporária
+    try {
+      const { data: appUser, error: userErr } = await supabase
+        .from('app_users')
+        .select('id, nome, papel, ativo')
+        .eq('auth_user_id', authUser.id)
+        .maybeSingle();
+
+      if (!userErr && appUser) {
+        if (!appUser.ativo) {
+          // Usuário foi inativado no banco
+          await supabase.auth.signOut({ scope: 'local' });
+          setSessionUser(null);
+          setStoredAppUser(null);
+          return;
+        }
+
+        const freshUser: AppUserSummary = {
+          id: appUser.id,
+          nome: appUser.nome,
+          papel: appUser.papel as AppRole,
+        };
+        setSessionUser(freshUser);
+        setStoredAppUser(freshUser);
+      }
+    } catch (err) {
+      console.warn('[AuthContext] Erro ao sincronizar app_users (mantendo sessão local):', err);
+    }
   }, []);
 
   const initialize = useCallback(async () => {
@@ -104,9 +177,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setLoading(true);
     setAuthError(null);
     try {
-      await Promise.all([loadDirectory(), syncCurrentSessionUser()]);
+      await syncCurrentSessionUser();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Falha ao inicializar sessão.');
+      console.warn('[AuthContext] Erro ao restaurar sessão inicial:', err);
+    }
+
+    try {
+      await loadDirectory();
+    } catch (err) {
+      console.warn('[AuthContext] Erro ao consultar diretório inicial:', err);
     } finally {
       setLoading(false);
     }
@@ -116,9 +195,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void initialize();
 
     if (!supabase) return;
-    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === 'SIGNED_OUT' || (!session && event !== 'INITIAL_SESSION')) {
         setSessionUser(null);
+        setStoredAppUser(null);
       } else if (event === 'TOKEN_REFRESHED' || event === 'SIGNED_IN') {
         void syncCurrentSessionUser();
       }
@@ -135,9 +215,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error('Resposta de autenticação incompleta.');
       }
 
-      // Garante encerramento completo de sessão anterior antes de assumir outro usuário
-      await supabase.auth.signOut({ scope: 'local' });
-
+      // Define a sessão no cliente Supabase (persistida no localStorage)
       const { error: setErr } = await supabase.auth.setSession({
         access_token: payload.session.access_token,
         refresh_token: payload.session.refresh_token,
@@ -147,23 +225,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         throw new Error(setErr.message || 'Falha ao ativar sessão no navegador.');
       }
 
-      const { data: verifiedUser, error: verifyErr } = await supabase
-        .from('app_users')
-        .select('id, nome, papel, ativo')
-        .eq('id', payload.user.id)
-        .maybeSingle();
+      const confirmedUser: AppUserSummary = {
+        id: payload.user.id,
+        nome: payload.user.nome,
+        papel: payload.user.papel,
+      };
 
-      if (verifyErr || !verifiedUser || !verifiedUser.ativo) {
-        await supabase.auth.signOut({ scope: 'local' });
-        throw new Error('Não foi possível validar o perfil autenticado no banco.');
+      setSessionUser(confirmedUser);
+      setStoredAppUser(confirmedUser);
+
+      // Atualiza diretório em segundo plano sem abortar login
+      try {
+        await loadDirectory();
+      } catch (dirErr) {
+        console.warn('[AuthContext] Aviso ao recarregar diretório após login:', dirErr);
       }
-
-      setSessionUser({
-        id: verifiedUser.id,
-        nome: verifiedUser.nome,
-        papel: verifiedUser.papel as AppRole,
-      });
-      await loadDirectory();
     },
     [loadDirectory]
   );
@@ -205,10 +281,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       await supabase.auth.signOut({ scope: 'local' });
     }
     setSessionUser(null);
+    setStoredAppUser(null);
     try {
       await loadDirectory();
     } catch {
-      // ignora erro de refresh do diretório ao sair
+      // ignora erro ao sair
     }
   }, [loadDirectory]);
 

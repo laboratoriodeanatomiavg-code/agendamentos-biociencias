@@ -24,12 +24,16 @@ if (isInvalidEnv(rawAnonKey)) missingVars.push('VITE_SUPABASE_ANON_KEY');
 export const isSupabaseConfigured = missingVars.length === 0;
 export const missingSupabaseVars = missingVars;
 
+export const SUPABASE_STORAGE_KEY = 'lab_saude_supabase_session';
+
 export const supabase: SupabaseClient | null = isSupabaseConfigured
   ? createClient(rawUrl!.trim(), rawAnonKey!.trim(), {
       auth: {
         persistSession: true,
         autoRefreshToken: true,
         detectSessionInUrl: false,
+        storageKey: SUPABASE_STORAGE_KEY,
+        storage: typeof window !== 'undefined' ? window.localStorage : undefined,
       },
       realtime: {
         params: {

@@ -33,6 +33,7 @@ interface ScheduleGridProps {
   onQuickStatusChange: (bookingId: string, status: BookingStatus) => void;
   onMoveBooking: (booking: Booking, targetDate: string, targetSlotId: string, targetLabId: string) => void;
   onOpenCronograma: (cronogramaId: string) => void;
+  onUpdatePresence: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
   onUpdateLabColor: (labId: string, colorId: string) => Promise<void>;
 }
 
@@ -56,6 +57,7 @@ export function ScheduleGrid({
   onQuickStatusChange,
   onMoveBooking,
   onOpenCronograma,
+  onUpdatePresence,
   onUpdateLabColor,
 }: ScheduleGridProps) {
   const [colorMenuLabId, setColorMenuLabId] = useState<string | null>(null);
@@ -214,7 +216,8 @@ export function ScheduleGrid({
                                   onEdit={onEditBooking}
                                   onDuplicate={onDuplicateBooking}
                                   onQuickStatusChange={onQuickStatusChange}
-                                  onOpenCronograma={onOpenCronograma}
+                                  onUpdatePresence={onUpdatePresence}
+                                 onOpenCronograma={onOpenCronograma}
                                   onDragStart={handleDragStart}
                                 />
                               </div>

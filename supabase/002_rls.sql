@@ -151,6 +151,32 @@ CREATE POLICY p_select_audit_admin ON public.audit_log
   USING (public.is_admin_app_user());
 
 -- -----------------------------------------------------------------------------
+-- waitlist: leitura e inserção para autenticados; edição/exclusão para editores (admin/coordenador)
+-- -----------------------------------------------------------------------------
+ALTER TABLE public.waitlist ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS p_select_authenticated ON public.waitlist;
+CREATE POLICY p_select_authenticated ON public.waitlist
+  FOR SELECT TO authenticated
+  USING (public.is_authenticated_app_user());
+
+DROP POLICY IF EXISTS p_insert_authenticated ON public.waitlist;
+CREATE POLICY p_insert_authenticated ON public.waitlist
+  FOR INSERT TO authenticated
+  WITH CHECK (public.is_authenticated_app_user());
+
+DROP POLICY IF EXISTS p_update_editor ON public.waitlist;
+CREATE POLICY p_update_editor ON public.waitlist
+  FOR UPDATE TO authenticated
+  USING (public.is_editor_app_user())
+  WITH CHECK (public.is_editor_app_user());
+
+DROP POLICY IF EXISTS p_delete_editor ON public.waitlist;
+CREATE POLICY p_delete_editor ON public.waitlist
+  FOR DELETE TO authenticated
+  USING (public.is_editor_app_user());
+
+-- -----------------------------------------------------------------------------
 -- Permissões explícitas de schema e tabelas (garante acesso correto de service_role e authenticated)
 -- -----------------------------------------------------------------------------
 GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
@@ -168,6 +194,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   public.cronogramas,
   public.import_batches,
   public.bookings,
+  public.waitlist,
   public.cronograma_lessons,
   public.app_settings
 TO authenticated;
@@ -177,3 +204,4 @@ GRANT SELECT (id, auth_user_id, nome, papel, ativo, created_at, updated_at, upda
 GRANT INSERT, UPDATE, DELETE ON public.app_users TO authenticated;
 GRANT SELECT ON public.audit_log TO authenticated;
 GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO authenticated;
+

@@ -144,6 +144,7 @@ export interface Booking {
   tema: string;
   qtd_alunos: number;
   status: BookingStatus;
+  status_presenca: 'pendente' | 'presente' | 'falta';
   observacoes: string;
   materiais: string[];
   cronograma_id: string | null;

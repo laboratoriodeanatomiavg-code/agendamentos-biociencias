@@ -14,6 +14,80 @@ import type {
   TimeSlot,
 } from '../types';
 
+// ---------------------------------------------------------------------------
+// Paginação: o Supabase corta cada consulta em 1000 linhas por padrão.
+// Buscamos de 500 em 500 até acabar, para nunca perder aulas silenciosamente.
+// ---------------------------------------------------------------------------
+const PAGE_SIZE = 500;
+
+interface OrderColumn {
+  column: string;
+  ascending: boolean;
+}
+
+async function fetchAllPages(
+  table: 'bookings' | 'cronograma_lessons' | 'cronogramas',
+  orderColumns: OrderColumn[]
+): Promise<{ data: unknown[] | null; error: { message: string } | null }> {
+  const client = supabase;
+  if (!client) {
+    return { data: null, error: { message: 'Supabase não configurado.' } };
+  }
+
+  const rows: unknown[] = [];
+  for (let from = 0; ; from += PAGE_SIZE) {
+    let query = client.from(table).select('*');
+    for (const item of orderColumns) {
+      query = query.order(item.column, { ascending: item.ascending });
+    }
+    const { data, error } = await query.range(from, from + PAGE_SIZE - 1);
+    if (error) return { data: null, error: { message: error.message } };
+    rows.push(...(data ?? []));
+    if (!data || data.length < PAGE_SIZE) break;
+  }
+  return { data: rows, error: null };
+}
+
+// ---------------------------------------------------------------------------
+// Realtime incremental: aplica cada evento direto no estado, sem recarregar
+// todas as tabelas para todos os usuários (economiza tráfego do Supabase).
+// ---------------------------------------------------------------------------
+function upsertById<T extends { id: string }>(
+  list: T[],
+  row: T,
+  compare: (a: T, b: T) => number
+): T[] {
+  const index = list.findIndex((item) => item.id === row.id);
+  const next =
+    index === -1
+      ? [...list, row]
+      : list.map((item, i) => (i === index ? { ...item, ...row } : item));
+  return next.sort(compare);
+}
+
+function removeById<T extends { id: string }>(list: T[], id: string | undefined): T[] {
+  if (!id) return list;
+  return list.filter((item) => item.id !== id);
+}
+
+const compareBookings = (a: Booking, b: Booking): number => {
+  if (a.data !== b.data) return a.data < b.data ? -1 : 1;
+  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  return 0;
+};
+
+const compareLessons = (a: CronogramaLesson, b: CronogramaLesson): number => {
+  if (a.ordem !== b.ordem) return a.ordem - b.ordem;
+  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  return 0;
+};
+
+const compareCronogramas = (a: Cronograma, b: Cronograma): number => {
+  if (a.importado_em !== b.importado_em) return a.importado_em < b.importado_em ? 1 : -1;
+  if (a.id !== b.id) return a.id < b.id ? -1 : 1;
+  return 0;
+};
+
 export type SyncStatus = 'connecting' | 'synced' | 'reconnecting';
 
 export interface OnlineUserPresence {
@@ -54,6 +128,7 @@ export interface BookingInput {
   tema: string;
   qtd_alunos: number;
   status: BookingStatus;
+  status_presenca?: 'pendente' | 'presente' | 'falta';
   observacoes: string;
   materiais: string[];
   cronograma_id: string | null;
@@ -102,9 +177,18 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         supabase.from('labs').select('*').order('ordem', { ascending: true }),
         supabase.from('time_slots').select('*').order('ordem', { ascending: true }),
         supabase.from('catalog_items').select('*').order('valor', { ascending: true }),
-        supabase.from('cronogramas').select('*').order('importado_em', { ascending: false }),
-        supabase.from('cronograma_lessons').select('*').order('ordem', { ascending: true }),
-        supabase.from('bookings').select('*').order('data', { ascending: true }),
+        fetchAllPages('cronogramas', [
+          { column: 'importado_em', ascending: false },
+          { column: 'id', ascending: true },
+        ]),
+        fetchAllPages('cronograma_lessons', [
+          { column: 'ordem', ascending: true },
+          { column: 'id', ascending: true },
+        ]),
+        fetchAllPages('bookings', [
+          { column: 'data', ascending: true },
+          { column: 'id', ascending: true },
+        ]),
         supabase.from('app_settings').select('*').eq('chave', 'auto_reallocate').maybeSingle(),
       ]);
 
@@ -158,14 +242,36 @@ export function useLabData(sessionUser: AppUserSummary | null) {
 
     const dbChannel = supabase
       .channel('labs-realtime-sync')
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'cronogramas' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'cronograma_lessons' }, () =>
-        scheduleSilentRefresh()
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'bookings' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setBookings((prev) => removeById(prev, oldId));
+        } else {
+          const row = payload.new as Booking;
+          setBookings((prev) => upsertById(prev, row, compareBookings));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'cronogramas' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setCronogramas((prev) => removeById(prev, oldId));
+        } else {
+          const row = payload.new as Cronograma;
+          setCronogramas((prev) => upsertById(prev, row, compareCronogramas));
+        }
+      })
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'cronograma_lessons' },
+        (payload) => {
+          if (payload.eventType === 'DELETE') {
+            const oldId = (payload.old as { id?: string }).id;
+            setCronogramaLessons((prev) => removeById(prev, oldId));
+          } else {
+            const row = payload.new as CronogramaLesson;
+            setCronogramaLessons((prev) => upsertById(prev, row, compareLessons));
+          }
+        }
       )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'catalog_items' }, () =>
         scheduleSilentRefresh()
@@ -211,7 +317,7 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         const state = presenceChannel.presenceState<OnlineUserPresence>();
         const map = new Map<string, OnlineUserPresence>();
         Object.values(state).forEach((entries) => {
-          entries.forEach((entry) => {
+          (entries as unknown as OnlineUserPresence[]).forEach((entry) => {
             if (entry.userId) map.set(entry.userId, entry);
           });
         });
@@ -395,6 +501,32 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     [bookings, buildConflictError, sessionUser?.nome]
   );
 
+  const updateBookingPresence = useCallback(
+    async (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta'): Promise<void> => {
+      if (!supabase) throw new Error('Supabase não configurado.');
+      const previous = bookings.find((b) => b.id === bookingId);
+      if (!previous) return;
+
+      setBookings((prev) => prev.map((b) => (b.id === bookingId ? { ...b, status_presenca: statusPresenca } : b)));
+
+      const { data, error } = await supabase
+        .from('bookings')
+        .update({ status_presenca: statusPresenca, updated_by: sessionUser?.nome || 'sistema' })
+        .eq('id', bookingId)
+        .select('*')
+        .single();
+
+      if (error) {
+        setBookings((prev) => prev.map((b) => (b.id === bookingId ? previous : b)));
+        throw new Error(error.message);
+      }
+
+      const updated = data as Booking;
+      setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
+    },
+    [bookings, sessionUser?.nome]
+  );
+
   const deleteBooking = useCallback(async (bookingId: string): Promise<void> => {
     if (!supabase) throw new Error('Supabase não configurado.');
     const { error } = await supabase.from('bookings').delete().eq('id', bookingId);
@@ -490,6 +622,7 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     findFreeLabsForSlot,
     saveBooking,
     updateBookingStatus,
+    updateBookingPresence,
     deleteBooking,
     updateLabColor,
     addCatalogItem,

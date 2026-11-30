@@ -62,6 +62,7 @@ BEGIN
     'cronogramas',
     'cronograma_lessons',
     'bookings',
+    'waitlist',
     'import_batches',
     'app_settings'
   ]

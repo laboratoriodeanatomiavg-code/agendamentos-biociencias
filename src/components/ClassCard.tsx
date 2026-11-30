@@ -1,5 +1,5 @@
 import React from 'react';
-import { BookOpen, Copy, FileSpreadsheet, Package, Users } from 'lucide-react';
+import { BookOpen, Check, CheckCircle2, Clock, Copy, FileSpreadsheet, Package, Users, X, XCircle } from 'lucide-react';
 import type { Booking, BookingStatus } from '../types';
 import { BOOKING_STATUS_OPTIONS, getStatusStyle } from '../utils/colorPalette';
 
@@ -9,6 +9,7 @@ interface ClassCardProps {
   hasCronograma: boolean;
   onEdit: (booking: Booking) => void;
   onQuickStatusChange: (bookingId: string, status: BookingStatus) => void;
+  onUpdatePresence?: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
   onOpenCronograma: (cronogramaId: string) => void;
   onDuplicate?: (booking: Booking) => void;
   onDragStart?: (e: React.DragEvent, booking: Booking) => void;
@@ -33,6 +34,7 @@ export function ClassCard({
   hasCronograma,
   onEdit,
   onQuickStatusChange,
+  onUpdatePresence,
   onOpenCronograma,
   onDuplicate,
   onDragStart,
@@ -158,6 +160,54 @@ export function ClassCard({
                 />
               );
             })}
+          </div>
+        )}
+      </div>
+
+      {/* Linha de Presença (Check-in) */}
+      <div className="flex items-center justify-between gap-1 text-[11px] pt-1 border-t border-slate-100" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-1">
+          {booking.status_presenca === 'presente' ? (
+            <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold" title="Presença Confirmada">
+              <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Presente
+            </span>
+          ) : booking.status_presenca === 'falta' ? (
+            <span className="inline-flex items-center gap-1 text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded font-semibold" title="Falta Marcada">
+              <XCircle className="h-3 w-3 text-rose-600" /> Falta
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded" title="Presença Pendente">
+              <Clock className="h-3 w-3 text-slate-400" /> Pendente
+            </span>
+          )}
+        </div>
+
+        {canEdit && onUpdatePresence && (
+          <div className="flex items-center gap-1 no-print">
+            <button
+              type="button"
+              title="Confirmar Presença"
+              onClick={() => onUpdatePresence(booking.id, 'presente')}
+              className={`px-1.5 py-0.5 rounded font-semibold text-[10px] inline-flex items-center gap-0.5 ${
+                booking.status_presenca === 'presente'
+                  ? 'bg-emerald-600 text-white'
+                  : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
+              }`}
+            >
+              <Check className="h-2.5 w-2.5" /> Confirmar
+            </button>
+            <button
+              type="button"
+              title="Marcar Falta"
+              onClick={() => onUpdatePresence(booking.id, 'falta')}
+              className={`px-1.5 py-0.5 rounded font-semibold text-[10px] inline-flex items-center gap-0.5 ${
+                booking.status_presenca === 'falta'
+                  ? 'bg-rose-600 text-white'
+                  : 'bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-200'
+              }`}
+            >
+              <X className="h-2.5 w-2.5" /> Falta
+            </button>
           </div>
         )}
       </div>

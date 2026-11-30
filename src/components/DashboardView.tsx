@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   Calendar,
+  Check,
   CheckCircle2,
   ChevronRight,
   Clock,
@@ -16,6 +17,8 @@ import {
   Sparkles,
   TrendingUp,
   Users,
+  X,
+  XCircle,
 } from 'lucide-react';
 import type { Booking, BookingStatus, Cronograma, Lab, LabCategory, Sector, TimeSlot } from '../types';
 import { BOOKING_STATUS_OPTIONS, getColorTheme } from '../utils/colorPalette';
@@ -34,6 +37,7 @@ interface DashboardViewProps {
   onEditBooking: (booking: Booking) => void;
   onCreateBooking: (date?: string, slotId?: string, labId?: string) => void;
   onQuickStatusChange: (bookingId: string, status: BookingStatus) => void;
+  onUpdatePresence: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
   onOpenGrid: () => void;
   onOpenImport: () => void;
   onOpenExport: () => void;
@@ -54,6 +58,7 @@ export function DashboardView({
   onEditBooking,
   onCreateBooking,
   onQuickStatusChange,
+  onUpdatePresence,
   onOpenGrid,
   onOpenImport,
   onOpenExport,
@@ -501,6 +506,7 @@ export function DashboardView({
                   <th className="py-2.5 px-3">Professor / Turma</th>
                   <th className="py-2.5 px-3">Alunos</th>
                   <th className="py-2.5 px-3">Status</th>
+                  <th className="py-2.5 px-3">Presença (Check-in)</th>
                   {canEdit && <th className="py-2.5 px-3 text-right">Ação</th>}
                 </tr>
               </thead>
@@ -561,6 +567,56 @@ export function DashboardView({
                             {b.status}
                           </span>
                         )}
+                      </td>
+
+                      <td className="py-2.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-2">
+                          {b.status_presenca === 'presente' ? (
+                            <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[11px] font-semibold" title="Presente">
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Presente
+                            </span>
+                          ) : b.status_presenca === 'falta' ? (
+                            <span className="inline-flex items-center gap-1 text-rose-700 bg-rose-50 px-2 py-0.5 rounded text-[11px] font-semibold" title="Falta">
+                              <XCircle className="h-3.5 w-3.5 text-rose-600" /> Falta
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-slate-600 bg-slate-100 px-2 py-0.5 rounded text-[11px] font-medium" title="Pendente">
+                              <Clock className="h-3.5 w-3.5 text-slate-400" /> Pendente
+                            </span>
+                          )}
+
+                          {canEdit && (
+                            <div className="flex items-center gap-1.5 no-print">
+                              <button
+                                type="button"
+                                title="Confirmar Presença"
+                                onClick={() => onUpdatePresence(b.id, 'presente')}
+                                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                                  b.status_presenca === 'presente'
+                                    ? 'bg-emerald-600 text-white shadow-2xs'
+                                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
+                                }`}
+                              >
+                                <Check className="h-3 w-3" />
+                                <span>Confirmar Presença</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                title="Marcar Falta"
+                                onClick={() => onUpdatePresence(b.id, 'falta')}
+                                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                                  b.status_presenca === 'falta'
+                                    ? 'bg-rose-600 text-white shadow-2xs'
+                                    : 'bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-200'
+                                }`}
+                              >
+                                <X className="h-3 w-3" />
+                                <span>Marcar Falta</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       </td>
 
                       {canEdit && (
