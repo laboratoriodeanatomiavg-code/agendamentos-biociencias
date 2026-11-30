@@ -133,7 +133,6 @@ function LabSchedulerWorkspace() {
   const [byProfessorOpen, setByProfessorOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
-  const [whoamiModal, setWhoamiModal] = useState<{ title: string; role: string; uid: string; sub: string; raw: string } | null>(null);
 
   const bookedDates = useMemo(() => {
     const set = new Set<string>();
@@ -642,70 +641,6 @@ function LabSchedulerWorkspace() {
                     type="button"
                     onClick={async () => {
                       setActionsMenuOpen(false);
-                      if (!supabase) {
-                        const msg = 'Supabase não configurado no cliente.';
-                        alert(`[DIAGNÓSTICO WHOAMI - Workspace]\n\n${msg}`);
-                        setWhoamiModal({
-                          title: 'Diagnóstico whoami (Workspace)',
-                          role: '(não configurado)',
-                          uid: '(não configurado)',
-                          sub: '(não configurado)',
-                          raw: JSON.stringify({ error: msg }, null, 2),
-                        });
-                        return;
-                      }
-                      try {
-                        const { data, error } = await supabase.rpc('whoami');
-                        if (error) {
-                          const errText = `Erro na chamada RPC:\nMensagem: ${error.message}\nCódigo: ${error.code || 'N/A'}\nDetalhes: ${error.details || 'Nenhum'}`;
-                          alert(`[DIAGNÓSTICO WHOAMI - Workspace]\n\n${errText}`);
-                          setWhoamiModal({
-                            title: 'Diagnóstico whoami (Workspace) - ERRO',
-                            role: 'ERRO',
-                            uid: 'ERRO',
-                            sub: error.code || 'N/A',
-                            raw: JSON.stringify(error, null, 2),
-                          });
-                        } else {
-                          const d = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
-                          const uid = d.uid ?? d.id ?? d.user_id ?? d.sub ?? '(indefinido)';
-                          const role = d.role ?? d.user_role ?? '(indefinido)';
-                          const sub = d.sub ?? d.subject ?? '(indefinido)';
-                          const giantText = `[DIAGNÓSTICO WHOAMI - Workspace]\n\n` +
-                            `• ROLE: ${String(role)}\n` +
-                            `• UID: ${String(uid)}\n` +
-                            `• SUB: ${String(sub)}\n\n` +
-                            `JSON completo:\n${JSON.stringify(data, null, 2)}`;
-                          alert(giantText);
-                          setWhoamiModal({
-                            title: 'Diagnóstico whoami (Workspace)',
-                            role: String(role),
-                            uid: String(uid),
-                            sub: String(sub),
-                            raw: JSON.stringify(data, null, 2),
-                          });
-                        }
-                      } catch (err) {
-                        const msg = err instanceof Error ? err.message : String(err);
-                        alert(`[DIAGNÓSTICO WHOAMI - Workspace]\n\nExceção: ${msg}`);
-                        setWhoamiModal({
-                          title: 'Diagnóstico whoami (Workspace) - EXCEÇÃO',
-                          role: 'EXCEÇÃO',
-                          uid: 'EXCEÇÃO',
-                          sub: '',
-                          raw: JSON.stringify({ exception: msg }, null, 2),
-                        });
-                      }
-                    }}
-                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-mono text-[11px] text-amber-800 hover:bg-amber-50"
-                  >
-                    <span>🛠️</span>
-                    <span>Diagnóstico whoami ({sessionUser.nome})</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      setActionsMenuOpen(false);
                       await logout();
                       showToast('info', 'Sessão encerrada');
                     }}
@@ -1171,63 +1106,7 @@ function LabSchedulerWorkspace() {
         </>
       )}
 
-      {whoamiModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border-4 border-amber-500 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <span>🔍</span> {whoamiModal.title}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setWhoamiModal(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 text-lg font-bold"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="mt-4 space-y-3">
-              <div className="rounded-xl bg-amber-50 border border-amber-200 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">Role Atribuído (Permissão)</p>
-                <p className="mt-1 text-xl font-mono font-extrabold text-amber-950 break-all">{whoamiModal.role}</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">UID do Usuário (Identificador)</p>
-                <p className="mt-1 text-sm font-mono font-bold text-slate-900 break-all">{whoamiModal.uid}</p>
-              </div>
-              {whoamiModal.sub && whoamiModal.sub !== '(não retornado)' && (
-                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                  <p className="text-[11px] font-semibold uppercase text-slate-400">Sub / Claims</p>
-                  <p className="mt-0.5 text-xs font-mono text-slate-700 break-all">{whoamiModal.sub}</p>
-                </div>
-              )}
-              <div className="rounded-lg bg-slate-900 p-3 text-white">
-                <p className="text-[11px] font-semibold uppercase text-slate-400">Payload Completo (JSON)</p>
-                <pre className="mt-1 max-h-36 overflow-auto text-[10px] font-mono text-amber-300">{whoamiModal.raw}</pre>
-              </div>
-            </div>
-            <div className="mt-6 flex gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(`role: ${whoamiModal.role}\nuid: ${whoamiModal.uid}\nsub: ${whoamiModal.sub}\nraw: ${whoamiModal.raw}`);
-                  alert('Dados copiados para a área de transferência!');
-                }}
-                className="flex-1 rounded-xl bg-slate-100 py-3 text-center text-xs font-bold text-slate-700 hover:bg-slate-200"
-              >
-                Copiar Tudo
-              </button>
-              <button
-                type="button"
-                onClick={() => setWhoamiModal(null)}
-                className="flex-1 rounded-xl bg-slate-900 py-3 text-center text-xs font-bold text-white hover:bg-slate-800"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 }

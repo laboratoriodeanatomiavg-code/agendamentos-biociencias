@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
-import { Bug, FlaskConical, KeyRound, Loader2, ShieldCheck, UserCheck } from 'lucide-react';
+import { FlaskConical, KeyRound, Loader2, ShieldCheck, UserCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { supabase } from '../lib/supabase';
 import { useToast } from './ToastProvider';
 
 export function LoginScreen() {
@@ -18,74 +17,7 @@ export function LoginScreen() {
   const [adminPinConfirm, setAdminPinConfirm] = useState('');
 
   const [submitting, setSubmitting] = useState(false);
-  const [runningWhoami, setRunningWhoami] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [whoamiModal, setWhoamiModal] = useState<{ title: string; role: string; uid: string; sub: string; raw: string } | null>(null);
-
-  // Diagnóstico whoami: chama supabase.rpc('whoami') e exibe alert gigante e modal
-  const runWhoamiDiagnostic = async (contextLabel = 'Manual') => {
-    if (!supabase) {
-      const msg = 'Supabase não está configurado no cliente.';
-      alert(`[DIAGNÓSTICO WHOAMI - ${contextLabel}]\n\n${msg}`);
-      setWhoamiModal({
-        title: `Diagnóstico whoami (${contextLabel})`,
-        role: '(não configurado)',
-        uid: '(não configurado)',
-        sub: '(não configurado)',
-        raw: JSON.stringify({ error: msg }, null, 2),
-      });
-      return;
-    }
-
-    setRunningWhoami(true);
-    try {
-      const { data, error } = await supabase.rpc('whoami');
-
-      if (error) {
-        const errText = `Erro na chamada RPC:\nMensagem: ${error.message}\nCódigo: ${error.code || 'N/A'}\nDetalhes: ${error.details || 'Nenhum'}`;
-        alert(`[DIAGNÓSTICO WHOAMI - ${contextLabel}]\n\n${errText}`);
-        setWhoamiModal({
-          title: `Diagnóstico whoami (${contextLabel}) - ERRO`,
-          role: 'ERRO',
-          uid: 'ERRO',
-          sub: error.code || 'N/A',
-          raw: JSON.stringify(error, null, 2),
-        });
-      } else {
-        const obj = (typeof data === 'object' && data !== null ? data : {}) as Record<string, unknown>;
-        const uid = obj.uid ?? obj.user_id ?? obj.id ?? obj.sub ?? '(não retornado)';
-        const role = obj.role ?? obj.user_role ?? '(não retornado)';
-        const sub = obj.sub ?? obj.subject ?? '(não retornado)';
-
-        const giantText = `[DIAGNÓSTICO WHOAMI - ${contextLabel}]\n\n` +
-          `• ROLE: ${String(role)}\n` +
-          `• UID: ${String(uid)}\n` +
-          `• SUB: ${String(sub)}\n\n` +
-          `JSON completo:\n${JSON.stringify(data, null, 2)}`;
-
-        alert(giantText);
-        setWhoamiModal({
-          title: `Diagnóstico whoami (${contextLabel})`,
-          role: String(role),
-          uid: String(uid),
-          sub: String(sub),
-          raw: JSON.stringify(data, null, 2),
-        });
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      alert(`[DIAGNÓSTICO WHOAMI - ${contextLabel}]\n\nExceção: ${msg}`);
-      setWhoamiModal({
-        title: `Diagnóstico whoami (${contextLabel}) - EXCEÇÃO`,
-        role: 'EXCEÇÃO',
-        uid: 'EXCEÇÃO',
-        sub: '',
-        raw: JSON.stringify({ exception: msg }, null, 2),
-      });
-    } finally {
-      setRunningWhoami(false);
-    }
-  };
 
   const handleFirstAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -109,7 +41,6 @@ export function LoginScreen() {
     setSubmitting(true);
     try {
       await setupFirstAdmin(trimmedName, trimmedPin);
-      await runWhoamiDiagnostic('Pós-setup administrador');
       showToast('success', 'Administrador inicial cadastrado', `Bem-vindo, ${trimmedName}.`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro ao configurar administrador.';
@@ -137,8 +68,6 @@ export function LoginScreen() {
     setSubmitting(true);
     try {
       await loginWithPin(trimmedName, pin.trim());
-      // Após o login com sucesso, chama supabase.rpc('whoami')
-      await runWhoamiDiagnostic('Pós-login com sucesso');
       setPin('');
       setLoginName('');
       showToast('success', 'Sessão iniciada');
@@ -377,95 +306,12 @@ export function LoginScreen() {
             </form>
           )}
 
-          {/* Botão de diagnóstico temporário (Debug whoami) */}
-          <div className="mt-6 border-t border-dashed border-slate-200 pt-4 text-center">
-            <button
-              type="button"
-              disabled={runningWhoami}
-              onClick={() => void runWhoamiDiagnostic('Botão de Diagnóstico')}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 px-3 py-1.5 text-xs font-mono text-slate-700 transition-colors disabled:opacity-50"
-              title="Testar chamada RPC whoami no Supabase"
-            >
-              {runningWhoami ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-500" />
-                  <span>Consultando whoami...</span>
-                </>
-              ) : (
-                <>
-                  <Bug className="h-3.5 w-3.5 text-amber-600" />
-                  <span>Diagnóstico whoami (debug)</span>
-                </>
-              )}
-            </button>
-            <p className="mt-1 text-[11px] text-slate-400">
-              Executa supabase.rpc('whoami') e exibe uid, role e sub
-            </p>
-          </div>
         </div>
       </main>
 
       <footer className="py-4 text-center text-xs text-slate-500">
         Sincronização direta com Supabase · Acesso protegido por RLS
       </footer>
-
-      {whoamiModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl border-4 border-amber-500 animate-in fade-in zoom-in-95">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <h3 className="text-base font-bold text-slate-900 flex items-center gap-2">
-                <span>🔍</span> {whoamiModal.title}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setWhoamiModal(null)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 text-lg font-bold"
-              >
-                ✕
-              </button>
-            </div>
-            <div className="mt-4 space-y-3">
-              <div className="rounded-xl bg-amber-50 border border-amber-200 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-amber-800">Role Atribuído (Permissão)</p>
-                <p className="mt-1 text-xl font-mono font-extrabold text-amber-950 break-all">{whoamiModal.role}</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-200 p-4">
-                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">UID do Usuário (Identificador)</p>
-                <p className="mt-1 text-sm font-mono font-bold text-slate-900 break-all">{whoamiModal.uid}</p>
-              </div>
-              {whoamiModal.sub && whoamiModal.sub !== '(não retornado)' && (
-                <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
-                  <p className="text-[11px] font-semibold uppercase text-slate-400">Sub / Claims</p>
-                  <p className="mt-0.5 text-xs font-mono text-slate-700 break-all">{whoamiModal.sub}</p>
-                </div>
-              )}
-              <div className="rounded-lg bg-slate-900 p-3 text-white">
-                <p className="text-[11px] font-semibold uppercase text-slate-400">Payload Completo (JSON)</p>
-                <pre className="mt-1 max-h-36 overflow-auto text-[10px] font-mono text-amber-300">{whoamiModal.raw}</pre>
-              </div>
-            </div>
-            <div className="mt-6 flex gap-3">
-              <button
-                type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(`role: ${whoamiModal.role}\nuid: ${whoamiModal.uid}\nsub: ${whoamiModal.sub}\nraw: ${whoamiModal.raw}`);
-                  alert('Dados copiados para a área de transferência!');
-                }}
-                className="flex-1 rounded-xl bg-slate-100 py-3 text-center text-xs font-bold text-slate-700 hover:bg-slate-200"
-              >
-                Copiar Tudo
-              </button>
-              <button
-                type="button"
-                onClick={() => setWhoamiModal(null)}
-                className="flex-1 rounded-xl bg-slate-900 py-3 text-center text-xs font-bold text-white hover:bg-slate-800"
-              >
-                Fechar
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
