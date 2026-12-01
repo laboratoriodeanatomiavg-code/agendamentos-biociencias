@@ -16,6 +16,7 @@ interface ParseScheduleRequestBody {
   sectorName?: string;
   availableLabs?: string[];
   availableTimeSlots?: string[];
+  extractOnly?: boolean; // Se true, retorna apenas o texto bruto sem chamar o Gemini
 }
 
 export interface ParsedScheduleLesson {
@@ -149,15 +150,6 @@ function isModelNotFoundError(err: unknown): boolean {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
 
-  // Log no início da função para verificar se as variáveis estão definidas (apenas booleanos)
-  const isSupabaseUrlSet = Boolean(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
-  const isGeminiApiKeySet = Boolean(process.env.GEMINI_API_KEY);
-  const isSupabaseServiceRoleSet = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-
-  console.log('[api/parse-schedule] process.env.SUPABASE_URL definida:', isSupabaseUrlSet);
-  console.log('[api/parse-schedule] process.env.GEMINI_API_KEY definida:', isGeminiApiKeySet);
-  console.log('[api/parse-schedule] process.env.SUPABASE_SERVICE_ROLE_KEY definida:', isSupabaseServiceRoleSet);
-
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
     return res.status(405).json({ error: 'Método não permitido.' });
@@ -230,6 +222,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       });
     }
 
+    // Se extractOnly for true, retorna imediatamente o texto bruto extraído (Sem IA)
+    if (body.extractOnly) {
+      return res.status(200).json({
+        text: extractedText,
+      });
+    }
+
     const truncated = extractedText.length > MAX_EXTRACTED_CHARS;
     const textForModel = extractedText.slice(0, MAX_EXTRACTED_CHARS);
 
@@ -239,7 +238,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(503).json({
         code: 'GEMINI_NOT_CONFIGURED',
         error:
-          'GEMINI_API_KEY não configurada no servidor. Configure a variável GEMINI_API_KEY nas Environment Variables da Vercel para habilitar a extração com IA.',
+          'GEMINI_API_KEY não configurada no servidor. Configure a variável GEMINI_API_KEY nas Environment Variables da Vercel ou utilize a "Leitura Rápida (Sem IA)".',
         extractedText: textForModel,
       });
     }
@@ -250,7 +249,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
 
-    // Modelos candidatos: configurado no env -> gemini-2.5-flash -> gemini-4-hydrogen
     const preferredModel = getGeminiModel();
     const candidateModels = [preferredModel, 'gemini-2.5-flash', 'gemini-4-hydrogen'].filter(
       (m, i, arr) => arr.indexOf(m) === i
@@ -299,7 +297,6 @@ ${textForModel}
     let lastError: unknown = null;
     let successfulModel = preferredModel;
 
-    // Tentativas com tratamento de rate limit e fallback de modelo se 404
     for (const modelToTry of candidateModels) {
       successfulModel = modelToTry;
       let modelSucceeded = false;
@@ -327,7 +324,6 @@ ${textForModel}
             continue;
           }
           if (isModelNotFoundError(err)) {
-            // Se o modelo não foi encontrado na chave pública, quebra e tenta o próximo candidato
             break;
           }
           break;
@@ -344,7 +340,7 @@ ${textForModel}
         return res.status(429).json({
           code: 'GEMINI_RATE_LIMIT',
           error:
-            'Cota da API Gemini temporariamente atingida (429). Aguarde alguns segundos ou use a importação manual.',
+            'Cota da API Gemini temporariamente atingida (429). Aguarde alguns segundos ou use a Leitura Rápida (Sem IA).',
           extractedText: textForModel,
         });
       }

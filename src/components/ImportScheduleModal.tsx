@@ -10,6 +10,7 @@ import {
   Table2,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Booking, Lab, LabCategory, Sector, TimeSlot } from '../types';
@@ -96,6 +97,97 @@ function matchLab(rawLab: string, sectorLabs: Lab[]): string {
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+// Extrator via Regex para Leitura Rápida (Sem IA)
+function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: TimeSlot[]): EditableImportRow[] {
+  const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  const rows: EditableImportRow[] = [];
+
+  // Regex para encontrar datas DD/MM ou DD/MM/YYYY
+  const dateRegex = /(\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b)/;
+
+  let currentDisciplina = '';
+  let currentProfessor = '';
+  let currentCurso = '';
+  let currentTurma = '';
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const upper = line.toUpperCase();
+
+    if (upper.includes('DISCIPLINA:')) {
+      currentDisciplina = line.replace(/disciplina[:\s]+/i, '').trim();
+    }
+    if (upper.includes('PROFESSOR:')) {
+      currentProfessor = line.replace(/professor[:\s]+/i, '').trim();
+    }
+    if (upper.includes('CURSO:')) {
+      currentCurso = line.replace(/curso[:\s]+/i, '').trim();
+    }
+    if (upper.includes('TURMA:')) {
+      currentTurma = line.replace(/turma[:\s]+/i, '').trim();
+    }
+
+    const matchDate = line.match(dateRegex);
+    if (matchDate) {
+      const dateStr = matchDate[1];
+      const isoDate = normalizeDateToISO(dateStr);
+      if (isoDate) {
+        // Tentar detetar turno / período na mesma linha ou nas adjacentes
+        const lower = line.toLowerCase();
+        const turno = lower.includes('noite') ? 'noite' : lower.includes('tarde') ? 'tarde' : 'manha';
+        
+        // Tentar detetar laboratório
+        let foundLabName = '';
+        for (const l of sectorLabs) {
+          if (line.toLowerCase().includes(l.nome.toLowerCase())) {
+            foundLabName = l.nome;
+            break;
+          }
+        }
+
+        rows.push({
+          localId: `regex-${Date.now()}-${rows.length}`,
+          data: isoDate,
+          time_slot_id: matchTimeSlot(turno, turno, timeSlots),
+          lab_id: matchLab(foundLabName || sectorLabs[0]?.nome || '', sectorLabs),
+          disciplina: currentDisciplina,
+          curso: currentCurso,
+          turma: currentTurma,
+          professor: currentProfessor,
+          tema: line.replace(dateStr, '').trim() || 'Aula Prática',
+          materiaisText: '',
+          observacoes: 'Extraído por Leitura Rápida (Regex)',
+        });
+      }
+    }
+  }
+
+  // Se o regex não encontrou datas específicas mas há linhas de texto, cria itens genéricos
+  if (rows.length === 0 && lines.length > 0) {
+    const today = new Date().toISOString().slice(0, 10);
+    for (let idx = 0; idx < Math.min(lines.length, 50); idx++) {
+      const l = lines[idx];
+      if (l.length > 5) {
+        rows.push({
+          localId: `regex-fallback-${Date.now()}-${idx}`,
+          data: today,
+          time_slot_id: timeSlots[0]?.id || '',
+          lab_id: sectorLabs[0]?.id || '',
+          disciplina: currentDisciplina || 'Disciplina Geral',
+          curso: currentCurso || '',
+          turma: currentTurma || '',
+          professor: currentProfessor || '',
+          tema: l,
+          materiaisText: '',
+          observacoes: 'Linha extraída por Leitura Rápida',
+        });
+      }
+    }
+  }
+
+  return rows;
 }
 
 export function ImportScheduleModal({
@@ -203,7 +295,103 @@ export function ImportScheduleModal({
     }
     setBatchFiles(validFiles);
     if (validFiles.length > 0 && !titulo.trim()) {
-      setTitulo(`Lote Uninove (${validFiles.length} arquivos)`);
+      setTitulo(`Lote Uninove (${validFiles.length} ficheiros)`);
+    }
+  };
+
+  // Leitura Rápida (Sem IA) - Chama rota com extractOnly: true e processa com Regex
+  const handleFastReadWithoutAI = async () => {
+    if (!supabase) return;
+    if (importMode === 'single') {
+      if (!file && !pastedText.trim()) {
+        showToast('warning', 'Envie um arquivo ou cole o texto', 'Nenhum conteúdo informado.');
+        return;
+      }
+    } else {
+      if (batchFiles.length === 0) {
+        showToast('warning', 'Selecione pelo menos um ficheiro', 'Nenhum ficheiro em lote selecionado.');
+        return;
+      }
+    }
+
+    setAnalyzing(true);
+    setAiErrorNotice(null);
+    const allAggregatedRows: EditableImportRow[] = [];
+
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error('Sessão expirada. Faça login novamente.');
+
+      const filesToProcess = importMode === 'batch' ? batchFiles : file ? [file] : [];
+
+      if (filesToProcess.length === 0 && pastedText.trim()) {
+        const rowsParsed = parseScheduleWithRegex(pastedText, sectorLabs, timeSlots);
+        setRows(rowsParsed);
+        setStep('preview');
+        showToast('success', `${rowsParsed.length} aulas extraídas por Leitura Rápida.`);
+        setAnalyzing(false);
+        return;
+      }
+
+      for (let i = 0; i < filesToProcess.length; i++) {
+        const curFile = filesToProcess[i];
+        if (importMode === 'batch') {
+          setBatchProgress({ current: i + 1, total: filesToProcess.length, fileName: curFile.name });
+        }
+
+        try {
+          const fileBase64 = await readFileAsBase64(curFile);
+          const res = await fetch('/api/parse-schedule', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              fileName: curFile.name,
+              mimeType: curFile.type,
+              fileBase64,
+              extractOnly: true, // Solicita apenas a extração de texto bruto
+            }),
+          });
+
+          const data = (await res.json()) as { error?: string; text?: string };
+          if (!res.ok) {
+            throw new Error(data.error || `Erro HTTP ${res.status}`);
+          }
+
+          if (data.text) {
+            const parsedRows = parseScheduleWithRegex(data.text, sectorLabs, timeSlots);
+            // Prefix localId to ensure uniqueness across batch files
+            const prefixed = parsedRows.map((r, idx) => ({
+              ...r,
+              localId: `fast-${i}-${Date.now()}-${idx}`,
+            }));
+            allAggregatedRows.push(...prefixed);
+          }
+        } catch (fileErr) {
+          console.error(`[FastRead] Erro no ficheiro ${curFile.name}:`, fileErr);
+          showToast('error', `Erro no ficheiro ${curFile.name}`, fileErr instanceof Error ? fileErr.message : '');
+        }
+      }
+
+      if (allAggregatedRows.length === 0) {
+        setAiErrorNotice('Nenhuma aula foi detetada nos ficheiros através da Leitura Rápida. Verifique o conteúdo ou use a importação manual.');
+        showToast('warning', 'Nenhuma aula extraída', 'Tente ajustar ou usar IA.');
+        return;
+      }
+
+      setRows(allAggregatedRows);
+      setStep('preview');
+      showToast('success', `Leitura Rápida concluída! ${allAggregatedRows.length} aulas encontradas.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro na leitura rápida.';
+      setAiErrorNotice(msg);
+      showToast('error', 'Erro na Leitura Rápida', msg);
+    } finally {
+      setAnalyzing(false);
+      setBatchProgress(null);
     }
   };
 
@@ -242,25 +430,14 @@ export function ImportScheduleModal({
         }),
       });
 
-      const data = (await res.json()) as {
-        error?: string;
-        code?: string;
-        extractedText?: string;
-        metadata?: { titulo?: string };
-        aulas?: {
-          data: string;
-          turno: string;
-          horario: string;
-          disciplina: string;
-          curso: string;
-          turma: string;
-          tema: string;
-          professor: string;
-          laboratorio: string;
-          materiais: string[];
-          observacoes: string;
-        }[];
-      };
+      const responseTextRaw = await res.text();
+      let data: any = {};
+      try {
+        data = JSON.parse(responseTextRaw);
+      } catch (jsonErr) {
+        console.error('[ImportScheduleModal] Resposta não JSON do servidor:', responseTextRaw);
+        throw new Error(`O servidor retornou uma resposta inválida (não JSON). Detalhe: ${responseTextRaw.slice(0, 120)}...`);
+      }
 
       if (!res.ok) {
         if (data.extractedText && !pastedText.trim()) {
@@ -275,7 +452,7 @@ export function ImportScheduleModal({
         setTitulo(data.metadata.titulo);
       }
 
-      const mapped: EditableImportRow[] = (data.aulas || []).map((a, idx) => ({
+      const mapped: EditableImportRow[] = (data.aulas || []).map((a: any, idx: number) => ({
         localId: `${Date.now()}-${idx}`,
         data: normalizeDateToISO(a.data),
         time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
@@ -300,13 +477,13 @@ export function ImportScheduleModal({
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro desconhecido.';
       setAiErrorNotice(msg);
-      showToast('error', 'Erro na importação', msg);
+      showToast('error', 'Erro na importação por IA', msg);
     } finally {
       setAnalyzing(false);
     }
   };
 
-  // Mass Import / Batch processing of multiple PDFs sequentially with 3s setTimeout between requests
+  // Mass Import / Batch processing of multiple files with Gemini sequentially with 3s setTimeout between requests
   const handleBatchAnalyze = async () => {
     if (!supabase || batchFiles.length === 0) return;
 
@@ -343,25 +520,17 @@ export function ImportScheduleModal({
             }),
           });
 
-          const data = (await res.json()) as {
-            error?: string;
-            aulas?: {
-              data: string;
-              turno: string;
-              horario: string;
-              disciplina: string;
-              curso: string;
-              turma: string;
-              tema: string;
-              professor: string;
-              laboratorio: string;
-              materiais: string[];
-              observacoes: string;
-            }[];
-          };
+          const responseTextRaw = await res.text();
+          let data: any = {};
+          try {
+            data = JSON.parse(responseTextRaw);
+          } catch {
+            console.error(`[MassImport] Resposta não JSON para ${curFile.name}:`, responseTextRaw);
+            continue;
+          }
 
           if (res.ok && data.aulas) {
-            const mapped: EditableImportRow[] = data.aulas.map((a, idx) => ({
+            const mapped: EditableImportRow[] = data.aulas.map((a: any, idx: number) => ({
               localId: `batch-${i}-${Date.now()}-${idx}`,
               data: normalizeDateToISO(a.data),
               time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
@@ -377,18 +546,17 @@ export function ImportScheduleModal({
             allAggregatedRows.push(...mapped);
           }
         } catch (fileErr) {
-          console.error(`[MassImport] Erro no arquivo ${curFile.name}:`, fileErr);
+          console.error(`[MassImport] Erro no ficheiro ${curFile.name}:`, fileErr);
         }
 
-        // Add 3 seconds timeout between each file request to prevent Gemini 429 rate limit
         if (i < batchFiles.length - 1) {
           await sleep(3000);
         }
       }
 
       if (allAggregatedRows.length === 0) {
-        setAiErrorNotice('Nenhuma aula foi extraída dos PDFs do lote.');
-        showToast('warning', 'Lote sem aulas', 'Nenhum cronograma válido extraído.');
+        setAiErrorNotice('Nenhuma aula foi extraída pelo Gemini nos ficheiros do lote. Tente usar a "Leitura Rápida (Sem IA)" para cronogramas em massa.');
+        showToast('warning', 'Lote sem aulas', 'Nenhum cronograma válido extraído pela IA.');
         return;
       }
 
@@ -548,7 +716,7 @@ export function ImportScheduleModal({
                 Importação Inteligente de Cronograma (UNINOVE)
               </h2>
               <p className="text-xs text-slate-500">
-                Extração de PDFs institucionais com Gemini Flash, suporte a lote e validação de conflitos.
+                Suporte otimizado para centenas de cronogramas via Leitura Rápida (Sem IA) ou Gemini IA.
               </p>
             </div>
           </div>
@@ -587,7 +755,7 @@ export function ImportScheduleModal({
                   }`}
                 >
                   <Layers className="h-3.5 w-3.5" />
-                  Importação em Massa (Múltiplos PDFs)
+                  Importação em Massa (Múltiplos Ficheiros)
                 </button>
               </div>
 
@@ -625,7 +793,7 @@ export function ImportScheduleModal({
               {importMode === 'single' ? (
                 <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
                   <label className="block text-xs font-semibold text-slate-700">
-                    Enviar arquivo único (PDF, .docx, .xlsx, .csv, .txt — máx. 10 MB)
+                    Enviar ficheiro único (PDF, .docx, .xlsx, .csv, .txt — máx. 10 MB)
                   </label>
                   <input
                     type="file"
@@ -658,11 +826,11 @@ export function ImportScheduleModal({
                   />
                   {batchFiles.length > 0 && (
                     <div className="mt-3 text-xs text-amber-950 font-medium">
-                      {batchFiles.length} arquivo(s) selecionado(s): {batchFiles.map((f) => f.name).join(', ')}
+                      {batchFiles.length} ficheiro(s) selecionado(s): {batchFiles.map((f) => f.name).join(', ')}
                     </div>
                   )}
                   <p className="mt-2 text-[11px] text-amber-800">
-                    O sistema processará os arquivos sequencialmente com intervalo de 3 segundos entre cada requisição para respeitar os limites de cota da API Gemini.
+                    Ideal para processar centenas de ficheiros em lote de forma rápida e sem limites de cota da IA.
                   </p>
                 </div>
               )}
@@ -684,7 +852,7 @@ export function ImportScheduleModal({
 
               {aiErrorNotice && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
-                  <p className="font-bold">Aviso da extração:</p>
+                  <p className="font-bold">Aviso:</p>
                   <p className="mt-1">{aiErrorNotice}</p>
                 </div>
               )}
@@ -692,7 +860,7 @@ export function ImportScheduleModal({
               {batchProgress && (
                 <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
                   <div className="flex items-center justify-between text-xs font-bold text-blue-900 mb-2">
-                    <span>Processando arquivo {batchProgress.current} de {batchProgress.total}</span>
+                    <span>Processando ficheiro {batchProgress.current} de {batchProgress.total}</span>
                     <span className="font-mono">{Math.round((batchProgress.current / batchProgress.total) * 100)}%</span>
                   </div>
                   <div className="w-full bg-blue-200 rounded-full h-2.5 overflow-hidden">
@@ -702,7 +870,7 @@ export function ImportScheduleModal({
                     />
                   </div>
                   <p className="mt-2 text-[11px] text-blue-700 font-mono truncate">
-                    Arquivo atual: {batchProgress.fileName}
+                    Ficheiro atual: {batchProgress.fileName}
                   </p>
                 </div>
               )}
@@ -719,6 +887,28 @@ export function ImportScheduleModal({
                   </button>
                 )}
 
+                {/* Botão de Leitura Rápida (Sem IA) */}
+                <button
+                  type="button"
+                  disabled={analyzing}
+                  onClick={() => void handleFastReadWithoutAI()}
+                  className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60"
+                  title="Extrai texto no servidor e analisa via Regex instantaneamente"
+                >
+                  {analyzing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Lendo ficheiros...
+                    </>
+                  ) : (
+                    <>
+                      <Zap className="h-4 w-4 text-amber-300" />
+                      Leitura Rápida (Sem IA)
+                    </>
+                  )}
+                </button>
+
+                {/* Botões de Gemini IA */}
                 {importMode === 'single' ? (
                   <button
                     type="button"
@@ -748,12 +938,12 @@ export function ImportScheduleModal({
                     {analyzing ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Processando lote em massa...
+                        Processando lote com Gemini...
                       </>
                     ) : (
                       <>
                         <Layers className="h-4 w-4" />
-                        Processar {batchFiles.length} PDF(s) em Lote
+                        Processar {batchFiles.length} Ficheiro(s) em Lote (IA)
                       </>
                     )}
                   </button>
