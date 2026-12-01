@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   FileUp,
+  Layers,
   Loader2,
   Plus,
   Sparkles,
@@ -72,7 +73,7 @@ function matchTimeSlot(turno: string, horario: string, timeSlots: TimeSlot[]): s
   if (byExactHour) return byExactHour.id;
   if (h.includes('12')) return timeSlots.find((s) => s.horario.includes('12'))?.id || timeSlots[0]?.id || '';
   if (h.includes('18')) return timeSlots.find((s) => s.horario.includes('18'))?.id || timeSlots[0]?.id || '';
-  if (h.includes('19')) return timeSlots.find((s) => s.shift === 'noite' && !s.extra)?.id || timeSlots[0]?.id || '';
+  if (h.includes('19') || h.includes('noite')) return timeSlots.find((s) => s.shift === 'noite' && !s.extra)?.id || timeSlots[0]?.id || '';
   if (h.includes('14') || t.includes('tarde')) {
     return timeSlots.find((s) => s.shift === 'tarde')?.id || timeSlots[0]?.id || '';
   }
@@ -93,6 +94,10 @@ function matchLab(rawLab: string, sectorLabs: Lab[]): string {
   return partial?.id || sectorLabs[0]?.id || '';
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export function ImportScheduleModal({
   open,
   sectors,
@@ -106,13 +111,16 @@ export function ImportScheduleModal({
   const { showToast } = useToast();
 
   const [step, setStep] = useState<'input' | 'preview' | 'report'>('input');
+  const [importMode, setImportMode] = useState<'single' | 'batch'>('single');
   const [sectorId, setSectorId] = useState(sectors[0]?.id || 'anatomia');
   const [titulo, setTitulo] = useState('');
   const [pastedText, setPastedText] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [batchFiles, setBatchFiles] = useState<File[]>([]);
   const [saveOriginalFile, setSaveOriginalFile] = useState(true);
 
   const [analyzing, setAnalyzing] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number; fileName: string } | null>(null);
   const [savingBatch, setSavingBatch] = useState(false);
   const [aiErrorNotice, setAiErrorNotice] = useState<string | null>(null);
   const [rows, setRows] = useState<EditableImportRow[]>([]);
@@ -145,9 +153,27 @@ export function ImportScheduleModal({
 
   const readFileAsBase64 = (targetFile: File): Promise<string> =>
     new Promise((resolve, reject) => {
+      console.log(`[ImportScheduleModal] Iniciando leitura do ficheiro: ${targetFile.name} (Tamanho: ${targetFile.size} bytes, Tipo: ${targetFile.type})`);
+      if (targetFile.size > MAX_UPLOAD_BYTES) {
+        const errMsg = `O ficheiro ${targetFile.name} excede o limite máximo de 10 MB (tamanho: ${(targetFile.size / (1024 * 1024)).toFixed(2)} MB).`;
+        console.error('[ImportScheduleModal] Erro de tamanho do ficheiro:', errMsg);
+        showToast('error', 'Ficheiro acima do limite', errMsg);
+        reject(new Error(errMsg));
+        return;
+      }
       const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('Falha ao ler o arquivo selecionado.'));
+      reader.onload = () => {
+        const resStr = String(reader.result || '');
+        console.log(`[ImportScheduleModal] Ficheiro lido com sucesso: ${targetFile.name}, tamanho base64: ${resStr.length}`);
+        resolve(resStr);
+      };
+      reader.onerror = (evt) => {
+        const errObj = reader.error || evt;
+        const errMsg = `Falha na leitura do buffer do ficheiro ${targetFile.name}: ${JSON.stringify(errObj)}`;
+        console.error('[ImportScheduleModal] FileReader onerror detalhado:', errMsg, evt);
+        showToast('error', 'Erro na leitura do buffer', errMsg);
+        reject(new Error(errMsg));
+      };
       reader.readAsDataURL(targetFile);
     });
 
@@ -162,6 +188,22 @@ export function ImportScheduleModal({
     setFile(f);
     if (!titulo.trim()) {
       setTitulo(f.name.replace(/\.[^.]+$/, ''));
+    }
+  };
+
+  const handleBatchFilesPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const filesList = e.target.files;
+    if (!filesList || filesList.length === 0) return;
+    const validFiles: File[] = [];
+    for (let i = 0; i < filesList.length; i++) {
+      const f = filesList[i];
+      if (f.size <= MAX_UPLOAD_BYTES) {
+        validFiles.push(f);
+      }
+    }
+    setBatchFiles(validFiles);
+    if (validFiles.length > 0 && !titulo.trim()) {
+      setTitulo(`Lote Uninove (${validFiles.length} arquivos)`);
     }
   };
 
@@ -248,7 +290,7 @@ export function ImportScheduleModal({
       }));
 
       if (mapped.length === 0) {
-        setAiErrorNotice('Nenhuma aula foi identificada automaticamente. Tente colar a tabela e usar o parser manual.');
+        setAiErrorNotice('Nenhuma aula foi identificada automaticamente.');
         return;
       }
 
@@ -264,7 +306,105 @@ export function ImportScheduleModal({
     }
   };
 
-  // Fallback manual: cada linha com colunas separadas por TAB, ; ou | (Data | Horário | Lab | Disciplina | Professor | Turma | Tema | Materiais)
+  // Mass Import / Batch processing of multiple PDFs sequentially with 3s setTimeout between requests
+  const handleBatchAnalyze = async () => {
+    if (!supabase || batchFiles.length === 0) return;
+
+    setAnalyzing(true);
+    setAiErrorNotice(null);
+    const allAggregatedRows: EditableImportRow[] = [];
+
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error('Sessão expirada. Faça login novamente.');
+
+      const sectorName = sectors.find((s) => s.id === sectorId)?.nome || sectorId;
+
+      for (let i = 0; i < batchFiles.length; i++) {
+        const curFile = batchFiles[i];
+        setBatchProgress({ current: i + 1, total: batchFiles.length, fileName: curFile.name });
+
+        try {
+          const fileBase64 = await readFileAsBase64(curFile);
+          const res = await fetch('/api/parse-schedule', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({
+              fileName: curFile.name,
+              mimeType: curFile.type,
+              fileBase64,
+              sectorName,
+              availableLabs: sectorLabs.map((l) => l.nome),
+              availableTimeSlots: timeSlots.map((t) => `${t.shift} ${t.rotulo}`),
+            }),
+          });
+
+          const data = (await res.json()) as {
+            error?: string;
+            aulas?: {
+              data: string;
+              turno: string;
+              horario: string;
+              disciplina: string;
+              curso: string;
+              turma: string;
+              tema: string;
+              professor: string;
+              laboratorio: string;
+              materiais: string[];
+              observacoes: string;
+            }[];
+          };
+
+          if (res.ok && data.aulas) {
+            const mapped: EditableImportRow[] = data.aulas.map((a, idx) => ({
+              localId: `batch-${i}-${Date.now()}-${idx}`,
+              data: normalizeDateToISO(a.data),
+              time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
+              lab_id: matchLab(a.laboratorio, sectorLabs),
+              disciplina: a.disciplina || '',
+              curso: a.curso || '',
+              turma: a.turma || '',
+              professor: a.professor || '',
+              tema: a.tema || '',
+              materiaisText: (a.materiais || []).join(', '),
+              observacoes: a.observacoes || '',
+            }));
+            allAggregatedRows.push(...mapped);
+          }
+        } catch (fileErr) {
+          console.error(`[MassImport] Erro no arquivo ${curFile.name}:`, fileErr);
+        }
+
+        // Add 3 seconds timeout between each file request to prevent Gemini 429 rate limit
+        if (i < batchFiles.length - 1) {
+          await sleep(3000);
+        }
+      }
+
+      if (allAggregatedRows.length === 0) {
+        setAiErrorNotice('Nenhuma aula foi extraída dos PDFs do lote.');
+        showToast('warning', 'Lote sem aulas', 'Nenhum cronograma válido extraído.');
+        return;
+      }
+
+      setRows(allAggregatedRows);
+      setStep('preview');
+      showToast('success', `Lote processado! ${allAggregatedRows.length} aulas extraídas.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro no lote.';
+      setAiErrorNotice(msg);
+      showToast('error', 'Erro na importação em massa', msg);
+    } finally {
+      setAnalyzing(false);
+      setBatchProgress(null);
+    }
+  };
+
   const handleManualTableParse = () => {
     const lines = pastedText
       .split(/\r?\n/)
@@ -282,7 +422,7 @@ export function ImportScheduleModal({
       const cols = line.split(sep).map((c) => c.trim());
       if (cols.length < 2) return;
       const iso = normalizeDateToISO(cols[0]);
-      if (!iso && idx === 0 && /data|dia|date/i.test(cols[0])) return; // ignora cabeçalho
+      if (!iso && idx === 0 && /data|dia|date/i.test(cols[0])) return;
 
       parsed.push({
         localId: `manual-${Date.now()}-${idx}`,
@@ -300,11 +440,7 @@ export function ImportScheduleModal({
     });
 
     if (parsed.length === 0) {
-      showToast(
-        'warning',
-        'Formato não reconhecido',
-        'Use colunas separadas por TAB ou ponto e vírgula: Data; Horário; Laboratório; Disciplina; Professor; Turma; Curso; Tema'
-      );
+      showToast('warning', 'Formato não reconhecido');
       return;
     }
 
@@ -409,11 +545,10 @@ export function ImportScheduleModal({
             <Sparkles className="h-5 w-5 text-amber-600" />
             <div>
               <h2 className="text-lg font-bold text-slate-900">
-                Importação Inteligente de Cronograma
+                Importação Inteligente de Cronograma (UNINOVE)
               </h2>
               <p className="text-xs text-slate-500">
-                Extrai PDF, Word, Excel ou texto colado com Gemini Flash e valida conflitos antes
-                de gravar.
+                Extração de PDFs institucionais com Gemini Flash, suporte a lote e validação de conflitos.
               </p>
             </div>
           </div>
@@ -430,6 +565,32 @@ export function ImportScheduleModal({
         <div className="flex-1 overflow-y-auto p-5">
           {step === 'input' && (
             <div className="space-y-5">
+              <div className="flex gap-2 border-b border-slate-200 pb-3">
+                <button
+                  type="button"
+                  onClick={() => setImportMode('single')}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                    importMode === 'single'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  Arquivo Único / Texto
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportMode('batch')}
+                  className={`px-4 py-2 rounded-lg text-xs font-semibold transition-colors flex items-center gap-1.5 ${
+                    importMode === 'batch'
+                      ? 'bg-slate-900 text-white'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                  }`}
+                >
+                  <Layers className="h-3.5 w-3.5" />
+                  Importação em Massa (Múltiplos PDFs)
+                </button>
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
@@ -449,87 +610,154 @@ export function ImportScheduleModal({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
-                    Título do cronograma
+                    Título do cronograma / lote
                   </label>
                   <input
                     type="text"
                     value={titulo}
                     onChange={(e) => setTitulo(e.target.value)}
-                    placeholder="Ex.: Anatomia Humana I - 2026.2"
+                    placeholder="Ex.: Cronograma Medicina - UNINOVE"
                     className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
                   />
                 </div>
               </div>
 
-              <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
-                <label className="block text-xs font-semibold text-slate-700">
-                  1. Enviar arquivo (PDF, .docx, .xlsx, .xls, .csv, .txt — máx. 10 MB)
-                </label>
-                <input
-                  type="file"
-                  accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
-                  onChange={handleFilePick}
-                  className="mt-2 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-100"
-                />
-                {file && (
-                  <label className="mt-3 inline-flex items-center gap-2 text-xs text-slate-700">
-                    <input
-                      type="checkbox"
-                      checked={saveOriginalFile}
-                      onChange={(e) => setSaveOriginalFile(e.target.checked)}
-                    />
-                    Guardar arquivo original no Banco de Cronogramas (Supabase Storage)
+              {importMode === 'single' ? (
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Enviar arquivo único (PDF, .docx, .xlsx, .csv, .txt — máx. 10 MB)
                   </label>
-                )}
-              </div>
+                  <input
+                    type="file"
+                    accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
+                    onChange={handleFilePick}
+                    className="mt-2 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-100"
+                  />
+                  {file && (
+                    <label className="mt-3 inline-flex items-center gap-2 text-xs text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={saveOriginalFile}
+                        onChange={(e) => setSaveOriginalFile(e.target.checked)}
+                      />
+                      Guardar arquivo original no Supabase Storage
+                    </label>
+                  )}
+                </div>
+              ) : (
+                <div className="rounded-xl border border-dashed border-amber-300 bg-amber-50/50 p-4">
+                  <label className="block text-xs font-semibold text-amber-900">
+                    Selecionar múltiplos ficheiros (PDF ou .docx) para Importação em Massa
+                  </label>
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.docx"
+                    onChange={handleBatchFilesPick}
+                    className="mt-2 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border file:border-amber-300 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-amber-900 hover:file:bg-amber-100"
+                  />
+                  {batchFiles.length > 0 && (
+                    <div className="mt-3 text-xs text-amber-950 font-medium">
+                      {batchFiles.length} arquivo(s) selecionado(s): {batchFiles.map((f) => f.name).join(', ')}
+                    </div>
+                  )}
+                  <p className="mt-2 text-[11px] text-amber-800">
+                    O sistema processará os arquivos sequencialmente com intervalo de 3 segundos entre cada requisição para respeitar os limites de cota da API Gemini.
+                  </p>
+                </div>
+              )}
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">
-                  2. Ou cole o texto / tabela do cronograma
-                </label>
-                <textarea
-                  rows={7}
-                  value={pastedText}
-                  onChange={(e) => setPastedText(e.target.value)}
-                  placeholder="Cole aqui o texto do PDF/Word ou linhas de planilha (Data; Horário; Laboratório; Disciplina; Professor; Turma; Curso; Tema)"
-                  className="mt-1.5 w-full rounded-lg border border-slate-300 p-3 font-mono text-xs leading-relaxed"
-                />
-              </div>
+              {importMode === 'single' && (
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Ou cole o texto / tabela do cronograma
+                  </label>
+                  <textarea
+                    rows={6}
+                    value={pastedText}
+                    onChange={(e) => setPastedText(e.target.value)}
+                    placeholder="Cole aqui o texto do PDF ou linhas de planilha..."
+                    className="mt-1.5 w-full rounded-lg border border-slate-300 p-3 font-mono text-xs leading-relaxed"
+                  />
+                </div>
+              )}
 
               {aiErrorNotice && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
-                  <p className="font-bold">Aviso da extração automática:</p>
+                  <p className="font-bold">Aviso da extração:</p>
                   <p className="mt-1">{aiErrorNotice}</p>
                 </div>
               )}
 
+              {batchProgress && (
+                <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
+                  <div className="flex items-center justify-between text-xs font-bold text-blue-900 mb-2">
+                    <span>Processando arquivo {batchProgress.current} de {batchProgress.total}</span>
+                    <span className="font-mono">{Math.round((batchProgress.current / batchProgress.total) * 100)}%</span>
+                  </div>
+                  <div className="w-full bg-blue-200 rounded-full h-2.5 overflow-hidden">
+                    <div
+                      className="bg-blue-600 h-2.5 transition-all duration-300"
+                      style={{ width: `${(batchProgress.current / batchProgress.total) * 100}%` }}
+                    />
+                  </div>
+                  <p className="mt-2 text-[11px] text-blue-700 font-mono truncate">
+                    Arquivo atual: {batchProgress.fileName}
+                  </p>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
-                <button
-                  type="button"
-                  onClick={handleManualTableParse}
-                  className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-xs sm:text-sm font-semibold text-slate-800 hover:bg-slate-50"
-                >
-                  <Table2 className="h-4 w-4" />
-                  Processar tabela colada (manual)
-                </button>
-                <button
-                  type="button"
-                  disabled={analyzing}
-                  onClick={() => void handleAnalyzeWithGemini()}
-                  className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 text-xs sm:text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-                >
-                  {analyzing ? (
-                    <>
-                      <Loader2 className="h-4 w-4 animate-spin" />
-                      Analisando com Gemini...
-                    </>
-                  ) : (
-                    <>
-                      <Sparkles className="h-4 w-4 text-amber-400" />
-                      Extrair com Gemini
-                    </>
-                  )}
-                </button>
+                {importMode === 'single' && (
+                  <button
+                    type="button"
+                    onClick={handleManualTableParse}
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-xs sm:text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                  >
+                    <Table2 className="h-4 w-4" />
+                    Processar tabela colada (manual)
+                  </button>
+                )}
+
+                {importMode === 'single' ? (
+                  <button
+                    type="button"
+                    disabled={analyzing}
+                    onClick={() => void handleAnalyzeWithGemini()}
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 text-xs sm:text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                  >
+                    {analyzing ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Analisando com Gemini...
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="h-4 w-4 text-amber-400" />
+                        Extrair com Gemini
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={analyzing || batchFiles.length === 0}
+                    onClick={() => void handleBatchAnalyze()}
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-amber-600 px-5 text-xs sm:text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-60"
+                  >
+                    {analyzing ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Processando lote em massa...
+                      </>
+                    ) : (
+                      <>
+                        <Layers className="h-4 w-4" />
+                        Processar {batchFiles.length} PDF(s) em Lote
+                      </>
+                    )}
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -539,11 +767,10 @@ export function ImportScheduleModal({
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-bold text-slate-900">
-                    Pré-visualização editável ({rows.length} aulas)
+                    Pré-visualização do Lote ({rows.length} aulas extraídas)
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Corrija datas, horários, laboratórios ou conflitos antes de confirmar a
-                    gravação transacional.
+                    Revise as datas, horários e laboratórios antes de gravar o lote no banco de dados.
                   </p>
                 </div>
                 <button
@@ -582,9 +809,9 @@ export function ImportScheduleModal({
                       <th className="p-2.5">Laboratório</th>
                       <th className="p-2.5">Professor</th>
                       <th className="p-2.5">Disciplina / Turma</th>
-                      <th className="p-2.5">Tema</th>
-                      <th className="p-2.5">Status Prévia</th>
-                      <th className="p-2.5 text-right">Remover</th>
+                      <th className="p-2.5">Tema da Aula</th>
+                      <th className="p-2.5">Status</th>
+                      <th className="p-2.5 text-right">Ação</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -678,11 +905,11 @@ export function ImportScheduleModal({
                           </td>
                           <td className="p-2">
                             {invalid ? (
-                              <span className="font-semibold text-rose-700">Data/Slot ausente</span>
+                              <span className="font-semibold text-rose-700">Incompleto</span>
                             ) : conflict ? (
                               <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
                                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                Ocupado ({conflict.professor || conflict.turma || 'outro'})
+                                Ocupado
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
@@ -726,7 +953,7 @@ export function ImportScheduleModal({
                   {savingBatch ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />
-                      Gravando em transação...
+                      Gravando em transação única...
                     </>
                   ) : (
                     <>
@@ -763,26 +990,13 @@ export function ImportScheduleModal({
               {report.conflicted_items && report.conflicted_items.length > 0 && (
                 <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
                   <h4 className="text-xs font-bold uppercase text-amber-900">
-                    Aulas que conflitaram com horários já ocupados
+                    Aulas com conflito de horário
                   </h4>
                   <ul className="mt-2 space-y-1 text-xs text-amber-950">
                     {report.conflicted_items.map((c, idx) => (
                       <li key={idx}>
                         {c.data} · {c.lab_nome} · {c.tema || 'Sem tema'} — ocupado por{' '}
                         <strong>{c.ocupado_por}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              {report.ignored_items && report.ignored_items.length > 0 && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <h4 className="text-xs font-bold uppercase text-slate-700">Itens ignorados</h4>
-                  <ul className="mt-2 space-y-1 text-xs text-slate-700">
-                    {report.ignored_items.map((ig, idx) => (
-                      <li key={idx}>
-                        {ig.data || 'Sem data'} · {ig.tema || 'Sem tema'} — {ig.motivo}
                       </li>
                     ))}
                   </ul>
@@ -796,6 +1010,7 @@ export function ImportScheduleModal({
                     setStep('input');
                     setRows([]);
                     setReport(null);
+                    setBatchFiles([]);
                     onClose();
                   }}
                   className="min-h-[44px] rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white"

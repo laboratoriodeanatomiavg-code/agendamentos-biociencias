@@ -5,7 +5,6 @@ import { PDFParse } from 'pdf-parse';
 import * as XLSX from 'xlsx';
 import { requireAuthenticatedActor } from './_supabaseAdmin.js';
 
-const DEFAULT_GEMINI_MODEL = 'gemini-4-hydrogen';
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_EXTRACTED_CHARS = 90_000;
 
@@ -35,7 +34,7 @@ export interface ParsedScheduleLesson {
 
 function getGeminiModel(): string {
   const configured = (process.env.GEMINI_MODEL || '').trim();
-  return configured || DEFAULT_GEMINI_MODEL;
+  return configured || 'gemini-2.5-flash';
 }
 
 async function extractTextFromFile(
@@ -43,26 +42,64 @@ async function extractTextFromFile(
   mimeType: string,
   buffer: Buffer
 ): Promise<string> {
-  const lower = fileName.toLowerCase();
+  const lower = (fileName || '').toLowerCase();
+  const isPdf = lower.endsWith('.pdf') || mimeType === 'application/pdf' || mimeType.includes('pdf');
+  const isDocx =
+    lower.endsWith('.docx') ||
+    mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+    mimeType.includes('wordprocessingml') ||
+    mimeType.includes('officedocument');
 
-  if (lower.endsWith('.pdf') || mimeType === 'application/pdf') {
-    const parser = new PDFParse({ data: buffer });
+  console.log(
+    `[parse-schedule] extractTextFromFile: fileName=${fileName}, mimeType=${mimeType}, size=${buffer.length}, isPdf=${isPdf}, isDocx=${isDocx}`
+  );
+
+  // 1. Extração de PDF com pdf-parse
+  if (isPdf) {
     try {
-      const result = await parser.getText();
-      return result.text || '';
-    } finally {
-      await parser.destroy();
+      const parser = new PDFParse({ data: buffer });
+      try {
+        const result = await parser.getText();
+        const text = result?.text || '';
+        console.log(`[parse-schedule] PDF extraído com sucesso (${fileName}): ${text.length} caracteres.`);
+        return text;
+      } finally {
+        if (typeof parser.destroy === 'function') {
+          await parser.destroy();
+        }
+      }
+    } catch (errPdf) {
+      console.error(`[parse-schedule] Erro ao extrair PDF (${fileName}):`, errPdf);
+      throw new Error(
+        `Falha ao ler o arquivo PDF (${fileName}): ${errPdf instanceof Error ? errPdf.message : String(errPdf)}`
+      );
     }
   }
 
-  if (
-    lower.endsWith('.docx') ||
-    mimeType === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-  ) {
-    const result = await mammoth.extractRawText({ buffer });
-    return result.value || '';
+  // 2. Extração de DOCX com mammoth
+  if (isDocx) {
+    try {
+      const rawRes = await mammoth.extractRawText({ buffer });
+      if (rawRes && rawRes.value && rawRes.value.trim().length > 0) {
+        console.log(`[parse-schedule] DOCX texto bruto extraído (${fileName}): ${rawRes.value.length} caracteres.`);
+        return rawRes.value;
+      }
+      const htmlRes = await mammoth.convertToHtml({ buffer });
+      if (htmlRes && htmlRes.value) {
+        const textFromHtml = htmlRes.value.replace(/<[^>]*>/g, ' ');
+        console.log(`[parse-schedule] DOCX HTML convertido (${fileName}): ${textFromHtml.length} caracteres.`);
+        return textFromHtml;
+      }
+      return '';
+    } catch (errDocx) {
+      console.error(`[parse-schedule] Erro ao extrair DOCX (${fileName}):`, errDocx);
+      throw new Error(
+        `Falha ao ler o arquivo Word (.docx) (${fileName}): ${errDocx instanceof Error ? errDocx.message : String(errDocx)}`
+      );
+    }
   }
 
+  // 3. Extração de planilhas Excel / CSV com xlsx
   if (
     lower.endsWith('.xlsx') ||
     lower.endsWith('.xls') ||
@@ -92,11 +129,34 @@ function sleep(ms: number): Promise<void> {
 
 function isRateLimitError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
-  return msg.includes('429') || msg.toLowerCase().includes('resource_exhausted') || msg.toLowerCase().includes('quota');
+  return (
+    msg.includes('429') ||
+    msg.toLowerCase().includes('resource_exhausted') ||
+    msg.toLowerCase().includes('quota')
+  );
+}
+
+function isModelNotFoundError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return (
+    msg.includes('404') ||
+    msg.toLowerCase().includes('not_found') ||
+    msg.toLowerCase().includes('models/') ||
+    msg.toLowerCase().includes('is not supported')
+  );
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   res.setHeader('Cache-Control', 'no-store');
+
+  // Log no início da função para verificar se as variáveis estão definidas (apenas booleanos)
+  const isSupabaseUrlSet = Boolean(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
+  const isGeminiApiKeySet = Boolean(process.env.GEMINI_API_KEY);
+  const isSupabaseServiceRoleSet = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
+
+  console.log('[api/parse-schedule] process.env.SUPABASE_URL definida:', isSupabaseUrlSet);
+  console.log('[api/parse-schedule] process.env.GEMINI_API_KEY definida:', isGeminiApiKeySet);
+  console.log('[api/parse-schedule] process.env.SUPABASE_SERVICE_ROLE_KEY definida:', isSupabaseServiceRoleSet);
 
   if (req.method !== 'POST') {
     res.setHeader('Allow', 'POST');
@@ -104,11 +164,31 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    const actor = await requireAuthenticatedActor(req);
-    if (actor.papel !== 'admin' && actor.papel !== 'coordenador') {
-      return res.status(403).json({ error: 'Apenas administradores e coordenadores podem importar cronogramas.' });
+    // 1. Validação de autenticação via Supabase
+    let actor;
+    try {
+      actor = await requireAuthenticatedActor(req);
+    } catch (authErr) {
+      const authMsg = authErr instanceof Error ? authErr.message : String(authErr);
+      console.error('[api/parse-schedule] Falha na autenticação do usuário:', authMsg);
+      if (authMsg.startsWith('UNAUTHENTICATED:')) {
+        return res.status(401).json({ error: authMsg.replace('UNAUTHENTICATED:', '') });
+      }
+      if (authMsg.startsWith('FORBIDDEN:')) {
+        return res.status(403).json({ error: authMsg.replace('FORBIDDEN:', '') });
+      }
+      return res.status(500).json({
+        error: `Erro de autenticação ou configuração do Supabase: ${authMsg}`,
+      });
     }
 
+    if (actor.papel !== 'admin' && actor.papel !== 'coordenador') {
+      return res.status(403).json({
+        error: 'Apenas administradores e coordenadores podem importar cronogramas.',
+      });
+    }
+
+    // 2. Extração do conteúdo do ficheiro ou texto colado
     const body = (req.body || {}) as ParseScheduleRequestBody;
     let extractedText = (body.pastedText || '').trim();
 
@@ -118,61 +198,73 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         : body.fileBase64;
       const buffer = Buffer.from(cleanBase64, 'base64');
 
+      console.log(
+        `[api/parse-schedule] Recebido ficheiro: ${body.fileName} (${body.mimeType}), tamanho buffer: ${buffer.byteLength} bytes`
+      );
+
       if (buffer.byteLength > MAX_FILE_BYTES) {
         return res.status(413).json({
-          error: 'O arquivo excede o limite máximo de 10 MB.',
+          error: `O ficheiro ${body.fileName || ''} excede o limite máximo de 10 MB (tamanho atual: ${(buffer.byteLength / (1024 * 1024)).toFixed(2)} MB).`,
         });
       }
 
-      const fromFile = await extractTextFromFile(
-        body.fileName || 'cronograma',
-        body.mimeType || '',
-        buffer
-      );
-      extractedText = [fromFile.trim(), extractedText].filter(Boolean).join('\n\n');
+      try {
+        const fromFile = await extractTextFromFile(
+          body.fileName || 'cronograma',
+          body.mimeType || '',
+          buffer
+        );
+        extractedText = [fromFile.trim(), extractedText].filter(Boolean).join('\n\n');
+      } catch (extractErr) {
+        const errMsg = extractErr instanceof Error ? extractErr.message : String(extractErr);
+        console.error('[api/parse-schedule] Erro na extração do ficheiro:', extractErr);
+        return res.status(400).json({
+          error: `Erro ao ler o ficheiro: ${errMsg}. Verifique se o ficheiro está corrompido, protegido por palavra-passe ou se excedeu os limites.`,
+        });
+      }
     }
 
     if (!extractedText) {
       return res.status(400).json({
-        error: 'Nenhum conteúdo encontrado no arquivo ou no texto colado.',
+        error: 'Nenhum conteúdo encontrado no ficheiro ou no texto colado.',
       });
     }
 
     const truncated = extractedText.length > MAX_EXTRACTED_CHARS;
     const textForModel = extractedText.slice(0, MAX_EXTRACTED_CHARS);
 
+    // 3. Inicialização do Gemini SDK lendo diretamente do process.env
     const apiKey = (process.env.GEMINI_API_KEY || '').trim();
-    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || apiKey === 'sua-chave-gemini-api') {
       return res.status(503).json({
         code: 'GEMINI_NOT_CONFIGURED',
         error:
-          'GEMINI_API_KEY não configurada no servidor. Utilize a importação manual por tabela colada ou configure a chave gratuita do Gemini na Vercel.',
+          'GEMINI_API_KEY não configurada no servidor. Configure a variável GEMINI_API_KEY nas Environment Variables da Vercel para habilitar a extração com IA.',
         extractedText: textForModel,
       });
     }
 
     const ai = new GoogleGenAI({
       apiKey,
+      vertexai: false,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
 
-    const modelName = getGeminiModel();
-    const labsList = (body.availableLabs || []).join(', ') || 'Conforme documento';
-    const slotsList = (body.availableTimeSlots || []).join(', ') || '8:00, 12:00, 14:00, 18:00, 19:00';
+    // Modelos candidatos: configurado no env -> gemini-2.5-flash -> gemini-4-hydrogen
+    const preferredModel = getGeminiModel();
+    const candidateModels = [preferredModel, 'gemini-2.5-flash', 'gemini-4-hydrogen'].filter(
+      (m, i, arr) => arr.indexOf(m) === i
+    );
 
-    const prompt = `Você é um assistente acadêmico especialista em extrair cronogramas de aulas práticas em laboratórios de saúde.
-Analise o conteúdo abaixo e extraia TODAS as aulas encontradas no formato JSON especificado.
+    const prompt = `Você é um assistente acadêmico especialista em extrair cronogramas de aulas práticas em laboratórios de saúde no formato institucional da UNINOVE.
+Analise o conteúdo do cronograma abaixo (que contém cabeçalho com Curso, Semestre, Turma, Quantidade de Alunos, Disciplina, Professor e uma tabela de aulas com Data, Período, Tema da Aula e Laboratório) e extraia TODAS as informações estritamente no JSON especificado.
 
 Regras importantes:
-1. Converta datas para o formato ISO YYYY-MM-DD sempre que possível (ex: 15/08/2026 -> 2026-08-15). Se o ano não aparecer, use ${new Date().getFullYear()}.
-2. Para "turno", use exclusivamente "manha", "tarde" ou "noite".
-3. Para "horario", normalize para o horário inicial principal (ex: "8:00", "12:00", "14:00", "18:00", "19:00") alinhado aos horários do sistema: ${slotsList}.
-4. Setor atual sugerido: ${body.sectorName || 'Não especificado'}.
-5. Laboratórios cadastrados no setor: ${labsList}. Quando o texto citar um laboratório equivalente, use o nome mais próximo dessa lista.
-6. Em "materiais", retorne uma lista de strings separando cada item/peça/reagente/equipamento.
-7. Se algum campo não estiver no documento, retorne string vazia "" (ou [] para materiais). Nunca invente aulas que não estão no texto.
+1. Retorne APENAS um JSON válido contendo: curso, semestre, turma, qtd_alunos (número), disciplina, professor, e o array "aulas".
+2. Cada objeto no array "aulas" deve possuir estritamente: data (ex: "DD/MM" ou "DD/MM/YYYY"), periodo (ex: "Manhã", "Tarde", "Noite"), tema, laboratorio.
+3. Se algum campo não estiver presente no documento, retorne string vazia "" (ou 0 para qtd_alunos). Nunca invente aulas que não constam no texto.
 
-Conteúdo extraído do cronograma:
+Conteúdo extraído do documento:
 ---
 ${textForModel}
 ---`;
@@ -180,32 +272,23 @@ ${textForModel}
     const responseSchema = {
       type: Type.OBJECT,
       properties: {
-        titulo_sugerido: { type: Type.STRING },
-        disciplina_geral: { type: Type.STRING },
-        curso_geral: { type: Type.STRING },
-        professor_geral: { type: Type.STRING },
-        turma_geral: { type: Type.STRING },
+        curso: { type: Type.STRING },
+        semestre: { type: Type.STRING },
+        turma: { type: Type.STRING },
+        qtd_alunos: { type: Type.INTEGER },
+        disciplina: { type: Type.STRING },
+        professor: { type: Type.STRING },
         aulas: {
           type: Type.ARRAY,
           items: {
             type: Type.OBJECT,
             properties: {
               data: { type: Type.STRING },
-              turno: { type: Type.STRING },
-              horario: { type: Type.STRING },
-              disciplina: { type: Type.STRING },
-              curso: { type: Type.STRING },
-              turma: { type: Type.STRING },
+              periodo: { type: Type.STRING },
               tema: { type: Type.STRING },
-              professor: { type: Type.STRING },
               laboratorio: { type: Type.STRING },
-              materiais: {
-                type: Type.ARRAY,
-                items: { type: Type.STRING },
-              },
-              observacoes: { type: Type.STRING },
             },
-            required: ['data', 'turno', 'horario', 'tema'],
+            required: ['data', 'periodo', 'tema'],
           },
         },
       },
@@ -214,26 +297,44 @@ ${textForModel}
 
     let responseText = '';
     let lastError: unknown = null;
+    let successfulModel = preferredModel;
 
-    for (let attempt = 0; attempt < 3; attempt++) {
-      try {
-        const result = await ai.models.generateContent({
-          model: modelName,
-          contents: prompt,
-          config: {
-            responseMimeType: 'application/json',
-            responseSchema,
-          },
-        });
-        responseText = result.text || '';
-        lastError = null;
-        break;
-      } catch (err) {
-        lastError = err;
-        if (isRateLimitError(err) && attempt < 2) {
-          await sleep(1500 * (attempt + 1));
-          continue;
+    // Tentativas com tratamento de rate limit e fallback de modelo se 404
+    for (const modelToTry of candidateModels) {
+      successfulModel = modelToTry;
+      let modelSucceeded = false;
+
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          console.log(`[api/parse-schedule] Chamando Gemini com modelo ${modelToTry} (tentativa ${attempt + 1})...`);
+          const result = await ai.models.generateContent({
+            model: modelToTry,
+            contents: prompt,
+            config: {
+              responseMimeType: 'application/json',
+              responseSchema,
+            },
+          });
+          responseText = result.text || '';
+          lastError = null;
+          modelSucceeded = true;
+          break;
+        } catch (err) {
+          lastError = err;
+          console.error(`[api/parse-schedule] Erro na tentativa ${attempt + 1} com modelo ${modelToTry}:`, err);
+          if (isRateLimitError(err) && attempt === 0) {
+            await sleep(2000);
+            continue;
+          }
+          if (isModelNotFoundError(err)) {
+            // Se o modelo não foi encontrado na chave pública, quebra e tenta o próximo candidato
+            break;
+          }
+          break;
         }
+      }
+
+      if (modelSucceeded) {
         break;
       }
     }
@@ -243,57 +344,68 @@ ${textForModel}
         return res.status(429).json({
           code: 'GEMINI_RATE_LIMIT',
           error:
-            'Cota gratuita do Gemini temporariamente atingida (429). Aguarde alguns segundos ou use a importação manual/colar tabela abaixo.',
+            'Cota da API Gemini temporariamente atingida (429). Aguarde alguns segundos ou use a importação manual.',
           extractedText: textForModel,
         });
       }
-      throw lastError;
+      const errMessage = lastError instanceof Error ? lastError.message : String(lastError);
+      return res.status(500).json({
+        code: 'GEMINI_ERROR',
+        error: `Erro ao processar com Gemini (${successfulModel}): ${errMessage}`,
+        extractedText: textForModel,
+      });
     }
 
     const parsed = JSON.parse(responseText || '{"aulas":[]}') as {
-      titulo_sugerido?: string;
-      disciplina_geral?: string;
-      curso_geral?: string;
-      professor_geral?: string;
-      turma_geral?: string;
-      aulas?: Partial<ParsedScheduleLesson>[];
+      curso?: string;
+      semestre?: string;
+      turma?: string;
+      qtd_alunos?: number;
+      disciplina?: string;
+      professor?: string;
+      aulas?: Array<{
+        data?: string;
+        periodo?: string;
+        tema?: string;
+        laboratorio?: string;
+      }>;
     };
 
     const lessons: ParsedScheduleLesson[] = (parsed.aulas || []).map((item) => {
-      const rawShift = String(item.turno || '').toLowerCase();
+      const rawShift = String(item.periodo || '').toLowerCase();
       const turno: 'manha' | 'tarde' | 'noite' = rawShift.includes('tarde')
         ? 'tarde'
         : rawShift.includes('noite')
           ? 'noite'
           : 'manha';
 
+      const horario = rawShift.includes('noite') ? '19:00' : rawShift.includes('tarde') ? '14:00' : '08:00';
+
       return {
         data: String(item.data || '').trim(),
         turno,
-        horario: String(item.horario || '').trim(),
-        disciplina: String(item.disciplina || parsed.disciplina_geral || '').trim(),
-        curso: String(item.curso || parsed.curso_geral || '').trim(),
-        turma: String(item.turma || parsed.turma_geral || '').trim(),
+        horario,
+        disciplina: String(parsed.disciplina || '').trim(),
+        curso: String(parsed.curso || '').trim(),
+        turma: String(parsed.turma || '').trim(),
         tema: String(item.tema || '').trim(),
-        professor: String(item.professor || parsed.professor_geral || '').trim(),
+        professor: String(parsed.professor || '').trim(),
         laboratorio: String(item.laboratorio || '').trim(),
-        materiais: Array.isArray(item.materiais)
-          ? item.materiais.map((m) => String(m).trim()).filter(Boolean)
-          : [],
-        observacoes: String(item.observacoes || '').trim(),
+        materiais: [],
+        observacoes: parsed.semestre ? `Semestre: ${parsed.semestre} | Qtd Alunos: ${parsed.qtd_alunos || 0}` : '',
       };
     });
 
     return res.status(200).json({
-      model: modelName,
+      model: successfulModel,
       truncated,
       extractedText: textForModel,
       metadata: {
-        titulo: parsed.titulo_sugerido || '',
-        disciplina: parsed.disciplina_geral || '',
-        curso: parsed.curso_geral || '',
-        professor: parsed.professor_geral || '',
-        turma: parsed.turma_geral || '',
+        titulo: `${parsed.disciplina || 'Cronograma'} - ${parsed.turma || parsed.curso || 'UNINOVE'}`,
+        disciplina: parsed.disciplina || '',
+        curso: parsed.curso || '',
+        professor: parsed.professor || '',
+        turma: parsed.turma || '',
       },
       aulas: lessons,
     });
@@ -305,7 +417,7 @@ ${textForModel}
     if (message.startsWith('FORBIDDEN:')) {
       return res.status(403).json({ error: message.replace('FORBIDDEN:', '') });
     }
-    console.error('[api/parse-schedule]', err);
+    console.error('[api/parse-schedule] Erro não tratado:', err);
     return res.status(500).json({ error: message });
   }
 }

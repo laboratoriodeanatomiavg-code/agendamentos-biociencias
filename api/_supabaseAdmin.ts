@@ -2,8 +2,13 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { VercelRequest } from '@vercel/node';
 import dotenv from 'dotenv';
 
-dotenv.config();
-dotenv.config({ path: '.env.local' });
+// Tenta carregar variáveis de arquivo local em desenvolvimento (sem falhar em ambiente serverless Vercel)
+try {
+  dotenv.config();
+  dotenv.config({ path: '.env.local' });
+} catch {
+  // Ignora se não puder ler arquivos .env no ambiente de produção da Vercel
+}
 
 function cleanEnv(val: string | undefined): string {
   if (!val) return '';
@@ -44,11 +49,12 @@ export function getServerSupabaseConfig(): {
   anonKey: string;
   keyRole: string;
 } {
-  // Lê estritamente variáveis de ambiente do backend (AI Studio Secrets / process.env) SEM prefixo VITE_
+  // Lê diretamente variáveis de ambiente do process.env (Vercel ou local)
   const url = cleanEnv(
     process.env.SUPABASE_URL ||
     process.env.SUPABASE_PROJECT_URL ||
-    process.env.URL_SUPABASE
+    process.env.URL_SUPABASE ||
+    process.env.VITE_SUPABASE_URL
   ).replace(/\/+$/, '');
 
   const serviceRoleKey = cleanEnv(
@@ -62,12 +68,13 @@ export function getServerSupabaseConfig(): {
     process.env.SUPABASE_ANON_KEY ||
     process.env.SUPABASE_PUBLISHABLE_KEY ||
     process.env.SUPABASE_PUBLIC_KEY ||
+    process.env.VITE_SUPABASE_ANON_KEY ||
     serviceRoleKey
   );
 
   if (!url || isPlaceholder(url) || !serviceRoleKey || isPlaceholder(serviceRoleKey)) {
     throw new Error(
-      'Configuração do Supabase ausente no servidor. Defina SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nos Secrets do AI Studio.'
+      'Configuração do Supabase ausente no servidor. Defina SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY nas variáveis de ambiente da Vercel.'
     );
   }
 
