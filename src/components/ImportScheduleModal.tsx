@@ -12,9 +12,13 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import mammoth from 'mammoth';
+import * as pdfjsLib from 'pdfjs-dist';
 import { supabase } from '../lib/supabase';
 import type { Booking, Lab, LabCategory, Sector, TimeSlot } from '../types';
 import { useToast } from './ToastProvider';
+
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
 interface ImportScheduleModalProps {
   open: boolean;
@@ -99,77 +103,127 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Extrator via Regex para Leitura Rápida (Sem IA)
+// Extrator via Regex para Leitura Rápida (Sem IA) - Baseado em blocos por data e exclusão após ATENÇÃO!
 function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: TimeSlot[]): EditableImportRow[] {
-  const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  console.log('=== [parseScheduleWithRegex] TEXTO BRUTO RECEBIDO ===');
+  console.log(rawText.slice(0, 4000));
+  console.log('==================================================');
+
+  // 1. Ignorar todo o texto após a palavra 'ATENÇÃO!' (normas do laboratório)
+  let cleanText = rawText;
+  const atencaoIndex = cleanText.toUpperCase().indexOf('ATENÇÃO!');
+  if (atencaoIndex !== -1) {
+    cleanText = cleanText.slice(0, atencaoIndex);
+  }
+
   const rows: EditableImportRow[] = [];
 
-  // Regex para encontrar datas DD/MM ou DD/MM/YYYY
-  const dateRegex = /(\b\d{1,2}[/.-]\d{1,2}(?:[/.-]\d{2,4})?\b)/;
-
+  // Tentar detetar cabeçalhos globais
   let currentDisciplina = '';
   let currentProfessor = '';
   let currentCurso = '';
   let currentTurma = '';
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const upper = line.toUpperCase();
+  const discMatch = cleanText.match(/disciplina[:\s]+([^\n]+)/i);
+  if (discMatch) currentDisciplina = discMatch[1].trim();
 
-    if (upper.includes('DISCIPLINA:')) {
-      currentDisciplina = line.replace(/disciplina[:\s]+/i, '').trim();
-    }
-    if (upper.includes('PROFESSOR:')) {
-      currentProfessor = line.replace(/professor[:\s]+/i, '').trim();
-    }
-    if (upper.includes('CURSO:')) {
-      currentCurso = line.replace(/curso[:\s]+/i, '').trim();
-    }
-    if (upper.includes('TURMA:')) {
-      currentTurma = line.replace(/turma[:\s]+/i, '').trim();
-    }
+  const profMatch = cleanText.match(/professor[:\s]+([^\n]+)/i);
+  if (profMatch) currentProfessor = profMatch[1].trim();
 
-    const matchDate = line.match(dateRegex);
-    if (matchDate) {
-      const dateStr = matchDate[1];
-      const isoDate = normalizeDateToISO(dateStr);
-      if (isoDate) {
-        // Tentar detetar turno / período na mesma linha ou nas adjacentes
-        const lower = line.toLowerCase();
-        const turno = lower.includes('noite') ? 'noite' : lower.includes('tarde') ? 'tarde' : 'manha';
-        
-        // Tentar detetar laboratório
-        let foundLabName = '';
-        for (const l of sectorLabs) {
-          if (line.toLowerCase().includes(l.nome.toLowerCase())) {
-            foundLabName = l.nome;
-            break;
-          }
-        }
+  const cursoMatch = cleanText.match(/curso[:\s]+([^\n]+)/i);
+  if (cursoMatch) currentCurso = cursoMatch[1].trim();
 
-        rows.push({
-          localId: `regex-${Date.now()}-${rows.length}`,
-          data: isoDate,
-          time_slot_id: matchTimeSlot(turno, turno, timeSlots),
-          lab_id: matchLab(foundLabName || sectorLabs[0]?.nome || '', sectorLabs),
-          disciplina: currentDisciplina,
-          curso: currentCurso,
-          turma: currentTurma,
-          professor: currentProfessor,
-          tema: line.replace(dateStr, '').trim() || 'Aula Prática',
-          materiaisText: '',
-          observacoes: 'Extraído por Leitura Rápida (Regex)',
-        });
-      }
-    }
+  const turmaMatch = cleanText.match(/turma[:\s]+([^\n]+)/i);
+  if (turmaMatch) currentTurma = turmaMatch[1].trim();
+
+  // 2. Encontrar cada bloco de data (ex: 13/08 ou DD/MM)
+  const dateRegex = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g;
+  const matches: Array<{ dateStr: string; index: number }> = [];
+  let match: RegExpExecArray | null;
+  while ((match = dateRegex.exec(cleanText)) !== null) {
+    matches.push({
+      dateStr: match[0],
+      index: match.index,
+    });
   }
 
-  // Se o regex não encontrou datas específicas mas há linhas de texto, cria itens genéricos
-  if (rows.length === 0 && lines.length > 0) {
+  console.log(`[parseScheduleWithRegex] Total de datas encontradas: ${matches.length}`);
+
+  // 3. Fazer um loop que cria um objeto JSON para CADA data encontrada
+  for (let i = 0; i < matches.length; i++) {
+    const current = matches[i];
+    const startIndex = current.index;
+    const endIndex = i < matches.length - 1 ? matches[i + 1].index : cleanText.length;
+    const blockText = cleanText.slice(startIndex, endIndex).trim();
+
+    const isoDate = normalizeDateToISO(current.dateStr);
+    if (!isoDate) continue;
+
+    const lowerBlock = blockText.toLowerCase();
+
+    // Período / Turno
+    let turno: 'manha' | 'tarde' | 'noite' = 'manha';
+    if (lowerBlock.includes('noite') || lowerBlock.includes('19:')) {
+      turno = 'noite';
+    } else if (lowerBlock.includes('tarde') || lowerBlock.includes('14:')) {
+      turno = 'tarde';
+    }
+
+    // 4. Capturar Laboratório (ex: 'Anatomia')
+    let foundLabName = '';
+    for (const l of sectorLabs) {
+      if (lowerBlock.includes(l.nome.toLowerCase())) {
+        foundLabName = l.nome;
+        break;
+      }
+    }
+    if (!foundLabName && lowerBlock.includes('anatomia')) {
+      const anatLab = sectorLabs.find(l => l.nome.toLowerCase().includes('anatomia'));
+      foundLabName = anatLab ? anatLab.nome : 'Anatomia';
+    }
+
+    // 5. Capturar o Tema (o texto entre o Período e a palavra 'Anatomia' ou o nome do laboratório)
+    let tema = blockText
+      .replace(current.dateStr, '')
+      .replace(/\b(segunda|terça|quarta|quinta|sexta|sábado|domingo)[-feira]*/gi, '')
+      .replace(/\b(manhã|tarde|noite)\b/gi, '')
+      .replace(/\b\d+º?\s*(?:e\s*\d+º?\s*)?período\b/gi, '')
+      .replace(new RegExp(foundLabName, 'gi'), '')
+      .replace(/anatomia/gi, '')
+      .replace(/[-–—]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+    if (!tema || tema.length < 2) {
+      tema = `Aula Prática - ${current.dateStr}`;
+    }
+
+    const timeSlotId = matchTimeSlot(turno, turno, timeSlots);
+    const labId = matchLab(foundLabName || sectorLabs[0]?.nome || '', sectorLabs);
+
+    rows.push({
+      localId: `regex-block-${Date.now()}-${i}`,
+      data: isoDate,
+      time_slot_id: timeSlotId,
+      lab_id: labId,
+      disciplina: currentDisciplina || 'Aula Prática de Saúde',
+      curso: currentCurso || '',
+      turma: currentTurma || '',
+      professor: currentProfessor || '',
+      tema: tema,
+      materiaisText: '',
+      observacoes: 'Extraído por Leitura Rápida (Bloco por Data)',
+    });
+  }
+
+  // Fallback caso nenhuma data seja encontrada
+  if (rows.length === 0 && rawText.trim().length > 0) {
+    console.log('[parseScheduleWithRegex] Nenhuma data exata detetada. Aplicando fallback de linhas...');
+    const lines = cleanText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     const today = new Date().toISOString().slice(0, 10);
     for (let idx = 0; idx < Math.min(lines.length, 50); idx++) {
       const l = lines[idx];
-      if (l.length > 5) {
+      if (l.length >= 4) {
         rows.push({
           localId: `regex-fallback-${Date.now()}-${idx}`,
           data: today,
@@ -181,12 +235,13 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
           professor: currentProfessor || '',
           tema: l,
           materiaisText: '',
-          observacoes: 'Linha extraída por Leitura Rápida',
+          observacoes: 'Linha extraída por Leitura Rápida (Fallback)',
         });
       }
     }
   }
 
+  console.log(`[parseScheduleWithRegex] Total de blocos criados: ${rows.length}`);
   return rows;
 }
 
@@ -299,9 +354,52 @@ export function ImportScheduleModal({
     }
   };
 
-  // Leitura Rápida (Sem IA) - Chama rota com extractOnly: true e processa com Regex
+  const getAccessToken = async (): Promise<string> => {
+    if (!supabase) throw new Error('Cliente Supabase não configurado.');
+    const { data: sessionData } = await supabase.auth.getSession();
+    let token = sessionData.session?.access_token;
+    if (!token) {
+      const { data: refreshData } = await supabase.auth.refreshSession();
+      token = refreshData.session?.access_token;
+    }
+    if (!token) {
+      throw new Error('Sessão expirada ou token de acesso ausente. Faça login novamente.');
+    }
+    return token;
+  };
+
+  const extractTextFromFileClient = async (file: File): Promise<string> => {
+    const name = file.name.toLowerCase();
+    const isPdf = name.endsWith('.pdf') || file.type === 'application/pdf';
+    const isDocx =
+      name.endsWith('.docx') ||
+      file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+
+    if (isPdf) {
+      const arrayBuffer = await file.arrayBuffer();
+      const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+      const pdfDoc = await loadingTask.promise;
+      let fullText = '';
+      for (let i = 1; i <= pdfDoc.numPages; i++) {
+        const page = await pdfDoc.getPage(i);
+        const textContent = await page.getTextContent();
+        const pageText = textContent.items.map((item: any) => item.str).join(' ');
+        fullText += `\n=== Página ${i} ===\n` + pageText;
+      }
+      return fullText;
+    }
+
+    if (isDocx) {
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await mammoth.extractRawText({ arrayBuffer });
+      return result.value || '';
+    }
+
+    return await file.text();
+  };
+
+  // Leitura Rápida (Sem IA) - Extração direta no Frontend com pdfjs-dist e mammoth
   const handleFastReadWithoutAI = async () => {
-    if (!supabase) return;
     if (importMode === 'single') {
       if (!file && !pastedText.trim()) {
         showToast('warning', 'Envie um arquivo ou cole o texto', 'Nenhum conteúdo informado.');
@@ -319,13 +417,11 @@ export function ImportScheduleModal({
     const allAggregatedRows: EditableImportRow[] = [];
 
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
-      if (!token) throw new Error('Sessão expirada. Faça login novamente.');
-
       const filesToProcess = importMode === 'batch' ? batchFiles : file ? [file] : [];
 
       if (filesToProcess.length === 0 && pastedText.trim()) {
+        console.log('[FastRead] Texto colado bruto:', pastedText);
+        alert(`Texto Bruto Colado:\n\n${pastedText.slice(0, 1200)}...`);
         const rowsParsed = parseScheduleWithRegex(pastedText, sectorLabs, timeSlots);
         setRows(rowsParsed);
         setStep('preview');
@@ -341,44 +437,28 @@ export function ImportScheduleModal({
         }
 
         try {
-          const fileBase64 = await readFileAsBase64(curFile);
-          const res = await fetch('/api/parse-schedule', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              fileName: curFile.name,
-              mimeType: curFile.type,
-              fileBase64,
-              extractOnly: true, // Solicita apenas a extração de texto bruto
-            }),
-          });
+          const rawText = await extractTextFromFileClient(curFile);
+          console.log(`[FastRead] Texto bruto extraído do ficheiro ${curFile.name}:`);
+          console.log(rawText);
 
-          const data = (await res.json()) as { error?: string; text?: string };
-          if (!res.ok) {
-            throw new Error(data.error || `Erro HTTP ${res.status}`);
-          }
+          // Exibe o texto bruto num alert na tela conforme solicitado
+          alert(`Texto Bruto Extraído (${curFile.name}):\n\n${rawText.slice(0, 1200)}...`);
 
-          if (data.text) {
-            const parsedRows = parseScheduleWithRegex(data.text, sectorLabs, timeSlots);
-            // Prefix localId to ensure uniqueness across batch files
-            const prefixed = parsedRows.map((r, idx) => ({
-              ...r,
-              localId: `fast-${i}-${Date.now()}-${idx}`,
-            }));
-            allAggregatedRows.push(...prefixed);
-          }
+          const parsedRows = parseScheduleWithRegex(rawText, sectorLabs, timeSlots);
+          const prefixed = parsedRows.map((r, idx) => ({
+            ...r,
+            localId: `fast-${i}-${Date.now()}-${idx}`,
+          }));
+          allAggregatedRows.push(...prefixed);
         } catch (fileErr) {
-          console.error(`[FastRead] Erro no ficheiro ${curFile.name}:`, fileErr);
+          console.error(`[FastRead] Erro ao ler ficheiro ${curFile.name}:`, fileErr);
           showToast('error', `Erro no ficheiro ${curFile.name}`, fileErr instanceof Error ? fileErr.message : '');
         }
       }
 
       if (allAggregatedRows.length === 0) {
-        setAiErrorNotice('Nenhuma aula foi detetada nos ficheiros através da Leitura Rápida. Verifique o conteúdo ou use a importação manual.');
-        showToast('warning', 'Nenhuma aula extraída', 'Tente ajustar ou usar IA.');
+        setAiErrorNotice('Nenhuma aula foi detetada nos ficheiros através da Leitura Rápida. Verifique o texto bruto na consola ou alerta.');
+        showToast('warning', 'Nenhuma aula extraída');
         return;
       }
 
@@ -406,9 +486,7 @@ export function ImportScheduleModal({
     setAiErrorNotice(null);
 
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
-      if (!token) throw new Error('Sessão expirada. Faça login novamente.');
+      const token = await getAccessToken();
 
       const fileBase64 = file ? await readFileAsBase64(file) : undefined;
       const sectorName = sectors.find((s) => s.id === sectorId)?.nome || sectorId;
@@ -492,9 +570,7 @@ export function ImportScheduleModal({
     const allAggregatedRows: EditableImportRow[] = [];
 
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const token = sessionData.session?.access_token;
-      if (!token) throw new Error('Sessão expirada. Faça login novamente.');
+      const token = await getAccessToken();
 
       const sectorName = sectors.find((s) => s.id === sectorId)?.nome || sectorId;
 

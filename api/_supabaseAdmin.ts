@@ -2,7 +2,6 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { VercelRequest } from '@vercel/node';
 import dotenv from 'dotenv';
 
-// Tenta carregar variáveis de arquivo local em desenvolvimento (sem falhar em ambiente serverless Vercel)
 try {
   dotenv.config();
   dotenv.config({ path: '.env.local' });
@@ -49,7 +48,6 @@ export function getServerSupabaseConfig(): {
   anonKey: string;
   keyRole: string;
 } {
-  // Lê diretamente variáveis de ambiente do process.env (Vercel ou local)
   const url = cleanEnv(
     process.env.SUPABASE_URL ||
     process.env.SUPABASE_PROJECT_URL ||
@@ -135,6 +133,8 @@ export async function requireAuthenticatedActor(
   const authHeader = req.headers.authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
 
+  console.log(`[requireAuthenticatedActor] Authorization header presente: ${Boolean(authHeader)}, token length: ${token.length}`);
+
   if (!token) {
     throw new Error('UNAUTHENTICATED:Token de sessão ausente.');
   }
@@ -142,6 +142,7 @@ export async function requireAuthenticatedActor(
   const admin = createAdminSupabase();
   const { data: authData, error: authError } = await admin.auth.getUser(token);
   if (authError || !authData.user) {
+    console.error('[requireAuthenticatedActor] Erro ao validar token com Supabase Auth:', authError);
     throw new Error('UNAUTHENTICATED:Sessão inválida ou expirada.');
   }
 
@@ -152,6 +153,7 @@ export async function requireAuthenticatedActor(
     .maybeSingle();
 
   if (userError || !appUser || !appUser.ativo) {
+    console.error('[requireAuthenticatedActor] Usuário não encontrado em app_users ou inativo:', userError);
     throw new Error('FORBIDDEN:Usuário inativo ou sem permissão de acesso.');
   }
 
