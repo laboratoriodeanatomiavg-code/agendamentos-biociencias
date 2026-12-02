@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import { openCronogramaFile } from '../lib/openCronograma';
 import type {
   Cronograma,
   CronogramaLesson,
@@ -120,6 +121,19 @@ export function CronogramasModal({
     }
   };
 
+  const getContentType = (f: File) => {
+    if (f.type && f.type !== 'application/octet-stream') return f.type;
+    const name = f.name.toLowerCase();
+    if (name.endsWith('.pdf')) return 'application/pdf';
+    if (name.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    if (name.endsWith('.doc')) return 'application/msword';
+    if (name.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    if (name.endsWith('.xls')) return 'application/vnd.ms-excel';
+    if (name.endsWith('.csv')) return 'text/csv';
+    if (name.endsWith('.txt')) return 'text/plain';
+    return 'application/octet-stream';
+  };
+
   const handleCreateCronograma = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase || !canEdit || !titulo.trim()) return;
@@ -133,7 +147,7 @@ export function CronogramasModal({
         const { error: uploadErr } = await supabase.storage
           .from('cronogramas')
           .upload(uploadedPath, file, {
-            contentType: file.type || 'application/octet-stream',
+            contentType: getContentType(file),
             upsert: false,
           });
         if (uploadErr) throw new Error(uploadErr.message);
@@ -152,7 +166,7 @@ export function CronogramasModal({
           descricao: descricao.trim(),
           arquivo_path: uploadedPath,
           arquivo_nome: file?.name || null,
-          arquivo_tipo: file?.type || null,
+          arquivo_tipo: file ? getContentType(file) : null,
           arquivo_tamanho: file?.size || null,
           updated_by: actorName,
         })
@@ -186,30 +200,9 @@ export function CronogramasModal({
   };
 
   const handleOpenSignedFile = async (crono: Cronograma, download = false) => {
-    if (!supabase || !crono.arquivo_path) return;
     setOpeningFileId(crono.id);
     try {
-      const { data, error } = await supabase.storage
-        .from('cronogramas')
-        .createSignedUrl(crono.arquivo_path, 3600, download ? { download: crono.arquivo_nome || true } : undefined);
-
-      if (error || !data?.signedUrl) {
-        throw new Error(error?.message || 'Não foi possível gerar link assinado.');
-      }
-
-      const anchor = document.createElement('a');
-      anchor.href = data.signedUrl;
-      if (download) {
-        anchor.download = crono.arquivo_nome || 'cronograma';
-      } else {
-        anchor.target = '_blank';
-        anchor.rel = 'noopener noreferrer';
-      }
-      document.body.appendChild(anchor);
-      anchor.click();
-      document.body.removeChild(anchor);
-    } catch (err) {
-      showToast('error', 'Falha ao abrir arquivo', err instanceof Error ? err.message : '');
+      await openCronogramaFile(supabase, crono, download);
     } finally {
       setOpeningFileId(null);
     }
@@ -226,7 +219,11 @@ export function CronogramasModal({
 
       const result = data as { arquivo_path?: string | null; deleted_bookings?: number };
       if (result?.arquivo_path) {
-        await supabase.storage.from('cronogramas').remove([result.arquivo_path]);
+        try {
+          await supabase.storage.from('cronogramas').remove([result.arquivo_path]);
+        } catch (e) {
+          // ignore if already deleted
+        }
       }
 
       setSelectedId(null);

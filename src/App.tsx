@@ -44,6 +44,7 @@ import { ToastProvider, useToast } from './components/ToastProvider';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { BookingConflictError, useLabData } from './hooks/useLabData';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { openCronogramaFile } from './lib/openCronograma';
 import type { Booking, BookingStatus, Cronograma, CronogramaLesson, Lab } from './types';
 import { BOOKING_STATUS_OPTIONS, getColorTheme } from './utils/colorPalette';
 import {
@@ -285,6 +286,15 @@ function LabSchedulerWorkspace() {
       booking: synthetic,
       isDuplicate: true, // abre em modo criação com campos preenchidos
     });
+  };
+
+  const handleOpenSignedCronograma = async (cronoId: string, download = false) => {
+    const crono = cronogramas.find((c) => c.id === cronoId);
+    if (!crono) {
+      showToast('error', 'Cronograma não encontrado', 'Este registro não foi encontrado.');
+      return;
+    }
+    await openCronogramaFile(supabase, crono, download);
   };
 
   const handleExport = (mode: 'periodo' | 'setor' | 'professor') => {
@@ -933,9 +943,7 @@ function LabSchedulerWorkspace() {
             onQuickStatusChange={(id, status) => void handleQuickStatusChange(id, status)}
             onUpdatePresence={(id, presenca) => void handleUpdatePresence(id, presenca)}
             onMoveBooking={(b, d, s, l) => void handleMoveBooking(b, d, s, l)}
-            onOpenCronograma={(cronoId) =>
-              setCronogramasState({ open: true, initialId: cronoId })
-            }
+            onOpenCronograma={(cronoId, download) => void handleOpenSignedCronograma(cronoId, download)}
             onUpdateLabColor={async (labId, colorId) => {
               try {
                 await updateLabColor(labId, colorId);

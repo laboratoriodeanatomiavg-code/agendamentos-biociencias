@@ -159,6 +159,15 @@ export function AuditLogModal({ open, onClose }: AuditLogModalProps) {
             </div>
           )}
         </div>
+        <div className="flex items-center justify-end border-t border-slate-200 px-5 py-3 bg-slate-50">
+          <button
+            type="button"
+            onClick={onClose}
+            className="min-h-[40px] rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            Fechar
+          </button>
+        </div>
       </div>
     </div>
   );

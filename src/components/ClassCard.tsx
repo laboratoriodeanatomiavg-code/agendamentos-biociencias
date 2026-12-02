@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { BookOpen, Check, CheckCircle2, Clock, Copy, FileSpreadsheet, Package, Users, X, XCircle } from 'lucide-react';
 import type { Booking, BookingStatus } from '../types';
 import { BOOKING_STATUS_OPTIONS, getStatusStyle } from '../utils/colorPalette';
@@ -10,7 +10,7 @@ interface ClassCardProps {
   onEdit: (booking: Booking) => void;
   onQuickStatusChange: (bookingId: string, status: BookingStatus) => void;
   onUpdatePresence?: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
-  onOpenCronograma: (cronogramaId: string) => void;
+  onOpenCronograma: (cronogramaId: string, download?: boolean) => void;
   onDuplicate?: (booking: Booking) => void;
   onDragStart?: (e: React.DragEvent, booking: Booking) => void;
 }
@@ -42,6 +42,7 @@ export function ClassCard({
   const statusStyle = getStatusStyle(booking.status);
   const displayTheme = booking.tema || booking.aula || '';
   const displayProfessor = booking.professor.trim() || 'Professor não informado';
+  const [cronogramaMenuOpen, setCronogramaMenuOpen] = useState(false);
 
   return (
     <div
@@ -70,15 +71,43 @@ export function ClassCard({
           onClick={(e) => e.stopPropagation()}
         >
           {hasCronograma && booking.cronograma_id && (
-            <button
-              type="button"
-              title="Abrir cronograma vinculado"
-              aria-label="Abrir cronograma vinculado"
-              onClick={() => onOpenCronograma(booking.cronograma_id!)}
-              className="flex h-6 w-6 items-center justify-center rounded border border-slate-300/80 bg-white text-slate-700 hover:bg-slate-900 hover:text-white"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-            </button>
+            <div className="relative">
+              <button
+                type="button"
+                title="Opções do cronograma"
+                aria-label="Opções do cronograma"
+                onClick={() => setCronogramaMenuOpen((v) => !v)}
+                className="flex h-6 w-6 items-center justify-center rounded border border-slate-300/80 bg-white text-slate-700 hover:bg-slate-900 hover:text-white"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5" />
+              </button>
+              {cronogramaMenuOpen && (
+                <div className="absolute right-0 top-7 z-40 w-44 rounded-lg border border-slate-200 bg-white py-1 shadow-lg text-xs">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCronogramaMenuOpen(false);
+                      onOpenCronograma(booking.cronograma_id!, false);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-100 font-medium text-slate-800"
+                  >
+                    Visualizar no Navegador
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setCronogramaMenuOpen(false);
+                      onOpenCronograma(booking.cronograma_id!, true);
+                    }}
+                    className="w-full px-3 py-2 text-left hover:bg-slate-100 font-medium text-slate-800 border-t border-slate-100"
+                  >
+                    Baixar Arquivo
+                  </button>
+                </div>
+              )}
+            </div>
           )}
           {canEdit && onDuplicate && (
             <button
@@ -175,11 +204,7 @@ export function ClassCard({
             <span className="inline-flex items-center gap-1 text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded font-semibold" title="Falta Marcada">
               <XCircle className="h-3 w-3 text-rose-600" /> Falta
             </span>
-          ) : (
-            <span className="inline-flex items-center gap-1 text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded" title="Presença Pendente">
-              <Clock className="h-3 w-3 text-slate-400" /> Pendente
-            </span>
-          )}
+          ) : null}
         </div>
 
         {canEdit && onUpdatePresence && (

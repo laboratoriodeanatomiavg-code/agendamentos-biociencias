@@ -32,7 +32,7 @@ interface ScheduleGridProps {
   onDuplicateBooking: (booking: Booking) => void;
   onQuickStatusChange: (bookingId: string, status: BookingStatus) => void;
   onMoveBooking: (booking: Booking, targetDate: string, targetSlotId: string, targetLabId: string) => void;
-  onOpenCronograma: (cronogramaId: string) => void;
+  onOpenCronograma: (cronogramaId: string, download?: boolean) => void;
   onUpdatePresence: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
   onUpdateLabColor: (labId: string, colorId: string) => Promise<void>;
 }

@@ -118,23 +118,33 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
 
   const rows: EditableImportRow[] = [];
 
-  // Tentar detetar cabeçalhos globais
+  // Extrair Disciplina (procurar por 'Unidade Curricular:' ou 'Disciplina:')
   let currentDisciplina = '';
+  const ucMatch = cleanText.match(/unidade\s*curricular[:\s]+([^\n\r]+)/i) || cleanText.match(/disciplina[:\s]+([^\n\r]+)/i);
+  if (ucMatch) {
+    currentDisciplina = ucMatch[1].trim().replace(/\s+(?:professor|curso|turma|data)[:\s].*$/i, '').trim();
+  }
+
+  // Extrair Professor (procurar por 'Professores:' ou 'Professor:')
   let currentProfessor = '';
+  const profMatch = cleanText.match(/professores?[:\s]+([^\n\r]+)/i);
+  if (profMatch) {
+    let profLine = profMatch[1].trim();
+    profLine = profLine.replace(/\s+(?:curso|turma|unidade|disciplina|data)[:\s].*$/i, '').trim();
+    currentProfessor = profLine;
+  }
+
   let currentCurso = '';
+  const cursoMatch = cleanText.match(/curso[:\s]+([^\n\r]+)/i);
+  if (cursoMatch) {
+    currentCurso = cursoMatch[1].trim().replace(/\s+(?:professor|turma|unidade)[:\s].*$/i, '').trim();
+  }
+
   let currentTurma = '';
-
-  const discMatch = cleanText.match(/disciplina[:\s]+([^\n]+)/i);
-  if (discMatch) currentDisciplina = discMatch[1].trim();
-
-  const profMatch = cleanText.match(/professor[:\s]+([^\n]+)/i);
-  if (profMatch) currentProfessor = profMatch[1].trim();
-
-  const cursoMatch = cleanText.match(/curso[:\s]+([^\n]+)/i);
-  if (cursoMatch) currentCurso = cursoMatch[1].trim();
-
-  const turmaMatch = cleanText.match(/turma[:\s]+([^\n]+)/i);
-  if (turmaMatch) currentTurma = turmaMatch[1].trim();
+  const turmaMatch = cleanText.match(/turma[:\s]+([^\n\r]+)/i);
+  if (turmaMatch) {
+    currentTurma = turmaMatch[1].trim().replace(/\s+(?:professor|curso|unidade)[:\s].*$/i, '').trim();
+  }
 
   // 2. Encontrar cada bloco de data (ex: 13/08 ou DD/MM)
   const dateRegex = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g;
@@ -182,17 +192,35 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
       foundLabName = anatLab ? anatLab.nome : 'Anatomia';
     }
 
-    // 5. Capturar o Tema (o texto entre o Período e a palavra 'Anatomia' ou o nome do laboratório)
+    let blockProfessor = currentProfessor;
+    const blockProfMatch = blockText.match(/professores?[:\s]+([^\n\r]+)/i);
+    if (blockProfMatch) {
+      let p = blockProfMatch[1].trim();
+      p = p.replace(/\s+(?:curso|turma|unidade|disciplina)[:\s].*$/i, '').trim();
+      if (p) blockProfessor = p;
+    }
+
+    let blockDisciplina = currentDisciplina;
+    const blockDiscMatch = blockText.match(/(?:unidade\s*curricular|disciplina)[:\s]+([^\n\r]+)/i);
+    if (blockDiscMatch) {
+      let d = blockDiscMatch[1].trim();
+      d = d.replace(/\s+(?:professor|curso|turma)[:\s].*$/i, '').trim();
+      if (d) blockDisciplina = d;
+    }
+
+    // 5. Limpar o Tema: remover data, dias da semana, 'Manhã', 'Tarde', 'Noite', '1º', '2º' e 'Período' do início do campo Tema
     let tema = blockText
       .replace(current.dateStr, '')
       .replace(/\b(segunda|terça|quarta|quinta|sexta|sábado|domingo)[-feira]*/gi, '')
-      .replace(/\b(manhã|tarde|noite)\b/gi, '')
-      .replace(/\b\d+º?\s*(?:e\s*\d+º?\s*)?período\b/gi, '')
       .replace(new RegExp(foundLabName, 'gi'), '')
       .replace(/anatomia/gi, '')
       .replace(/[-–—]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
+
+    // Remover as palavras 'Manhã', 'Tarde', 'Noite', '1º', '2º' e 'Período' do início do campo Tema
+    const leadingWordsRegex = /^(?:\b(?:manhã|tarde|noite|1º|2º|1o|2o|período|perido|\d+º?)\b[\s–—-]*)+/gi;
+    tema = tema.replace(leadingWordsRegex, '').trim();
 
     if (!tema || tema.length < 2) {
       tema = `Aula Prática - ${current.dateStr}`;
@@ -206,13 +234,13 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
       data: isoDate,
       time_slot_id: timeSlotId,
       lab_id: labId,
-      disciplina: currentDisciplina || 'Aula Prática de Saúde',
+      disciplina: blockDisciplina || 'Aula Prática de Saúde',
       curso: currentCurso || '',
       turma: currentTurma || '',
-      professor: currentProfessor || '',
+      professor: blockProfessor || '',
       tema: tema,
       materiaisText: '',
-      observacoes: 'Extraído por Leitura Rápida (Bloco por Data)',
+      observacoes: 'Extraído por Leitura Rápida (Refinado)',
     });
   }
 
@@ -701,15 +729,19 @@ export function ImportScheduleModal({
 
     setSavingBatch(true);
     let uploadedPath: string | null = null;
+    let uploadName: string | null = file?.name || (batchFiles.length > 0 ? batchFiles.map(f => f.name).join(', ') : null);
+    let uploadType: string | null = file?.type || (batchFiles.length > 0 ? batchFiles[0]?.type : null);
+    let uploadSize: number | null = file?.size || (batchFiles.length > 0 ? batchFiles.reduce((acc, f) => acc + f.size, 0) : null);
 
     try {
-      if (file && saveOriginalFile) {
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const targetFile = file || (batchFiles.length > 0 ? batchFiles[0] : null);
+      if (targetFile) {
+        const safeName = targetFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         uploadedPath = `${sectorId}/${Date.now()}_${safeName}`;
         const { error: uploadErr } = await supabase.storage
           .from('cronogramas')
-          .upload(uploadedPath, file, {
-            contentType: file.type || 'application/octet-stream',
+          .upload(uploadedPath, targetFile, {
+            contentType: targetFile.type || 'application/octet-stream',
             upsert: false,
           });
         if (uploadErr) {
@@ -718,16 +750,16 @@ export function ImportScheduleModal({
       }
 
       const payload = {
-        titulo: titulo.trim() || file?.name || `Cronograma ${new Date().toLocaleDateString('pt-BR')}`,
+        titulo: titulo.trim() || uploadName || `Cronograma ${new Date().toLocaleDateString('pt-BR')}`,
         sector_id: sectorId,
         disciplina: rows.find((r) => r.disciplina)?.disciplina || '',
         curso: rows.find((r) => r.curso)?.curso || '',
         professor: rows.find((r) => r.professor)?.professor || '',
         turma: rows.find((r) => r.turma)?.turma || '',
         arquivo_path: uploadedPath,
-        arquivo_nome: file?.name || null,
-        arquivo_tipo: file?.type || null,
-        arquivo_tamanho: file?.size || null,
+        arquivo_nome: uploadName,
+        arquivo_tipo: uploadType,
+        arquivo_tamanho: uploadSize,
         create_cronograma: true,
         create_bookings: true,
         items: rows.map((r, idx) => ({

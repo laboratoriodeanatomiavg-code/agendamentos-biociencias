@@ -35,7 +35,7 @@ export interface ParsedScheduleLesson {
 
 function getGeminiModel(): string {
   const configured = (process.env.GEMINI_MODEL || '').trim();
-  return configured || 'gemini-2.5-flash';
+  return configured || 'models/gemini-flash-lite-latest';
 }
 
 async function extractTextFromFile(
@@ -254,15 +254,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       (m, i, arr) => arr.indexOf(m) === i
     );
 
-    const prompt = `Você é um assistente acadêmico especialista em extrair cronogramas de aulas práticas em laboratórios de saúde no formato institucional da UNINOVE.
-Analise o conteúdo do cronograma abaixo (que contém cabeçalho com Curso, Semestre, Turma, Quantidade de Alunos, Disciplina, Professor e uma tabela de aulas com Data, Período, Tema da Aula e Laboratório) e extraia TODAS as informações estritamente no JSON especificado.
+    const prompt = `Você é um assistente acadêmico especialista em extrair cronogramas de aulas práticas em laboratórios de saúde no formato institucional da UNINOVE (suportando múltiplos formatos: vertical, blocos coloridos e colunas de turmas).
+Analise o texto bruto extraído do PDF/Word abaixo e retorne APENAS um JSON válido.
 
-Regras importantes:
-1. Retorne APENAS um JSON válido contendo: curso, semestre, turma, qtd_alunos (número), disciplina, professor, e o array "aulas".
-2. Cada objeto no array "aulas" deve possuir estritamente: data (ex: "DD/MM" ou "DD/MM/YYYY"), periodo (ex: "Manhã", "Tarde", "Noite"), tema, laboratorio.
-3. Se algum campo não estiver presente no documento, retorne string vazia "" (ou 0 para qtd_alunos). Nunca invente aulas que não constam no texto.
+Regras específicas:
+1. O JSON deve conter o cabeçalho (curso, turma, disciplina, professor) e um array de aulas.
+2. Cada objeto no array de aulas deve extrair: data (ex: "DD/MM" ou "DD/MM/YYYY"), periodo (Manhã, Tarde ou Noite), turma (se houver turma específica na aula/coluna, ex: "37C"), tema (tema da aula, limpo de palavras redundantes de turno/período), e laboratorio (quase sempre 'Anatomia' ou 'Biociências').
+3. Se o cronograma tiver várias turmas na mesma data (como no modelo de colunas de turmas), crie um objeto de aula separado para cada turma.
+4. Ignore rodapés (normas de laboratório, avisos de ATENÇÃO, etc.) e foque estritamente na tabela de agendamento.
+5. Se algum campo não estiver presente, retorne string vazia "". Nunca invente aulas.
 
-Conteúdo extraído do documento:
+Texto bruto extraído do documento:
 ---
 ${textForModel}
 ---`;
@@ -271,9 +273,7 @@ ${textForModel}
       type: Type.OBJECT,
       properties: {
         curso: { type: Type.STRING },
-        semestre: { type: Type.STRING },
         turma: { type: Type.STRING },
-        qtd_alunos: { type: Type.INTEGER },
         disciplina: { type: Type.STRING },
         professor: { type: Type.STRING },
         aulas: {
@@ -283,6 +283,7 @@ ${textForModel}
             properties: {
               data: { type: Type.STRING },
               periodo: { type: Type.STRING },
+              turma: { type: Type.STRING },
               tema: { type: Type.STRING },
               laboratorio: { type: Type.STRING },
             },
@@ -354,14 +355,13 @@ ${textForModel}
 
     const parsed = JSON.parse(responseText || '{"aulas":[]}') as {
       curso?: string;
-      semestre?: string;
       turma?: string;
-      qtd_alunos?: number;
       disciplina?: string;
       professor?: string;
       aulas?: Array<{
         data?: string;
         periodo?: string;
+        turma?: string;
         tema?: string;
         laboratorio?: string;
       }>;
@@ -383,12 +383,12 @@ ${textForModel}
         horario,
         disciplina: String(parsed.disciplina || '').trim(),
         curso: String(parsed.curso || '').trim(),
-        turma: String(parsed.turma || '').trim(),
+        turma: String(item.turma || parsed.turma || '').trim(),
         tema: String(item.tema || '').trim(),
         professor: String(parsed.professor || '').trim(),
-        laboratorio: String(item.laboratorio || '').trim(),
+        laboratorio: String(item.laboratorio || 'Anatomia').trim(),
         materiais: [],
-        observacoes: parsed.semestre ? `Semestre: ${parsed.semestre} | Qtd Alunos: ${parsed.qtd_alunos || 0}` : '',
+        observacoes: '',
       };
     });
 

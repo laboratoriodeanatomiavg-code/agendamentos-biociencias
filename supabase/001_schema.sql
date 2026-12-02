@@ -693,6 +693,16 @@ BEGIN
   DELETE FROM public.cronogramas
   WHERE id = p_cronograma_id;
 
+  IF v_arquivo_path IS NOT NULL AND v_arquivo_path <> '' THEN
+    BEGIN
+      DELETE FROM storage.objects
+      WHERE bucket_id = 'cronogramas'
+        AND name = v_arquivo_path;
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
+  END IF;
+
   RETURN jsonb_build_object(
     'cronograma_id', p_cronograma_id,
     'arquivo_path', v_arquivo_path,
