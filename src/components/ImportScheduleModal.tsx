@@ -103,29 +103,42 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-// Extrator via Regex para Leitura Rápida (Sem IA) - Baseado em blocos por data e exclusão após ATENÇÃO!
+// Extrator via Regex para Leitura Rápida (Padrão UNINOVE)
 function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: TimeSlot[]): EditableImportRow[] {
   console.log('=== [parseScheduleWithRegex] TEXTO BRUTO RECEBIDO ===');
   console.log(rawText.slice(0, 4000));
   console.log('==================================================');
 
-  // 1. Ignorar todo o texto após a palavra 'ATENÇÃO!' (normas do laboratório)
-  let cleanText = rawText;
+  let cleanText = rawText || '';
+
+  // 1. Ignorar todo o texto que vier depois da palavra 'ATENÇÃO!' (normas do rodapé / páginas 2, 3, 4)
   const atencaoIndex = cleanText.toUpperCase().indexOf('ATENÇÃO!');
   if (atencaoIndex !== -1) {
     cleanText = cleanText.slice(0, atencaoIndex);
   }
 
-  const rows: EditableImportRow[] = [];
+  // 2. Encontrar o bloco de texto que começa depois de 'DataData' e 'PeríodoPeríodo' (o cabeçalho da tabela)
+  const headerMarkers = ['datadata', 'data data', 'períodoperíodo', 'periodoperiodo', 'período período', 'data período'];
+  let headerIndex = -1;
+  const lowerRaw = cleanText.toLowerCase();
+  for (const marker of headerMarkers) {
+    const idx = lowerRaw.indexOf(marker);
+    if (idx !== -1) {
+      headerIndex = Math.max(headerIndex, idx + marker.length);
+    }
+  }
 
-  // Extrair Disciplina (procurar por 'Unidade Curricular:' ou 'Disciplina:')
+  if (headerIndex !== -1) {
+    cleanText = cleanText.slice(headerIndex);
+  }
+
+  // Extrair metadados globais (Disciplina, Professor, Curso, Turma) se presentes antes da tabela
   let currentDisciplina = '';
   const ucMatch = cleanText.match(/unidade\s*curricular[:\s]+([^\n\r]+)/i) || cleanText.match(/disciplina[:\s]+([^\n\r]+)/i);
   if (ucMatch) {
     currentDisciplina = ucMatch[1].trim().replace(/\s+(?:professor|curso|turma|data)[:\s].*$/i, '').trim();
   }
 
-  // Extrair Professor (procurar por 'Professores:' ou 'Professor:')
   let currentProfessor = '';
   const profMatch = cleanText.match(/professores?[:\s]+([^\n\r]+)/i);
   if (profMatch) {
@@ -146,20 +159,23 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
     currentTurma = turmaMatch[1].trim().replace(/\s+(?:professor|curso|unidade)[:\s].*$/i, '').trim();
   }
 
-  // 2. Encontrar cada bloco de data (ex: 13/08 ou DD/MM)
-  const dateRegex = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g;
+  const rows: EditableImportRow[] = [];
+
+  // 3. Expressão regular para capturar o padrão exato de cada linha:
+  // Data (ex: 17/08), Dia da Semana (ex: Segunda), Período (ex: Noite), Tema, Laboratório
+  const dateRegex = /\b(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/g;
   const matches: Array<{ dateStr: string; index: number }> = [];
   let match: RegExpExecArray | null;
   while ((match = dateRegex.exec(cleanText)) !== null) {
     matches.push({
-      dateStr: match[0],
+      dateStr: match[1],
       index: match.index,
     });
   }
 
   console.log(`[parseScheduleWithRegex] Total de datas encontradas: ${matches.length}`);
 
-  // 3. Fazer um loop que cria um objeto JSON para CADA data encontrada
+  // 4. Iterar sobre os blocos delimitados por cada data encontrada
   for (let i = 0; i < matches.length; i++) {
     const current = matches[i];
     const startIndex = current.index;
@@ -171,15 +187,17 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
 
     const lowerBlock = blockText.toLowerCase();
 
-    // Período / Turno
+    // Período (Manhã, Tarde, Noite)
     let turno: 'manha' | 'tarde' | 'noite' = 'manha';
-    if (lowerBlock.includes('noite') || lowerBlock.includes('19:')) {
+    if (lowerBlock.includes('noite') || lowerBlock.includes('19:') || lowerBlock.includes('20:')) {
       turno = 'noite';
-    } else if (lowerBlock.includes('tarde') || lowerBlock.includes('14:')) {
+    } else if (lowerBlock.includes('tarde') || lowerBlock.includes('14:') || lowerBlock.includes('15:')) {
       turno = 'tarde';
+    } else if (lowerBlock.includes('manhã') || lowerBlock.includes('manha') || lowerBlock.includes('07:') || lowerBlock.includes('08:')) {
+      turno = 'manha';
     }
 
-    // 4. Capturar Laboratório (ex: 'Anatomia')
+    // Laboratório (ex: 'Anatomia', 'Morfofisiologia', etc.)
     let foundLabName = '';
     for (const l of sectorLabs) {
       if (lowerBlock.includes(l.nome.toLowerCase())) {
@@ -187,39 +205,32 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
         break;
       }
     }
-    if (!foundLabName && lowerBlock.includes('anatomia')) {
-      const anatLab = sectorLabs.find(l => l.nome.toLowerCase().includes('anatomia'));
-      foundLabName = anatLab ? anatLab.nome : 'Anatomia';
+    if (!foundLabName) {
+      const labKeywords = ['anatomia', 'morfofisiologia', 'habilidades', 'simulação', 'laboratório', 'lab'];
+      for (const kw of labKeywords) {
+        if (lowerBlock.includes(kw)) {
+          const matchedLab = sectorLabs.find(l => l.nome.toLowerCase().includes(kw));
+          foundLabName = matchedLab ? matchedLab.nome : kw.charAt(0).toUpperCase() + kw.slice(1);
+          break;
+        }
+      }
+    }
+    if (!foundLabName) {
+      foundLabName = sectorLabs[0]?.nome || 'Anatomia';
     }
 
-    let blockProfessor = currentProfessor;
-    const blockProfMatch = blockText.match(/professores?[:\s]+([^\n\r]+)/i);
-    if (blockProfMatch) {
-      let p = blockProfMatch[1].trim();
-      p = p.replace(/\s+(?:curso|turma|unidade|disciplina)[:\s].*$/i, '').trim();
-      if (p) blockProfessor = p;
-    }
-
-    let blockDisciplina = currentDisciplina;
-    const blockDiscMatch = blockText.match(/(?:unidade\s*curricular|disciplina)[:\s]+([^\n\r]+)/i);
-    if (blockDiscMatch) {
-      let d = blockDiscMatch[1].trim();
-      d = d.replace(/\s+(?:professor|curso|turma)[:\s].*$/i, '').trim();
-      if (d) blockDisciplina = d;
-    }
-
-    // 5. Limpar o Tema: remover data, dias da semana, 'Manhã', 'Tarde', 'Noite', '1º', '2º' e 'Período' do início do campo Tema
+    // Limpar o Tema da Aula: remover data, dia da semana, período e nome do laboratório
     let tema = blockText
       .replace(current.dateStr, '')
       .replace(/\b(segunda|terça|quarta|quinta|sexta|sábado|domingo)[-feira]*/gi, '')
+      .replace(/\b(manhã|manha|tarde|noite)\b/gi, '')
       .replace(new RegExp(foundLabName, 'gi'), '')
       .replace(/anatomia/gi, '')
       .replace(/[-–—]/g, ' ')
       .replace(/\s+/g, ' ')
       .trim();
 
-    // Remover as palavras 'Manhã', 'Tarde', 'Noite', '1º', '2º' e 'Período' do início do campo Tema
-    const leadingWordsRegex = /^(?:\b(?:manhã|tarde|noite|1º|2º|1o|2o|período|perido|\d+º?)\b[\s–—-]*)+/gi;
+    const leadingWordsRegex = /^(?:\b(?:manhã|manha|tarde|noite|1º|2º|1o|2o|período|perido|\d+º?)\b[\s–—-]*)+/gi;
     tema = tema.replace(leadingWordsRegex, '').trim();
 
     if (!tema || tema.length < 2) {
@@ -227,49 +238,24 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
     }
 
     const timeSlotId = matchTimeSlot(turno, turno, timeSlots);
-    const labId = matchLab(foundLabName || sectorLabs[0]?.nome || '', sectorLabs);
+    const labId = matchLab(foundLabName, sectorLabs);
 
     rows.push({
       localId: `regex-block-${Date.now()}-${i}`,
       data: isoDate,
       time_slot_id: timeSlotId,
       lab_id: labId,
-      disciplina: blockDisciplina || 'Aula Prática de Saúde',
+      disciplina: currentDisciplina || 'Aula Prática de Saúde',
       curso: currentCurso || '',
       turma: currentTurma || '',
-      professor: blockProfessor || '',
+      professor: currentProfessor || '',
       tema: tema,
       materiaisText: '',
-      observacoes: 'Extraído por Leitura Rápida (Refinado)',
+      observacoes: 'Extraído por Leitura Rápida (UNINOVE)',
     });
   }
 
-  // Fallback caso nenhuma data seja encontrada
-  if (rows.length === 0 && rawText.trim().length > 0) {
-    console.log('[parseScheduleWithRegex] Nenhuma data exata detetada. Aplicando fallback de linhas...');
-    const lines = cleanText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    const today = new Date().toISOString().slice(0, 10);
-    for (let idx = 0; idx < Math.min(lines.length, 50); idx++) {
-      const l = lines[idx];
-      if (l.length >= 4) {
-        rows.push({
-          localId: `regex-fallback-${Date.now()}-${idx}`,
-          data: today,
-          time_slot_id: timeSlots[0]?.id || '',
-          lab_id: sectorLabs[0]?.id || '',
-          disciplina: currentDisciplina || 'Disciplina Geral',
-          curso: currentCurso || '',
-          turma: currentTurma || '',
-          professor: currentProfessor || '',
-          tema: l,
-          materiaisText: '',
-          observacoes: 'Linha extraída por Leitura Rápida (Fallback)',
-        });
-      }
-    }
-  }
-
-  console.log(`[parseScheduleWithRegex] Total de blocos criados: ${rows.length}`);
+  console.log(`[parseScheduleWithRegex] Total de aulas extraídas: ${rows.length}`);
   return rows;
 }
 
