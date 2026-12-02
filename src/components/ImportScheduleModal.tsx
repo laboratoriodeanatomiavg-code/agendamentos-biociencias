@@ -111,6 +111,42 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
 
   let cleanText = rawText || '';
 
+  // Extrair metadados do cabeçalho (Professor, Unidade Curricular/Disciplina, Curso, Turma) antes de qualquer corte
+  let currentDisciplina = '';
+  const ucMatch = rawText.match(/unidade\s*curricular[:\s]+([^\n\r]+)/i) || rawText.match(/disciplina[:\s]+([^\n\r]+)/i);
+  if (ucMatch) {
+    let d = ucMatch[1].trim();
+    d = d.replace(/\s+(?:professor|curso|turma|data|per[ií]odo)[:\s].*$/i, '').trim();
+    if (d.toLowerCase().includes('aula prática de saúde') || d.toLowerCase() === 'aula prática') {
+      d = '';
+    }
+    currentDisciplina = d;
+  }
+
+  let currentProfessor = '';
+  const profMatch = rawText.match(/professores?[:\s]+([^\n\r]+)/i);
+  if (profMatch) {
+    let p = profMatch[1].trim();
+    p = p.replace(/\s+(?:curso|turma|unidade|disciplina|data|per[ií]odo)[:\s].*$/i, '').trim();
+    currentProfessor = p;
+  }
+
+  let currentCurso = '';
+  const cursoMatch = rawText.match(/curso[:\s]+([^\n\r]+)/i);
+  if (cursoMatch) {
+    let c = cursoMatch[1].trim();
+    c = c.replace(/\s+(?:professor|turma|unidade|disciplina|data|per[ií]odo)[:\s].*$/i, '').trim();
+    currentCurso = c;
+  }
+
+  let currentTurma = '';
+  const turmaMatch = rawText.match(/turma[:\s]+([^\n\r]+)/i);
+  if (turmaMatch) {
+    let t = turmaMatch[1].trim();
+    t = t.replace(/\s+(?:professor|curso|unidade|disciplina|data|per[ií]odo)[:\s].*$/i, '').trim();
+    currentTurma = t;
+  }
+
   // 1. Ignorar todo o texto que vier depois da palavra 'ATENÇÃO!' (normas do rodapé / páginas 2, 3, 4)
   const atencaoIndex = cleanText.toUpperCase().indexOf('ATENÇÃO!');
   if (atencaoIndex !== -1) {
@@ -130,33 +166,6 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
 
   if (headerIndex !== -1) {
     cleanText = cleanText.slice(headerIndex);
-  }
-
-  // Extrair metadados globais (Disciplina, Professor, Curso, Turma) se presentes antes da tabela
-  let currentDisciplina = '';
-  const ucMatch = cleanText.match(/unidade\s*curricular[:\s]+([^\n\r]+)/i) || cleanText.match(/disciplina[:\s]+([^\n\r]+)/i);
-  if (ucMatch) {
-    currentDisciplina = ucMatch[1].trim().replace(/\s+(?:professor|curso|turma|data)[:\s].*$/i, '').trim();
-  }
-
-  let currentProfessor = '';
-  const profMatch = cleanText.match(/professores?[:\s]+([^\n\r]+)/i);
-  if (profMatch) {
-    let profLine = profMatch[1].trim();
-    profLine = profLine.replace(/\s+(?:curso|turma|unidade|disciplina|data)[:\s].*$/i, '').trim();
-    currentProfessor = profLine;
-  }
-
-  let currentCurso = '';
-  const cursoMatch = cleanText.match(/curso[:\s]+([^\n\r]+)/i);
-  if (cursoMatch) {
-    currentCurso = cursoMatch[1].trim().replace(/\s+(?:professor|turma|unidade)[:\s].*$/i, '').trim();
-  }
-
-  let currentTurma = '';
-  const turmaMatch = cleanText.match(/turma[:\s]+([^\n\r]+)/i);
-  if (turmaMatch) {
-    currentTurma = turmaMatch[1].trim().replace(/\s+(?:professor|curso|unidade)[:\s].*$/i, '').trim();
   }
 
   const rows: EditableImportRow[] = [];
@@ -230,8 +239,9 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
       .replace(/\s+/g, ' ')
       .trim();
 
-    const leadingWordsRegex = /^(?:\b(?:manhã|manha|tarde|noite|1º|2º|1o|2o|período|perido|\d+º?)\b[\s–—-]*)+/gi;
+    const leadingWordsRegex = /^(?:\b(?:manhã|manha|tarde|noite|1º|2º|3º|º|1o|2o|3o|período|perido|periodo|\d+º?)\b[\s–—-]*)+/gi;
     tema = tema.replace(leadingWordsRegex, '').trim();
+    tema = tema.replace(/^(?:\d+º?\s*período|\bperíodo\b)\s*/gi, '').trim();
 
     if (!tema || tema.length < 2) {
       tema = `Aula Prática - ${current.dateStr}`;
