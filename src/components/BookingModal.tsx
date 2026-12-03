@@ -158,12 +158,11 @@ export function BookingModal({
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyItems, setHistoryItems] = useState<any[]>([]);
 
+  const [localCatalogItems, setLocalCatalogItems] = useState<CatalogItem[]>(catalogItems);
+
   useEffect(() => {
-    if (!open) {
-      setHistoryOpen(false);
-      setHistoryItems([]);
-    }
-  }, [open]);
+    setLocalCatalogItems(catalogItems);
+  }, [catalogItems]);
 
   const handleToggleHistory = async () => {
     if (!historyOpen) {
@@ -188,7 +187,45 @@ export function BookingModal({
   };
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setHistoryOpen(false);
+      setHistoryItems([]);
+      // Resetar todos os estados locais do formulário ao fechar o modal
+      setData('');
+      setTimeSlotId('');
+      setLabId('');
+      setDisciplina('');
+      setProfessor('');
+      setCurso('');
+      setTurma('');
+      setPeriodoAcademico('');
+      setTema('');
+      setQtdAlunos(0);
+      setStatus('agendada');
+      setObservacoes('');
+      setMateriaisText('');
+      setCronogramaId('');
+      setShowMoreOptions(false);
+      setConflictState(null);
+      return;
+    }
+
+    // Recarregar opções do Supabase sempre que o modal for aberto
+    async function fetchFreshCatalog() {
+      try {
+        const { data: catData, error } = await supabase
+          .from('catalog_items')
+          .select('*')
+          .order('valor', { ascending: true });
+        if (!error && catData) {
+          setLocalCatalogItems(catData as CatalogItem[]);
+        }
+      } catch {
+        // Fallback to prop
+      }
+    }
+    void fetchFreshCatalog();
+
     setConflictState(null);
 
     let initialLabId = '';
@@ -249,7 +286,19 @@ export function BookingModal({
     } else if (sectors[0]) {
       setBookingSectorId(sectors[0].id);
     }
-  }, [initialBooking, isDuplicateMode, labs, open, presetDate, presetLabId, presetSlotId, timeSlots, categoryById, sectors]);
+  }, [open, initialBooking, isDuplicateMode, labs, presetDate, presetLabId, presetSlotId, timeSlots, categoryById, sectors]);
+
+  // Atualizar setor e opções dependentes quando o laboratório for alterado
+  useEffect(() => {
+    if (!open || !labId) return;
+    const lab = labs.find(l => l.id === labId);
+    if (lab) {
+      const cat = categoryById.get(lab.category_id);
+      if (cat?.sector_id) {
+        setBookingSectorId(cat.sector_id);
+      }
+    }
+  }, [labId, labs, categoryById, open]);
 
   const sectorLabs = useMemo(() => {
     return labs.filter((l) => {
@@ -264,16 +313,16 @@ export function BookingModal({
   const activeSectorId = selectedCategory?.sector_id || bookingSectorId;
 
   const getOptionsFor = (tipo: CatalogItemType) =>
-    catalogItems
+    localCatalogItems
       .filter((i) => i.tipo === tipo && (!i.sector_id || i.sector_id === bookingSectorId))
       .map((i) => i.valor);
 
-  const professorOptions = useMemo(() => getOptionsFor('professor'), [catalogItems, bookingSectorId]);
-  const disciplineOptions = useMemo(() => getOptionsFor('disciplina'), [catalogItems, bookingSectorId]);
-  const courseOptions = useMemo(() => getOptionsFor('curso'), [catalogItems, bookingSectorId]);
-  const turmaOptions = useMemo(() => getOptionsFor('turma'), [catalogItems, bookingSectorId]);
-  const themeOptions = useMemo(() => getOptionsFor('conteudo'), [catalogItems, bookingSectorId]);
-  const materialOptions = useMemo(() => getOptionsFor('material'), [catalogItems, bookingSectorId]);
+  const professorOptions = useMemo(() => getOptionsFor('professor'), [localCatalogItems, bookingSectorId]);
+  const disciplineOptions = useMemo(() => getOptionsFor('disciplina'), [localCatalogItems, bookingSectorId]);
+  const courseOptions = useMemo(() => getOptionsFor('curso'), [localCatalogItems, bookingSectorId]);
+  const turmaOptions = useMemo(() => getOptionsFor('turma'), [localCatalogItems, bookingSectorId]);
+  const themeOptions = useMemo(() => getOptionsFor('conteudo'), [localCatalogItems, bookingSectorId]);
+  const materialOptions = useMemo(() => getOptionsFor('material'), [localCatalogItems, bookingSectorId]);
 
   const submitWithLab = async (targetLabId: string) => {
     const targetLab = labs.find((l) => l.id === targetLabId);
