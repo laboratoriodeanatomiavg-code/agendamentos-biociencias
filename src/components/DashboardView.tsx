@@ -23,7 +23,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import type { Booking, BookingStatus, Cronograma, Lab, LabCategory, Sector, TimeSlot } from '../types';
+import type { Booking, BookingStatus, Cronograma, Lab, LabCategory, Sector, ShiftId, TimeSlot } from '../types';
 import { BOOKING_STATUS_OPTIONS, getColorTheme } from '../utils/colorPalette';
 import { formatDateLongPT, formatDateShortPT } from '../utils/dateUtils';
 
@@ -248,20 +248,38 @@ export function DashboardView({
     });
   }, [sectors, labs, categoryById, dayBookings, timeSlots]);
 
-  // Ocupação por Turno no Dia
-  const shiftStats = useMemo(() => {
-    return timeSlots.map((slot) => {
-      const slotBookings = dayBookings.filter((b) => b.time_slot_id === slot.id);
-      const activeLabsCount = labs.filter((l) => l.ativo).length;
-      const percent = activeLabsCount > 0 ? Math.round((slotBookings.length / activeLabsCount) * 100) : 0;
+  // Ocupação consolidada por Turno (Manhã, Tarde, Noite) no dia selecionado
+  const shiftGroupStats = useMemo(() => {
+    const shifts: { id: ShiftId; label: string; period: string }[] = [
+      { id: 'manha', label: 'Manhã', period: '08:00 – 11:40' },
+      { id: 'tarde', label: 'Tarde', period: '13:30 – 17:10' },
+      { id: 'noite', label: 'Noite', period: '18:50 – 22:00' },
+    ];
+
+    const activeLabsCount = labs.filter((l) => l.ativo).length;
+
+    return shifts.map((sh) => {
+      const matchingBookings = dayBookings.filter((b) => {
+        if (b.shift === sh.id) return true;
+        const slot = slotById.get(b.time_slot_id);
+        return slot?.shift === sh.id;
+      });
+
+      const uniqueOccupiedLabs = new Set(
+        matchingBookings.map((b) => b.lab_id || b.lab_nome).filter(Boolean)
+      );
+      const occupiedCount = uniqueOccupiedLabs.size;
+      const percent = activeLabsCount > 0 ? Math.round((occupiedCount / activeLabsCount) * 100) : 0;
+
       return {
-        slot,
-        count: slotBookings.length,
+        ...sh,
+        count: occupiedCount,
         total: activeLabsCount,
         percent,
+        totalClasses: matchingBookings.length,
       };
     });
-  }, [timeSlots, dayBookings, labs]);
+  }, [labs, dayBookings, slotById]);
 
   // Aulas do dia filtradas pela busca / setor / status
   const filteredDayBookings = useMemo(() => {
@@ -298,19 +316,19 @@ export function DashboardView({
   }, [bookings]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8 bg-slate-50 p-4 sm:p-6 lg:p-7 rounded-2xl border border-slate-200/60">
       {/* Barra de boas-vindas e ações rápidas no topo */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-slate-500">
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             <span>Visão Executiva</span>
             <span aria-hidden="true">·</span>
             <span>{formatDateLongPT(selectedDate)}</span>
           </div>
-          <h2 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+          <h2 className="mt-1 text-xl sm:text-2xl font-bold tracking-tight text-slate-800">
             Painel Operacional de Laboratórios
           </h2>
-          <p className="mt-0.5 text-xs sm:text-sm text-slate-600">
+          <p className="mt-0.5 text-xs text-slate-500">
             Monitoramento de ocupação, agendamentos em tempo real e capacidade física integrada.
           </p>
         </div>
@@ -320,7 +338,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onCreateBooking(selectedDate)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors whitespace-nowrap"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors whitespace-nowrap shadow-2xs"
             >
               <Plus className="h-4 w-4" />
               <span>Nova Aula</span>
@@ -330,7 +348,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={onOpenGrid}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap"
+            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shadow-2xs"
           >
             <LayoutGrid className="h-4 w-4 text-slate-500" />
             <span>Ver na Grade</span>
@@ -340,7 +358,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={onOpenImport}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors whitespace-nowrap"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors whitespace-nowrap shadow-2xs"
             >
               <Sparkles className="h-4 w-4 text-amber-600" />
               <span>Importar com IA</span>
@@ -352,31 +370,31 @@ export function DashboardView({
       {/* KPI Metric Strip */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         {/* KPI 1: Aulas Hoje */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
             <span>Aulas Hoje</span>
             <Calendar className="h-4 w-4 text-slate-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
               {dayBookings.length}
             </span>
             <span className="text-xs text-slate-500">agendadas</span>
           </div>
-          <div className="mt-2 text-xs text-slate-500 flex items-center gap-1.5">
+          <div className="mt-2 text-[11px] text-slate-500 flex items-center gap-1.5">
             <span className="text-slate-400">Total no mês:</span>
             <span className="font-semibold text-slate-700 tabular-nums">{bookings.length}</span>
           </div>
         </div>
 
         {/* KPI 2: Taxa de Ocupação */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
             <span>Taxa de Ocupação</span>
             <TrendingUp className="h-4 w-4 text-slate-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
               {taxaOcupacaoGeral}%
             </span>
             <span className="text-xs text-slate-500">dos slots</span>
@@ -396,132 +414,152 @@ export function DashboardView({
         </div>
 
         {/* KPI 3: Alunos Atendidos */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
             <span>Alunos Atendidos</span>
             <Users className="h-4 w-4 text-slate-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
               {totalAlunosHoje}
             </span>
             <span className="text-xs text-slate-500">alunos hoje</span>
           </div>
-          <div className="mt-2 text-xs text-slate-500 flex items-center gap-1.5">
+          <div className="mt-2 text-[11px] text-slate-500 flex items-center gap-1.5">
             <span className="text-slate-400">Capacidade média:</span>
             <span className="font-semibold text-slate-700">32 / sala</span>
           </div>
         </div>
 
         {/* KPI 4: Laboratórios Ativos */}
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs">
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
             <span>Laboratórios Físicos</span>
             <FlaskConical className="h-4 w-4 text-slate-400" />
           </div>
           <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
               {labs.filter((l) => l.ativo).length}
             </span>
             <span className="text-xs text-slate-500">em 4 setores</span>
           </div>
-          <div className="mt-2 text-xs text-slate-500 flex items-center gap-1.5">
+          <div className="mt-2 text-[11px] text-slate-500 flex items-center gap-1.5">
             <span className="text-slate-400">Cronogramas:</span>
             <span className="font-semibold text-slate-700 tabular-nums">{cronogramas.length}</span>
           </div>
         </div>
       </div>
 
-      {/* Grid de 2 Colunas: Ocupação por Setor e Ocupação por Turnos */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Setores (2 colunas) */}
-        <div className="lg:col-span-2 rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">Ocupação por Setor Institucional</h3>
-              <p className="text-xs text-slate-500">Status dos laboratórios no dia {formatDateShortPT(selectedDate)}</p>
+      {/* Grid: Linha Compacta de Setores (Esq) + Demanda por Turno Compacta (Dir) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Setores Institucionais: Linha Compacta */}
+        <div className="lg:col-span-7 rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col justify-between space-y-3">
+          <div>
+            <div className="flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">Setores Institucionais</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Visão compacta das 4 áreas e filtro rápido</p>
+              </div>
+              <span className="text-xs font-medium text-slate-400">
+                {labs.filter((l) => l.ativo).length} laboratórios
+              </span>
             </div>
-            <span className="text-xs font-medium text-slate-400">{sectors.length} Setores</span>
+
+            {/* Linha compacta com chips de setor e contagem de salas */}
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setFilterSectorId('all')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
+                  filterSectorId === 'all'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                }`}
+              >
+                <span>Todos ({labs.filter((l) => l.ativo).length})</span>
+              </button>
+
+              {sectorStats.map(({ sector, totalLabs }) => {
+                const theme = getColorTheme(sector.cor, undefined, sector.id);
+                const isSelected = filterSectorId === sector.id;
+
+                return (
+                  <button
+                    key={sector.id}
+                    type="button"
+                    onClick={() => setFilterSectorId((curr) => (curr === sector.id ? 'all' : sector.id))}
+                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all ${
+                      isSelected
+                        ? 'bg-slate-900 text-white shadow-2xs font-bold ring-2 ring-slate-900/20'
+                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200/80 font-medium'
+                    }`}
+                  >
+                    <span className={`h-2 w-2 rounded-full ${theme.dot} shrink-0`} />
+                    <span>{sector.nome}</span>
+                    <span className={`text-[11px] tabular-nums ${isSelected ? 'text-slate-300' : 'text-slate-400'}`}>
+                      ({totalLabs} {totalLabs === 1 ? 'lab' : 'labs'})
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {sectorStats.map(({ sector, totalLabs, totalAulasHoje, taxaOcupacao }) => {
-              const theme = getColorTheme(sector.cor, undefined, sector.id);
-              return (
-                <div
-                  key={sector.id}
-                  onClick={() => {
-                    setFilterSectorId((curr) => (curr === sector.id ? 'all' : sector.id));
-                  }}
-                  className={`cursor-pointer rounded-lg border p-4 transition-all ${
-                    filterSectorId === sector.id
-                      ? `${theme.badgeBg} ${theme.border} ring-2 ring-slate-900/10`
-                      : 'border-slate-200 hover:border-slate-300 bg-white'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className={`h-2.5 w-2.5 rounded-full ${theme.dot}`} />
-                      <span className="text-xs font-bold text-slate-900">{sector.nome}</span>
-                    </div>
-                    <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
-                      {taxaOcupacao}% ocupado
-                    </span>
-                  </div>
-
-                  <p className="mt-1 text-[11px] text-slate-500">{sector.subtitulo}</p>
-
-                  <div className="mt-3 flex items-center justify-between text-xs text-slate-700">
-                    <span>
-                      <strong className="text-slate-900 tabular-nums">{totalAulasHoje}</strong> aulas hoje
-                    </span>
-                    <span className="text-slate-400">
-                      {totalLabs} {totalLabs === 1 ? 'laboratório' : 'laboratórios'}
-                    </span>
-                  </div>
-
-                  <div className="mt-2 w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${theme.dot}`}
-                      style={{ width: `${taxaOcupacao}%` }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
+          <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
+            <span>Clique num setor para filtrar a tabela de aulas abaixo</span>
+            {filterSectorId !== 'all' && (
+              <button
+                type="button"
+                onClick={() => setFilterSectorId('all')}
+                className="font-semibold text-blue-700 hover:underline"
+              >
+                Limpar filtro
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Turnos e Horários do Dia (1 coluna) */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4 flex flex-col justify-between">
+        {/* Demanda por Turno: Gráfico de Barras Horizontal Compacto */}
+        <div className="lg:col-span-5 rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col justify-between space-y-3">
           <div>
             <div className="flex items-center justify-between">
-              <h3 className="text-sm font-bold text-slate-900">Demanda por Turno</h3>
+              <div>
+                <h3 className="text-sm font-bold text-slate-800">Demanda por Turno</h3>
+                <p className="text-xs text-slate-500 mt-0.5">Ocupação das salas em {formatDateShortPT(selectedDate)}</p>
+              </div>
               <Clock className="h-4 w-4 text-slate-400" />
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">Laboratórios em uso em cada horário</p>
 
-            <div className="mt-4 space-y-3">
-              {shiftStats.map(({ slot, count, total, percent }) => (
-                <div key={slot.id} className="space-y-1">
+            {/* 3 Barras Horizontais dos Turnos Principais */}
+            <div className="mt-3 space-y-2.5">
+              {shiftGroupStats.map((sh) => (
+                <div key={sh.id} className="space-y-1">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-semibold text-slate-800">
-                      {slot.rotulo} <span className="text-slate-400 font-normal">({slot.horario})</span>
+                      {sh.label} <span className="text-slate-400 font-normal">({sh.period})</span>
                     </span>
-                    <span className="tabular-nums text-slate-600">
-                      <strong>{count}</strong> de {total} salas
+                    <span className="tabular-nums text-slate-600 font-medium text-[11px]">
+                      {sh.count > 0 ? (
+                        <>
+                          <strong className="text-slate-800 font-semibold">{sh.count}</strong> de {sh.total} salas ({sh.percent}%)
+                        </>
+                      ) : (
+                        <span className="text-slate-400">0 salas ocupadas</span>
+                      )}
                     </span>
                   </div>
-                  <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                  <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
                     <div
-                      className={`h-full rounded-full transition-all duration-300 ${
-                        percent > 75
+                      className={`h-full rounded-full transition-all duration-500 ${
+                        sh.percent > 75
                           ? 'bg-rose-500'
-                          : percent > 40
+                          : sh.percent > 40
                           ? 'bg-amber-500'
-                          : 'bg-blue-600'
+                          : sh.percent > 0
+                          ? 'bg-blue-600'
+                          : 'bg-slate-200'
                       }`}
-                      style={{ width: `${percent}%` }}
+                      style={{ width: `${Math.max(sh.percent, sh.count > 0 ? 6 : 0)}%` }}
                     />
                   </div>
                 </div>
@@ -529,11 +567,11 @@ export function DashboardView({
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between">
+          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold">
             <button
               type="button"
               onClick={onOpenByProfessor}
-              className="text-xs font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1"
+              className="text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 transition-colors"
             >
               <GraduationCap className="h-3.5 w-3.5" />
               <span>Visão por Professor</span>
@@ -543,7 +581,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={onOpenExport}
-              className="text-xs font-semibold text-slate-600 hover:text-slate-900 inline-flex items-center gap-1"
+              className="text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 transition-colors"
             >
               <FileSpreadsheet className="h-3.5 w-3.5" />
               <span>Exportar Excel</span>
@@ -553,12 +591,12 @@ export function DashboardView({
       </div>
 
       {/* Secção: Ocupação por Categoria de Laboratório */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+      <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
-              <Layers className="h-5 w-5 text-blue-600" />
-              <h3 className="text-base font-bold text-slate-900">Ocupação por Categoria de Laboratório</h3>
+              <Layers className="h-5 w-5 text-slate-700" />
+              <h3 className="text-base font-bold text-slate-800">Ocupação por Categoria de Laboratório</h3>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
               Contagem total de aulas agrupada por categoria (excluindo reservas canceladas)
@@ -571,8 +609,8 @@ export function DashboardView({
               onClick={() => setLabPeriodFilter('semester')}
               className={`px-3 py-1.5 rounded-md transition-colors ${
                 labPeriodFilter === 'semester'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-slate-800 shadow-2xs font-bold'
+                  : 'text-slate-600 hover:text-slate-800'
               }`}
             >
               Semestre Atual
@@ -582,8 +620,8 @@ export function DashboardView({
               onClick={() => setLabPeriodFilter('month')}
               className={`px-3 py-1.5 rounded-md transition-colors ${
                 labPeriodFilter === 'month'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-slate-800 shadow-2xs font-bold'
+                  : 'text-slate-600 hover:text-slate-800'
               }`}
             >
               Este Mês
@@ -593,8 +631,8 @@ export function DashboardView({
               onClick={() => setLabPeriodFilter('all')}
               className={`px-3 py-1.5 rounded-md transition-colors ${
                 labPeriodFilter === 'all'
-                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-slate-800 shadow-2xs font-bold'
+                  : 'text-slate-600 hover:text-slate-800'
               }`}
             >
               Todo o Período
@@ -616,87 +654,69 @@ export function DashboardView({
               return (
                 <div
                   key={category.id}
-                  className={`rounded-xl border transition-all duration-200 bg-white flex flex-col justify-between overflow-hidden ${
+                  className={`rounded-xl border transition-all duration-200 bg-slate-50/60 hover:bg-white hover:border-slate-300 p-4 flex flex-col justify-between shadow-2xs ${
                     isExpanded
-                      ? 'border-slate-300 ring-1 ring-slate-200 shadow-sm'
-                      : 'border-slate-200 hover:border-slate-300 hover:shadow-2xs'
+                      ? 'border-slate-300 ring-1 ring-slate-200'
+                      : 'border-slate-200/80'
                   }`}
                 >
-                  <div className="p-4 space-y-3">
-                    {/* Topo: Rank, Nome da Categoria e Total de Aulas */}
+                  <div className="space-y-3">
+                    {/* Topo: Indicador de setor, Nome da Categoria e Destaque do Total de Aulas */}
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 font-bold text-[10px] text-slate-700 tabular-nums">
-                            {idx + 1}
-                          </span>
-                          <h4 className="text-sm font-bold text-slate-900 truncate" title={category.nome}>
+                          <span className={`h-2.5 w-2.5 rounded-full ${theme.dot} shrink-0`} />
+                          <h4 className="text-sm font-bold text-slate-800 truncate" title={category.nome}>
                             {category.nome}
                           </h4>
                         </div>
-
-                        {/* Setor e cor correspondente */}
-                        <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
-                          <span
-                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold ${theme.badgeBg} ${theme.badgeText}`}
-                          >
-                            <span className={`h-1.5 w-1.5 rounded-full ${theme.dot}`} />
-                            {sector?.nome || 'Setor Geral'}
-                          </span>
-                          <span className="text-[11px] text-slate-400">
-                            · {catLabs.length} {catLabs.length === 1 ? 'laboratório' : 'laboratórios'}
-                          </span>
-                        </div>
+                        <p className="mt-0.5 text-[11px] text-slate-500 font-medium">
+                          {sector?.nome || 'Setor Geral'} · {catLabs.length} {catLabs.length === 1 ? 'lab' : 'labs'}
+                        </p>
                       </div>
 
-                      {/* Contador Total de Aulas da Categoria */}
+                      {/* Destaque do número de aulas em negrito */}
                       <div className="text-right shrink-0">
-                        <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+                        <span className="text-2xl font-bold tracking-tight text-slate-800 tabular-nums">
                           {total}
                         </span>
-                        <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">aulas</p>
+                        <span className="text-[11px] font-medium text-slate-500 ml-1">aulas</span>
                       </div>
                     </div>
 
-                    {/* Texto com laboratórios que compõem a categoria */}
-                    <div className="rounded-lg bg-slate-50/90 p-2.5 text-[11px] border border-slate-100">
-                      <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400 mb-0.5">
-                        Laboratórios que compõem:
-                      </div>
-                      <p className="text-slate-700 font-medium leading-relaxed">
-                        {labNames || 'Nenhum laboratório cadastrado nesta categoria'}
-                      </p>
-                    </div>
-
-                    {/* Barra de progresso relativa ao valor máximo */}
+                    {/* Barra de progresso destacada relativa ao valor máximo */}
                     <div className="space-y-1">
                       <div className="flex items-center justify-between text-[11px] text-slate-500">
-                        <span className="font-medium">Ocupação relativa ao pico</span>
-                        <span className="tabular-nums font-semibold text-slate-700">
-                          {percent}% {maxTotal > 0 && total === maxTotal ? '(Líder)' : ''}
-                        </span>
+                        <span>Ocupação relativa</span>
+                        <span className="tabular-nums font-semibold text-slate-700">{percent}%</span>
                       </div>
-                      <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                      <div className="w-full bg-slate-200/70 rounded-full h-2 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${theme.dot}`}
                           style={{ width: `${Math.max(percent, 4)}%` }}
                         />
                       </div>
                     </div>
+
+                    {/* Texto com laboratórios que compõem a categoria */}
+                    <div className="text-xs text-slate-500 truncate" title={labNames}>
+                      <span className="font-medium text-slate-600">Salas: </span>
+                      {labNames || 'Nenhum laboratório cadastrado nesta categoria'}
+                    </div>
                   </div>
 
                   {/* Rodapé / Botão para expandir e ver detalhe de cada laboratório */}
                   {catLabs.length > 0 && (
-                    <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-2.5">
+                    <div className="mt-3 pt-2.5 border-t border-slate-200/60">
                       <button
                         type="button"
                         onClick={() => toggleCategoryExpanded(category.id)}
-                        className="w-full flex items-center justify-between text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
+                        className="w-full flex items-center justify-between text-[11px] font-medium text-slate-500 hover:text-slate-800 transition-colors"
                       >
                         <span className="inline-flex items-center gap-1.5">
                           <FlaskConical className="h-3.5 w-3.5 text-slate-400" />
                           <span>
-                            {isExpanded ? 'Ocultar detalhe por sala' : `Ver detalhe das salas (${catLabs.length})`}
+                            {isExpanded ? 'Ocultar salas' : `Ver detalhe das salas (${catLabs.length})`}
                           </span>
                         </span>
                         {isExpanded ? (
@@ -708,7 +728,7 @@ export function DashboardView({
 
                       {/* Painel expandido com contagem individual de cada laboratório */}
                       {isExpanded && (
-                        <div className="mt-2.5 pt-2 border-t border-slate-200/70 space-y-1.5">
+                        <div className="mt-2.5 pt-2 border-t border-slate-200/60 space-y-1.5">
                           {catLabs.map(({ lab, count }) => {
                             const labShare = total > 0 ? Math.round((count / total) * 100) : 0;
                             return (
@@ -719,11 +739,11 @@ export function DashboardView({
                                 <div className="min-w-0 pr-2">
                                   <div className="font-medium text-slate-800 truncate">{lab.nome}</div>
                                   <div className="text-[10px] text-slate-400">
-                                    {lab.andar ? `${lab.andar} · ` : ''}Capacidade: {lab.capacidade || 30} alunos
+                                    {lab.andar ? `${lab.andar} · ` : ''}Cap: {lab.capacidade || 30}
                                   </div>
                                 </div>
                                 <div className="text-right shrink-0">
-                                  <span className="font-bold text-slate-900 tabular-nums">{count}</span>
+                                  <span className="font-bold text-slate-800 tabular-nums">{count}</span>
                                   <span className="text-[10px] text-slate-500 ml-1">
                                     {count === 1 ? 'aula' : 'aulas'} {total > 0 && `(${labShare}%)`}
                                   </span>
@@ -743,10 +763,10 @@ export function DashboardView({
       </div>
 
       {/* Lista de Aulas e Agendamentos do Dia com Filtros Rápidos */}
-      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+      <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-4">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
           <div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-bold text-slate-800">
               Aulas Agendadas para {formatDateShortPT(selectedDate)}
             </h3>
             <p className="text-xs text-slate-500">
@@ -962,11 +982,11 @@ export function DashboardView({
       {/* Seção Inferior: Cronogramas Cadastrados e Professores Ativos */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         {/* Cronogramas Recentes */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+        <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <FileSpreadsheet className="h-4 w-4 text-slate-500" />
-              <h3 className="text-sm font-bold text-slate-900">Banco de Cronogramas</h3>
+              <h3 className="text-sm font-bold text-slate-800">Banco de Cronogramas</h3>
             </div>
             <button
               type="button"
@@ -987,7 +1007,7 @@ export function DashboardView({
                 return (
                   <li key={c.id} className="py-2.5 flex items-center justify-between">
                     <div>
-                      <p className="font-semibold text-slate-900">{c.titulo}</p>
+                      <p className="font-semibold text-slate-800">{c.titulo}</p>
                       <p className="text-[11px] text-slate-500">
                         {c.disciplina} · {c.professor} · {sec?.nome || ''}
                       </p>
@@ -1007,11 +1027,11 @@ export function DashboardView({
         </div>
 
         {/* Professores com Maior Frequência */}
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
+        <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <GraduationCap className="h-4 w-4 text-slate-500" />
-              <h3 className="text-sm font-bold text-slate-900">Docentes com Mais Aulas</h3>
+              <h3 className="text-sm font-bold text-slate-800">Docentes com Mais Aulas</h3>
             </div>
             <button
               type="button"
