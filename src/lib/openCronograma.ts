@@ -24,13 +24,17 @@ export async function openCronogramaFile(
 
   const fileNameLower = (crono.arquivo_nome || crono.arquivo_path).toLowerCase();
   const isDocx = fileNameLower.endsWith('.docx');
+  // O Word (.docx) NUNCA abre no navegador, então forçamos o download.
+  // O PDF abre no navegador, a menos que o utilizador clique explicitamente em "Baixar".
   const shouldDownload = forceDownload || isDocx;
 
   try {
-    // Gera URL assinada no momento do clique, sem cache, expiresIn de 300 segundos (5 minutos)
+    // Gera URL assinada de 5 minutos
     const { data, error } = await supabase.storage
       .from('cronogramas')
       .createSignedUrl(crono.arquivo_path, 300, {
+        // AQUI ESTAVA O ERRO: Só passamos o download se shouldDownload for true.
+        // Se for false, passamos undefined para o Supabase devolver o link limpo.
         download: shouldDownload ? (crono.arquivo_nome || true) : undefined,
       });
 
@@ -40,7 +44,7 @@ export async function openCronogramaFile(
 
       if (rawMsg.includes('Object not found') || (error as any)?.statusCode === '404' || (error as any)?.code === 'NoSuchKey') {
         alert(
-          `Arquivo não encontrado no Storage (Object not found).\n\nO arquivo "${crono.arquivo_nome || crono.arquivo_path}" não existe mais no bucket do Supabase (pode ter sido excluído ou o registro está órfão).`
+          `Arquivo não encontrado no Storage (Object not found).\n\nO arquivo "${crono.arquivo_nome || crono.arquivo_path}" não existe mais no bucket do Supabase.`
         );
       } else {
         alert(`Erro ao gerar URL no Supabase: ${rawMsg || 'A URL assinada retornou vazia (null).'}`);
@@ -50,33 +54,19 @@ export async function openCronogramaFile(
 
     const urlAssinada = data.signedUrl;
 
-    // Abordagem à prova de falhas para mobile e desktop:
-    // Criação de elemento âncora <a> com target="_blank" (ou atributo download para .docx) e acionamento programático (.click()),
-    // que é o método mais compatível e menos propenso a bloqueios em navegadores móveis (Safari iOS / Chrome Android).
-    const anchor = document.createElement('a');
-    anchor.href = urlAssinada;
-    anchor.target = '_blank';
-    anchor.rel = 'noopener noreferrer';
-
+    // Abordagem simplificada: apenas um window.open para visualização ou download
     if (shouldDownload) {
+      // Se for download forçado, cria o link <a>
+      const anchor = document.createElement('a');
+      anchor.href = urlAssinada;
       anchor.download = crono.arquivo_nome || 'cronograma';
+      document.body.appendChild(anchor);
+      anchor.click();
+      document.body.removeChild(anchor);
+    } else {
+      // Se for visualização (PDF), abre numa nova aba diretamente
+      window.open(urlAssinada, '_blank');
     }
-
-    document.body.appendChild(anchor);
-    anchor.click();
-    document.body.removeChild(anchor);
-
-    // Fallback secundário opcional se o navegador bloquear o click programático
-    setTimeout(() => {
-      try {
-        const fallbackWindow = window.open(urlAssinada, '_blank');
-        if (fallbackWindow) {
-          fallbackWindow.focus();
-        }
-      } catch {
-        // Ignora se bloqueado
-      }
-    }, 300);
 
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);

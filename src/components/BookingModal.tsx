@@ -19,6 +19,8 @@ import type {
   LabCategory,
   Sector,
   TimeSlot,
+  Professor,
+  Discipline,
 } from '../types';
 import { BOOKING_STATUS_OPTIONS } from '../utils/colorPalette';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -76,12 +78,15 @@ interface BookingModalProps {
   presetDate?: string;
   presetSlotId?: string;
   presetLabId?: string;
+  presetSectorId?: string;
   isDuplicateMode?: boolean;
   sectors: Sector[];
   categories: LabCategory[];
   labs: Lab[];
   timeSlots: TimeSlot[];
   catalogItems: CatalogItem[];
+  professors: Professor[];
+  disciplines: Discipline[];
   cronogramas: Cronograma[];
   autoReallocate: boolean;
   findFreeLabsForSlot: (
@@ -107,12 +112,15 @@ export function BookingModal({
   presetDate,
   presetSlotId,
   presetLabId,
+  presetSectorId,
   isDuplicateMode = false,
   sectors,
   categories,
   labs,
   timeSlots,
   catalogItems,
+  professors,
+  disciplines,
   cronogramas,
   autoReallocate,
   findFreeLabsForSlot,
@@ -283,10 +291,12 @@ export function BookingModal({
           setBookingSectorId(cat.sector_id);
         }
       }
+    } else if (presetSectorId) {
+      setBookingSectorId(presetSectorId);
     } else if (sectors[0]) {
       setBookingSectorId(sectors[0].id);
     }
-  }, [open, initialBooking, isDuplicateMode, labs, presetDate, presetLabId, presetSlotId, timeSlots, categoryById, sectors]);
+  }, [open, initialBooking, isDuplicateMode, labs, presetDate, presetLabId, presetSectorId, presetSlotId, timeSlots, categoryById, sectors]);
 
   // Atualizar setor e opções dependentes quando o laboratório for alterado
   useEffect(() => {
@@ -317,8 +327,19 @@ export function BookingModal({
       .filter((i) => i.tipo === tipo && (!i.sector_id || i.sector_id === bookingSectorId))
       .map((i) => i.valor);
 
-  const professorOptions = useMemo(() => getOptionsFor('professor'), [localCatalogItems, bookingSectorId]);
-  const disciplineOptions = useMemo(() => getOptionsFor('disciplina'), [localCatalogItems, bookingSectorId]);
+  const professorOptions = useMemo(() => {
+    return professors
+      .filter((p) => !p.sector_ids || p.sector_ids.length === 0 || p.sector_ids.includes(bookingSectorId))
+      .map((p) => p.name)
+      .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+  }, [professors, bookingSectorId]);
+
+  const disciplineOptions = useMemo(() => {
+    return disciplines
+      .filter((d) => !d.sector_ids || d.sector_ids.length === 0 || d.sector_ids.includes(bookingSectorId))
+      .map((d) => d.name)
+      .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+  }, [disciplines, bookingSectorId]);
   const courseOptions = useMemo(() => getOptionsFor('curso'), [localCatalogItems, bookingSectorId]);
   const turmaOptions = useMemo(() => getOptionsFor('turma'), [localCatalogItems, bookingSectorId]);
   const themeOptions = useMemo(() => getOptionsFor('conteudo'), [localCatalogItems, bookingSectorId]);
@@ -532,16 +553,18 @@ export function BookingModal({
                 onChange={(e) => setLabId(e.target.value)}
                 className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
               >
-                {labs
-                  .filter((l) => l.ativo || l.id === labId)
-                  .map((lab) => {
+                {sectorLabs.length === 0 ? (
+                  <option value="">Nenhum laboratório neste setor</option>
+                ) : (
+                  sectorLabs.map((lab) => {
                     const cat = categoryById.get(lab.category_id);
                     return (
                       <option key={lab.id} value={lab.id}>
                         {lab.nome} ({cat?.nome || ''})
                       </option>
                     );
-                  })}
+                  })
+                )}
               </select>
             </div>
           </div>
@@ -560,20 +583,19 @@ export function BookingModal({
                   </button>
                 )}
               </div>
-              <input
-                type="text"
-                list="catalog-professors"
+              <select
                 disabled={!canEdit}
                 value={professor}
                 onChange={(e) => setProfessor(e.target.value)}
-                placeholder="Nome do docente"
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
-              />
-              <datalist id="catalog-professors">
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+              >
+                <option value="">Selecione o professor...</option>
                 {professorOptions.map((opt) => (
-                  <option key={opt} value={opt} />
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </div>
 
             <div>
@@ -589,20 +611,19 @@ export function BookingModal({
                   </button>
                 )}
               </div>
-              <input
-                type="text"
-                list="catalog-disciplines"
+              <select
                 disabled={!canEdit}
                 value={disciplina}
                 onChange={(e) => setDisciplina(e.target.value)}
-                placeholder="Nome da disciplina"
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
-              />
-              <datalist id="catalog-disciplines">
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+              >
+                <option value="">Selecione a disciplina...</option>
                 {disciplineOptions.map((opt) => (
-                  <option key={opt} value={opt} />
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </div>
           </div>
 
@@ -620,20 +641,19 @@ export function BookingModal({
                   </button>
                 )}
               </div>
-              <input
-                type="text"
-                list="catalog-turmas"
+              <select
                 disabled={!canEdit}
                 value={turma}
                 onChange={(e) => setTurma(e.target.value)}
-                placeholder="Ex.: MED-2A"
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
-              />
-              <datalist id="catalog-turmas">
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+              >
+                <option value="">Selecione a turma...</option>
                 {turmaOptions.map((opt) => (
-                  <option key={opt} value={opt} />
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </div>
 
             <div>
@@ -651,20 +671,19 @@ export function BookingModal({
                   </button>
                 )}
               </div>
-              <input
-                type="text"
-                list="catalog-themes"
+              <select
                 disabled={!canEdit}
                 value={tema}
                 onChange={(e) => setTema(e.target.value)}
-                placeholder="Descreva o roteiro ou prática da aula"
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50"
-              />
-              <datalist id="catalog-themes">
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+              >
+                <option value="">Selecione o tema / conteúdo...</option>
                 {themeOptions.map((opt) => (
-                  <option key={opt} value={opt} />
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
                 ))}
-              </datalist>
+              </select>
             </div>
           </div>
 
@@ -685,20 +704,19 @@ export function BookingModal({
                   <div className="flex items-center justify-between">
                     <label className="block text-xs font-semibold text-slate-700">Curso</label>
                   </div>
-                  <input
-                    type="text"
-                    list="catalog-courses"
+                  <select
                     disabled={!canEdit}
                     value={curso}
                     onChange={(e) => setCurso(e.target.value)}
-                    placeholder="Ex.: Medicina"
-                    className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50 bg-white"
-                  />
-                  <datalist id="catalog-courses">
+                    className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+                  >
+                    <option value="">Selecione o curso...</option>
                     {courseOptions.map((opt) => (
-                      <option key={opt} value={opt} />
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
                     ))}
-                  </datalist>
+                  </select>
                 </div>
 
                 <div>

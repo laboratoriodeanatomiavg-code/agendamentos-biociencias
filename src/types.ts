@@ -73,6 +73,24 @@ export interface CatalogItem {
   updated_by?: string | null;
 }
 
+export interface Professor {
+  id: string;
+  name: string;
+  sector_ids?: string[];
+  created_at?: string;
+  updated_at?: string;
+  updated_by?: string | null;
+}
+
+export interface Discipline {
+  id: string;
+  name: string;
+  sector_ids?: string[];
+  created_at?: string;
+  updated_at?: string;
+  updated_by?: string | null;
+}
+
 export interface AppUserSummary {
   id: string;
   nome: string;
@@ -181,3 +199,13 @@ export interface AuditLogEntry {
   dados_novos: Record<string, unknown> | null;
   created_at: string;
 }
+
+export interface NotificationItem {
+  id: string;
+  user_id: string;
+  titulo: string;
+  mensagem: string;
+  lida: boolean;
+  created_at: string;
+}
+

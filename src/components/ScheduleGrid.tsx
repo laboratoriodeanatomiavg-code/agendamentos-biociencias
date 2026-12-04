@@ -284,8 +284,7 @@ export function ScheduleGrid({
                           </span>
                         </div>
                         <p className="mt-0.5 truncate text-[11px] font-medium text-slate-600 tabular-nums">
-                          {lab.andar ? `${lab.andar} · ` : ''}
-                          Cap. {lab.capacidade}
+                          {lab.andar || 'Andar Principal'}
                         </p>
                       </div>
 

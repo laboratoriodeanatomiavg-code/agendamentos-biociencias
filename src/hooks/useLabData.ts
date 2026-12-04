@@ -12,12 +12,11 @@ import type {
   LabCategory,
   Sector,
   TimeSlot,
+  Professor,
+  Discipline,
+  NotificationItem,
 } from '../types';
 
-// ---------------------------------------------------------------------------
-// Paginação: o Supabase corta cada consulta em 1000 linhas por padrão.
-// Buscamos de 500 em 500 até acabar, para nunca perder aulas silenciosamente.
-// ---------------------------------------------------------------------------
 const PAGE_SIZE = 500;
 
 interface OrderColumn {
@@ -48,10 +47,6 @@ async function fetchAllPages(
   return { data: rows, error: null };
 }
 
-// ---------------------------------------------------------------------------
-// Realtime incremental: aplica cada evento direto no estado, sem recarregar
-// todas as tabelas para todos os usuários (economiza tráfego do Supabase).
-// ---------------------------------------------------------------------------
 function upsertById<T extends { id: string }>(
   list: T[],
   row: T,
@@ -86,6 +81,14 @@ const compareCronogramas = (a: Cronograma, b: Cronograma): number => {
   if (a.importado_em !== b.importado_em) return a.importado_em < b.importado_em ? 1 : -1;
   if (a.id !== b.id) return a.id < b.id ? -1 : 1;
   return 0;
+};
+
+const compareProfessors = (a: Professor, b: Professor): number => {
+  return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
+};
+
+const compareDisciplines = (a: Discipline, b: Discipline): number => {
+  return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
 };
 
 export type SyncStatus = 'connecting' | 'synced' | 'reconnecting';
@@ -142,15 +145,62 @@ export function useLabData(sessionUser: AppUserSummary | null) {
   const [labs, setLabs] = useState<Lab[]>([]);
   const [timeSlots, setTimeSlots] = useState<TimeSlot[]>([]);
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
+  const [professors, setProfessors] = useState<Professor[]>([]);
+  const [disciplines, setDisciplines] = useState<Discipline[]>([]);
   const [cronogramas, setCronogramas] = useState<Cronograma[]>([]);
   const [cronogramaLessons, setCronogramaLessons] = useState<CronogramaLesson[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
+  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [autoReallocate, setAutoReallocate] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('connecting');
   const [onlineUsers, setOnlineUsers] = useState<OnlineUserPresence[]>([]);
+
+  const notifyCoordinatorsAndAdmins = useCallback(async (titulo: string, mensagem: string) => {
+    if (!supabase) return;
+    try {
+      const { data: users } = await supabase
+        .from('app_users')
+        .select('id')
+        .in('papel', ['coordenador', 'admin']);
+      if (!users || users.length === 0) return;
+      const rows = users.map((u) => ({
+        user_id: u.id,
+        titulo,
+        mensagem,
+        lida: false,
+      }));
+      const { data: inserted, error } = await supabase.from('notifications').insert(rows).select('*');
+      if (!error && inserted && sessionUser) {
+        const myInserted = (inserted as NotificationItem[]).filter((n) => n.user_id === sessionUser.id);
+        if (myInserted.length > 0) {
+          setNotifications((prev) => [...myInserted, ...prev]);
+        }
+      }
+    } catch (e) {
+      console.error('Erro ao notificar coordenadores:', e);
+    }
+  }, [sessionUser]);
+
+  const markNotificationRead = useCallback(async (id: string) => {
+    if (!supabase) return;
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, lida: true } : n)));
+    await supabase.from('notifications').update({ lida: true }).eq('id', id);
+  }, []);
+
+  const markAllNotificationsRead = useCallback(async () => {
+    if (!supabase || !sessionUser) return;
+    setNotifications((prev) => prev.map((n) => ({ ...n, lida: true })));
+    await supabase.from('notifications').update({ lida: true }).eq('user_id', sessionUser.id);
+  }, [sessionUser]);
+
+  const deleteNotification = useCallback(async (id: string) => {
+    if (!supabase) return;
+    setNotifications((prev) => prev.filter((n) => n.id !== id));
+    await supabase.from('notifications').delete().eq('id', id);
+  }, [sessionUser]);
 
   const wasDisconnectedRef = useRef(false);
   const refreshTimerRef = useRef<number | null>(null);
@@ -167,16 +217,25 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         labRes,
         slotRes,
         catalogRes,
+        profRes,
+        discRes,
+        profSecRes,
+        discSecRes,
         cronoRes,
         lessonRes,
         bookRes,
         settingRes,
+        notifRes,
       ] = await Promise.all([
         supabase.from('sectors').select('*').order('ordem', { ascending: true }),
         supabase.from('lab_categories').select('*').order('ordem', { ascending: true }),
         supabase.from('labs').select('*').order('ordem', { ascending: true }),
         supabase.from('time_slots').select('*').order('ordem', { ascending: true }),
         supabase.from('catalog_items').select('*').order('valor', { ascending: true }),
+        supabase.from('professors').select('*').order('name', { ascending: true }),
+        supabase.from('disciplines').select('*').order('name', { ascending: true }),
+        supabase.from('professor_sectors').select('*'),
+        supabase.from('discipline_sectors').select('*'),
         fetchAllPages('cronogramas', [
           { column: 'importado_em', ascending: false },
           { column: 'id', ascending: true },
@@ -190,6 +249,13 @@ export function useLabData(sessionUser: AppUserSummary | null) {
           { column: 'id', ascending: true },
         ]),
         supabase.from('app_settings').select('*').eq('chave', 'auto_reallocate').maybeSingle(),
+        sessionUser?.id
+          ? supabase
+              .from('notifications')
+              .select('*')
+              .eq('user_id', sessionUser.id)
+              .order('created_at', { ascending: false })
+          : Promise.resolve({ data: [] }),
       ]);
 
       const firstError =
@@ -198,6 +264,10 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         labRes.error ||
         slotRes.error ||
         catalogRes.error ||
+        profRes.error ||
+        discRes.error ||
+        profSecRes.error ||
+        discSecRes.error ||
         cronoRes.error ||
         lessonRes.error ||
         bookRes.error ||
@@ -207,11 +277,53 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         throw new Error(firstError.message);
       }
 
-      setSectors((secRes.data ?? []) as Sector[]);
-      setCategories((catRes.data ?? []) as LabCategory[]);
-      setLabs((labRes.data ?? []) as Lab[]);
+      const fetchedSectors = (secRes.data ?? []) as Sector[];
+      const fetchedCategories = (catRes.data ?? []) as LabCategory[];
+      const fetchedLabs = (labRes.data ?? []) as Lab[];
+      setNotifications((notifRes.data ?? []) as NotificationItem[]);
+
+      const catOrderMap = new Map(fetchedCategories.map((c, idx) => [c.id, c.ordem ?? idx]));
+      fetchedLabs.sort((a, b) => {
+        const catOrderA = catOrderMap.get(a.category_id) ?? 0;
+        const catOrderB = catOrderMap.get(b.category_id) ?? 0;
+        if (catOrderA !== catOrderB) return catOrderA - catOrderB;
+        return a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true, sensitivity: 'base' });
+      });
+
+      const profSectorsData = (profSecRes.data ?? []) as { professor_id: string; sector_id: string }[];
+      const discSectorsData = (discSecRes.data ?? []) as { discipline_id: string; sector_id: string }[];
+
+      const profMap = new Map<string, string[]>();
+      for (const ps of profSectorsData) {
+        const list = profMap.get(ps.professor_id) || [];
+        list.push(ps.sector_id);
+        profMap.set(ps.professor_id, list);
+      }
+
+      const discMap = new Map<string, string[]>();
+      for (const ds of discSectorsData) {
+        const list = discMap.get(ds.discipline_id) || [];
+        list.push(ds.sector_id);
+        discMap.set(ds.discipline_id, list);
+      }
+
+      const fetchedProfessors = ((profRes.data ?? []) as Professor[]).map((p) => ({
+        ...p,
+        sector_ids: profMap.get(p.id) || [],
+      }));
+
+      const fetchedDisciplines = ((discRes.data ?? []) as Discipline[]).map((d) => ({
+        ...d,
+        sector_ids: discMap.get(d.id) || [],
+      }));
+
+      setSectors(fetchedSectors);
+      setCategories(fetchedCategories);
+      setLabs(fetchedLabs);
       setTimeSlots((slotRes.data ?? []) as TimeSlot[]);
       setCatalogItems((catalogRes.data ?? []) as CatalogItem[]);
+      setProfessors(fetchedProfessors);
+      setDisciplines(fetchedDisciplines);
       setCronogramas((cronoRes.data ?? []) as Cronograma[]);
       setCronogramaLessons((lessonRes.data ?? []) as CronogramaLesson[]);
       setBookings((bookRes.data ?? []) as Booking[]);
@@ -286,6 +398,18 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         scheduleSilentRefresh()
       )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'time_slots' }, () =>
+        scheduleSilentRefresh()
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'professors' }, () =>
+        scheduleSilentRefresh()
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'disciplines' }, () =>
+        scheduleSilentRefresh()
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'professor_sectors' }, () =>
+        scheduleSilentRefresh()
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'discipline_sectors' }, () =>
         scheduleSilentRefresh()
       )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () =>
@@ -460,9 +584,17 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         const exists = prev.some((b) => b.id === saved.id);
         return exists ? prev.map((b) => (b.id === saved.id ? saved : b)) : [...prev, saved];
       });
+
+      if (!existingId) {
+        void notifyCoordinatorsAndAdmins(
+          'Novo Agendamento',
+          `Novo agendamento criado por ${input.professor} (${input.disciplina}) para o laboratório ${input.lab_nome} em ${input.data} (${input.shift}).`
+        );
+      }
+
       return saved;
     },
-    [buildConflictError, sessionUser?.nome]
+    [buildConflictError, notifyCoordinatorsAndAdmins, sessionUser?.nome]
   );
 
   const updateBookingStatus = useCallback(
@@ -471,7 +603,6 @@ export function useLabData(sessionUser: AppUserSummary | null) {
       const previous = bookings.find((b) => b.id === bookingId);
       if (!previous) return;
 
-      // Atualização otimista com rollback em caso de falha (ex: conflito ao reativar cancelada)
       setBookings((prev) => prev.map((b) => (b.id === bookingId ? { ...b, status } : b)));
 
       const { data, error } = await supabase
@@ -497,8 +628,15 @@ export function useLabData(sessionUser: AppUserSummary | null) {
 
       const updated = data as Booking;
       setBookings((prev) => prev.map((b) => (b.id === bookingId ? updated : b)));
+
+      if (status === 'cancelada' && previous.status !== 'cancelada') {
+        void notifyCoordinatorsAndAdmins(
+          'Vaga Livre (Cancelamento)',
+          `O agendamento do laboratório ${previous.lab_nome} em ${previous.data} (${previous.shift}) foi cancelado. A vaga está livre.`
+        );
+      }
     },
-    [bookings, buildConflictError, sessionUser?.nome]
+    [bookings, buildConflictError, notifyCoordinatorsAndAdmins, sessionUser?.nome]
   );
 
   const updateBookingPresence = useCallback(
@@ -529,12 +667,19 @@ export function useLabData(sessionUser: AppUserSummary | null) {
 
   const deleteBooking = useCallback(async (bookingId: string): Promise<void> => {
     if (!supabase) throw new Error('Supabase não configurado.');
+    const previous = bookings.find((b) => b.id === bookingId);
     const { error } = await supabase.from('bookings').delete().eq('id', bookingId);
     if (error) {
       throw new Error(error.message);
     }
+    if (previous && previous.status !== 'cancelada') {
+      void notifyCoordinatorsAndAdmins(
+        'Vaga Livre (Remoção)',
+        `O agendamento do laboratório ${previous.lab_nome} em ${previous.data} (${previous.shift}) foi removido. A vaga está livre.`
+      );
+    }
     setBookings((prev) => prev.filter((b) => b.id !== bookingId));
-  }, []);
+  }, [bookings, notifyCoordinatorsAndAdmins]);
 
   const updateLabColor = useCallback(
     async (labId: string, color: string): Promise<void> => {
@@ -551,6 +696,164 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     },
     [sessionUser?.nome]
   );
+
+  const saveLab = useCallback(
+    async (
+      input: {
+        nome: string;
+        andar: string;
+        capacidade: number;
+        category_id: string;
+        cor?: string;
+        observacoes?: string;
+        ativo?: boolean;
+      },
+      existingId?: string
+    ): Promise<Lab> => {
+      if (!supabase) throw new Error('Supabase não configurado.');
+      const trimName = input.nome.trim();
+      if (!trimName) throw new Error('Nome do laboratório é obrigatório.');
+      if (!input.category_id) throw new Error('Categoria do laboratório é obrigatória.');
+
+      const cat = categories.find((c) => c.id === input.category_id);
+      const sectorId = cat ? cat.sector_id : null;
+
+      const labId =
+        existingId ||
+        trimName
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .replace(/[^a-z0-9]+/g, '-') +
+          '-' +
+          Date.now().toString(36);
+
+      const payload = {
+        id: labId,
+        category_id: input.category_id,
+        sector_id: sectorId,
+        nome: trimName,
+        andar: input.andar || '',
+        capacidade: Number(input.capacidade) || 30,
+        cor: input.cor || 'slate',
+        observacoes: input.observacoes || '',
+        ativo: input.ativo ?? true,
+        updated_by: sessionUser?.nome || 'sistema',
+      };
+
+      const { data, error } = existingId
+        ? await supabase.from('labs').update(payload).eq('id', existingId).select('*').single()
+        : await supabase.from('labs').insert(payload).select('*').single();
+
+      if (error) throw new Error(error.message);
+
+      const saved = data as Lab;
+      setLabs((prev) => upsertById(prev, saved, (a, b) => a.nome.localeCompare(b.nome, 'pt-BR')));
+      return saved;
+    },
+    [categories, sessionUser?.nome]
+  );
+
+  const deleteLab = useCallback(async (id: string): Promise<void> => {
+    if (!supabase) throw new Error('Supabase não configurado.');
+    const { error } = await supabase.from('labs').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    setLabs((prev) => removeById(prev, id));
+  }, []);
+
+  const saveProfessor = useCallback(
+    async (input: { name: string; sector_ids?: string[] }, existingId?: string): Promise<Professor> => {
+      if (!supabase) throw new Error('Supabase não configurado.');
+      const cleanName = input.name.trim();
+      if (!cleanName) throw new Error('Nome do professor é obrigatório.');
+
+      const payload = {
+        name: cleanName,
+        updated_by: sessionUser?.nome || 'sistema',
+      };
+
+      const { data, error } = existingId
+        ? await supabase.from('professors').update(payload).eq('id', existingId).select('*').single()
+        : await supabase.from('professors').insert(payload).select('*').single();
+
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error('Já existe um professor com este nome.');
+        }
+        throw new Error(error.message);
+      }
+
+      const profId = (data as Professor).id;
+      await supabase.from('professor_sectors').delete().eq('professor_id', profId);
+      if (input.sector_ids && input.sector_ids.length > 0) {
+        await supabase.from('professor_sectors').insert(
+          input.sector_ids.map((sector_id) => ({ professor_id: profId, sector_id }))
+        );
+      }
+
+      const saved: Professor = {
+        ...(data as Professor),
+        sector_ids: input.sector_ids || [],
+      };
+      setProfessors((prev) => upsertById(prev, saved, compareProfessors));
+      return saved;
+    },
+    [sessionUser?.nome]
+  );
+
+  const deleteProfessor = useCallback(async (id: string): Promise<void> => {
+    if (!supabase) throw new Error('Supabase não configurado.');
+    const { error } = await supabase.from('professors').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    setProfessors((prev) => removeById(prev, id));
+  }, []);
+
+  const saveDiscipline = useCallback(
+    async (input: { name: string; sector_ids?: string[] }, existingId?: string): Promise<Discipline> => {
+      if (!supabase) throw new Error('Supabase não configurado.');
+      const cleanName = input.name.trim();
+      if (!cleanName) throw new Error('Nome da disciplina é obrigatório.');
+
+      const payload = {
+        name: cleanName,
+        updated_by: sessionUser?.nome || 'sistema',
+      };
+
+      const { data, error } = existingId
+        ? await supabase.from('disciplines').update(payload).eq('id', existingId).select('*').single()
+        : await supabase.from('disciplines').insert(payload).select('*').single();
+
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error('Já existe uma disciplina com este nome.');
+        }
+        throw new Error(error.message);
+      }
+
+      const discId = (data as Discipline).id;
+      await supabase.from('discipline_sectors').delete().eq('discipline_id', discId);
+      if (input.sector_ids && input.sector_ids.length > 0) {
+        await supabase.from('discipline_sectors').insert(
+          input.sector_ids.map((sector_id) => ({ discipline_id: discId, sector_id }))
+        );
+      }
+
+      const saved: Discipline = {
+        ...(data as Discipline),
+        sector_ids: input.sector_ids || [],
+      };
+      setDisciplines((prev) => upsertById(prev, saved, compareDisciplines));
+      return saved;
+    },
+    [sessionUser?.nome]
+  );
+
+  const deleteDiscipline = useCallback(async (id: string): Promise<void> => {
+    if (!supabase) throw new Error('Supabase não configurado.');
+    const { error } = await supabase.from('disciplines').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    setDisciplines((prev) => removeById(prev, id));
+  }, []);
 
   const addCatalogItem = useCallback(
     async (tipo: CatalogItemType, sectorId: string | null, valor: string): Promise<CatalogItem> => {
@@ -610,9 +913,12 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     labs,
     timeSlots,
     catalogItems,
+    professors,
+    disciplines,
     cronogramas,
     cronogramaLessons,
     bookings,
+    notifications,
     autoReallocate,
     loading,
     loadError,
@@ -625,8 +931,17 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     updateBookingPresence,
     deleteBooking,
     updateLabColor,
+    saveLab,
+    deleteLab,
+    saveProfessor,
+    deleteProfessor,
+    saveDiscipline,
+    deleteDiscipline,
     addCatalogItem,
     deleteCatalogItem,
     toggleAutoReallocate,
+    markNotificationRead,
+    markAllNotificationsRead,
+    deleteNotification,
   };
 }

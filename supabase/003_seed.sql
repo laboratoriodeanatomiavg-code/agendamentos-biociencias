@@ -69,7 +69,9 @@ VALUES
   ('odont-4a-fisica2', 'cat-odonto-4andar', 'Física 2', 30, '4º Andar', '', 'purple', true, 30, 'seed'),
 
   -- Educação Física 11º Andar
-  ('edfis-11a-quadra1', 'cat-edfisica-11andar', 'Quadra 1', 40, '11º Andar', '', 'emerald', true, 31, 'seed')
+  ('edfis-11a-quadra1', 'cat-edfisica-11andar', 'Quadra 1', 40, '11º Andar', '', 'emerald', true, 31, 'seed'),
+  ('edfis-11a-quadra2', 'cat-edfisica-11andar', 'Quadra 2', 40, '11º Andar', '', 'emerald', true, 32, 'seed'),
+  ('edfis-11a-quadra3', 'cat-edfisica-11andar', 'Quadra 3', 40, '11º Andar', '', 'emerald', true, 33, 'seed')
 ON CONFLICT (id) DO NOTHING;
 
 -- 4. Turnos / Horários

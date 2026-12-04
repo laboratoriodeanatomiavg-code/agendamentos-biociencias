@@ -3,7 +3,9 @@ import {
   AlertTriangle,
   ArrowRight,
   BarChart3,
+  Bell,
   Calendar,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -21,6 +23,7 @@ import {
   RefreshCw,
   Search,
   Sparkles,
+  Terminal,
   Trash2,
   Users,
   Wifi,
@@ -30,6 +33,7 @@ import {
 import { AuditLogModal } from './components/AuditLogModal';
 import { BookingModal } from './components/BookingModal';
 import { ByProfessorModal } from './components/ByProfessorModal';
+import { CadastrosEstruturaView } from './components/CadastrosEstruturaView';
 import { CadastrosModal } from './components/CadastrosModal';
 import { CalendarPopover } from './components/CalendarPopover';
 import { ClearDataModal } from './components/ClearDataModal';
@@ -71,9 +75,12 @@ function LabSchedulerWorkspace() {
     labs,
     timeSlots,
     catalogItems,
+    professors,
+    disciplines,
     cronogramas,
     cronogramaLessons,
     bookings,
+    notifications,
     autoReallocate,
     loading,
     loadError,
@@ -86,14 +93,23 @@ function LabSchedulerWorkspace() {
     updateBookingPresence,
     deleteBooking,
     updateLabColor,
+    saveLab,
+    deleteLab,
+    saveProfessor,
+    deleteProfessor,
+    saveDiscipline,
+    deleteDiscipline,
     addCatalogItem,
     deleteCatalogItem,
     toggleAutoReallocate,
+    markNotificationRead,
+    markAllNotificationsRead,
+    deleteNotification,
   } = useLabData(sessionUser);
 
   // Sempre inicia na data local atual
   const [selectedDate, setSelectedDate] = useState<string>(() => getTodayISO());
-  const [workspaceView, setWorkspaceView] = useState<'dashboard' | 'grid'>('dashboard');
+  const [workspaceView, setWorkspaceView] = useState<'dashboard' | 'grid' | 'cadastros'>('dashboard');
   const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
   const [calendarOpen, setCalendarOpen] = useState(false);
 
@@ -102,6 +118,8 @@ function LabSchedulerWorkspace() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [notificationPopoverOpen, setNotificationPopoverOpen] = useState(false);
+  const [sqlModalOpen, setSqlModalOpen] = useState(false);
 
   // Menus & Modais
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
@@ -114,6 +132,7 @@ function LabSchedulerWorkspace() {
     presetDate?: string;
     presetSlotId?: string;
     presetLabId?: string;
+    presetSectorId?: string;
     isDuplicate?: boolean;
   }>({ open: false, booking: null });
 
@@ -361,7 +380,7 @@ function LabSchedulerWorkspace() {
             </div>
           </div>
 
-          {/* Centro (Desktop): Alternância Dashboard / Grade */}
+          {/* Centro (Desktop): Alternância Dashboard / Grade / Cadastros (Admin) */}
           <div className="hidden md:inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 shrink-0">
             <button
               type="button"
@@ -387,11 +406,25 @@ function LabSchedulerWorkspace() {
               <LayoutGrid className="h-3.5 w-3.5" />
               <span>Grade</span>
             </button>
+            {isAdmin && (
+              <button
+                type="button"
+                onClick={() => setWorkspaceView('cadastros')}
+                className={`min-h-[32px] inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  workspaceView === 'cadastros'
+                    ? 'bg-slate-900 text-white shadow-2xs'
+                    : 'text-slate-600 hover:text-slate-900'
+                }`}
+              >
+                <FolderKanban className="h-3.5 w-3.5" />
+                <span>Cadastros e Estrutura</span>
+              </button>
+            )}
           </div>
 
           {/* Direita: Ações, Status, Presença e Menu */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Alternância Dashboard / Grade no Mobile (compacta em ícones) */}
+            {/* Alternância Dashboard / Grade / Cadastros no Mobile */}
             <div className="inline-flex md:hidden rounded-lg border border-slate-200 bg-slate-50 p-0.5">
               <button
                 type="button"
@@ -417,6 +450,20 @@ function LabSchedulerWorkspace() {
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
               </button>
+              {isAdmin && (
+                <button
+                  type="button"
+                  onClick={() => setWorkspaceView('cadastros')}
+                  title="Cadastros e Estrutura"
+                  className={`flex h-7 w-7 items-center justify-center rounded transition-colors ${
+                    workspaceView === 'cadastros'
+                      ? 'bg-slate-900 text-white shadow-2xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  <FolderKanban className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
 
             {/* Usuários Online e Status Realtime (Unificado e ultracompacto) */}
@@ -465,6 +512,123 @@ function LabSchedulerWorkspace() {
                       </li>
                     ))}
                   </ul>
+                </div>
+              )}
+            </div>
+
+            {/* Ícone de Sino (Notificações Internas) */}
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setNotificationPopoverOpen((v) => !v)}
+                title="Notificações"
+                className="relative inline-flex h-7 sm:h-8 w-7 sm:w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors shrink-0"
+              >
+                <Bell className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                {notifications.some((n) => !n.lida) && (
+                  <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
+                  </span>
+                )}
+              </button>
+
+              {notificationPopoverOpen && (
+                <div className="absolute right-0 top-full z-50 mt-1.5 w-80 sm:w-96 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl">
+                  <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                    <div className="flex items-center gap-2">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
+                        <Bell className="h-3.5 w-3.5" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold text-slate-900">Notificações</p>
+                        <p className="text-[10px] text-slate-500">
+                          {notifications.filter((n) => !n.lida).length} não lida(s)
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {notifications.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => void markAllNotificationsRead()}
+                          className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
+                        >
+                          Marcar todas lidas
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => setNotificationPopoverOpen(false)}
+                        className="text-slate-400 hover:text-slate-700"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-2.5 max-h-80 overflow-y-auto space-y-2 pr-1">
+                    {notifications.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-slate-400">
+                        Nenhuma notificação por enquanto.
+                      </div>
+                    ) : (
+                      notifications.map((n) => (
+                        <div
+                          key={n.id}
+                          className={`rounded-lg border p-2.5 text-xs transition-colors ${
+                            n.lida
+                              ? 'border-slate-100 bg-slate-50/50 text-slate-600'
+                              : 'border-indigo-100 bg-indigo-50/30 text-slate-900 font-medium'
+                          }`}
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-1.5">
+                                {!n.lida && <span className="h-2 w-2 rounded-full bg-indigo-600 shrink-0" />}
+                                <p className="font-bold text-slate-900 truncate">{n.titulo}</p>
+                              </div>
+                              <p className="mt-1 text-slate-600 text-[11px] leading-relaxed">{n.mensagem}</p>
+                              <p className="mt-1.5 text-[10px] text-slate-400">
+                                {new Date(n.created_at).toLocaleString('pt-BR')}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1 shrink-0">
+                              {!n.lida && (
+                                <button
+                                  type="button"
+                                  onClick={() => void markNotificationRead(n.id)}
+                                  title="Marcar como lida"
+                                  className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => void deleteNotification(n.id)}
+                                title="Excluir notificação"
+                                className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+
+                  <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between">
+                    <button
+                      type="button"
+                      onClick={() => setSqlModalOpen(true)}
+                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-700 hover:text-slate-950"
+                    >
+                      <Terminal className="h-3.5 w-3.5 text-slate-500" />
+                      SQL do Supabase (Tabela notifications)
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -902,6 +1066,7 @@ function LabSchedulerWorkspace() {
                 presetDate: date || selectedDate,
                 presetSlotId: slotId,
                 presetLabId: labId,
+                presetSectorId: selectedSectorId,
               })
             }
             onQuickStatusChange={(id, status) => void handleQuickStatusChange(id, status)}
@@ -911,6 +1076,22 @@ function LabSchedulerWorkspace() {
             onOpenExport={() => handleExport('periodo')}
             onOpenCronogramas={() => setCronogramasState({ open: true, initialId: null })}
             onOpenByProfessor={() => setByProfessorOpen(true)}
+          />
+        ) : workspaceView === 'cadastros' && isAdmin ? (
+          <CadastrosEstruturaView
+            sectors={sectors}
+            categories={categories}
+            labs={labs}
+            professors={professors}
+            disciplines={disciplines}
+            actorName={sessionUser.nome}
+            onRefreshAll={() => refreshAll(true)}
+            onSaveLab={saveLab}
+            onDeleteLab={deleteLab}
+            onSaveProfessor={saveProfessor}
+            onDeleteProfessor={deleteProfessor}
+            onSaveDiscipline={saveDiscipline}
+            onDeleteDiscipline={deleteDiscipline}
           />
         ) : (
           <ScheduleGrid
@@ -934,6 +1115,7 @@ function LabSchedulerWorkspace() {
                 presetDate: dateISO,
                 presetSlotId: slotId,
                 presetLabId: labId,
+                presetSectorId: selectedSectorId,
               })
             }
             onEditBooking={(b) => setBookingModalState({ open: true, booking: b })}
@@ -968,12 +1150,15 @@ function LabSchedulerWorkspace() {
         presetDate={bookingModalState.presetDate}
         presetSlotId={bookingModalState.presetSlotId}
         presetLabId={bookingModalState.presetLabId}
+        presetSectorId={bookingModalState.presetSectorId}
         isDuplicateMode={bookingModalState.isDuplicate}
         sectors={sectors}
         categories={categories}
         labs={labs}
         timeSlots={timeSlots}
         catalogItems={catalogItems}
+        professors={professors}
+        disciplines={disciplines}
         cronogramas={cronogramas}
         autoReallocate={autoReallocate}
         findFreeLabsForSlot={findFreeLabsForSlot}
@@ -1114,6 +1299,93 @@ function LabSchedulerWorkspace() {
         </>
       )}
 
+      {sqlModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+              <div className="flex items-center gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white">
+                  <Terminal className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">SQL da Tabela notifications</h3>
+                  <p className="text-xs text-slate-500">Execute este script no Editor SQL do seu projeto Supabase</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSqlModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-4">
+              <textarea
+                readOnly
+                rows={12}
+                value={`CREATE TABLE IF NOT EXISTS public.notifications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid REFERENCES public.app_users(id) ON DELETE CASCADE,
+  titulo text NOT NULL,
+  mensagem text NOT NULL,
+  lida boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Permitir leitura e escrita de notificacoes"
+  ON public.notifications
+  FOR ALL
+  USING (true)
+  WITH CHECK (true);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id_lida
+  ON public.notifications (user_id, lida);`}
+                className="w-full font-mono text-xs rounded-xl border border-slate-300 bg-slate-50 p-3 text-slate-800 focus:outline-none"
+              />
+            </div>
+            <div className="mt-4 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(`CREATE TABLE IF NOT EXISTS public.notifications (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid REFERENCES public.app_users(id) ON DELETE CASCADE,
+  titulo text NOT NULL,
+  mensagem text NOT NULL,
+  lida boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.notifications ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Permitir leitura e escrita de notificacoes"
+  ON public.notifications
+  FOR ALL
+  USING (true)
+  WITH CHECK (true);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user_id_lida
+  ON public.notifications (user_id, lida);`);
+                  showToast('success', 'SQL copiado para a área de transferência!');
+                }}
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                Copiar SQL
+              </button>
+              <button
+                type="button"
+                onClick={() => setSqlModalOpen(false)}
+                className="min-h-[40px] rounded-lg border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
     </div>
   );
