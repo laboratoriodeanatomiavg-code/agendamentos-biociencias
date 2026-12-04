@@ -3,7 +3,9 @@ import {
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   Clock,
   ExternalLink,
   FileSpreadsheet,
@@ -11,6 +13,7 @@ import {
   Flame,
   FlaskConical,
   GraduationCap,
+  Layers,
   LayoutGrid,
   Plus,
   Search,
@@ -68,12 +71,139 @@ export function DashboardView({
   const [filterSectorId, setFilterSectorId] = useState<string>('all');
   const [filterStatus, setFilterStatus] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+  const [labPeriodFilter, setLabPeriodFilter] = useState<'semester' | 'month' | 'all'>('semester');
+  const [expandedCategoryIds, setExpandedCategoryIds] = useState<Set<string>>(new Set());
+
+  const toggleCategoryExpanded = (categoryId: string) => {
+    setExpandedCategoryIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(categoryId)) {
+        next.delete(categoryId);
+      } else {
+        next.add(categoryId);
+      }
+      return next;
+    });
+  };
 
   // Mapeamentos rápidos
   const sectorById = useMemo(() => new Map(sectors.map((s) => [s.id, s])), [sectors]);
   const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const labById = useMemo(() => new Map(labs.map((l) => [l.id, l])), [labs]);
   const slotById = useMemo(() => new Map(timeSlots.map((t) => [t.id, t])), [timeSlots]);
+
+  // Contagem total de aulas agrupada por Categoria de Laboratório no período selecionado (excluindo canceladas)
+  const categoryOccupancyStats = useMemo(() => {
+    const now = new Date();
+    const currentYear = now.getFullYear();
+    const currentMonth = now.getMonth(); // 0-11
+    const isS1 = currentMonth <= 5;
+
+    const filtered = bookings.filter((b) => {
+      if (b.status === 'cancelada') return false;
+      if (!b.data) return false;
+
+      if (labPeriodFilter === 'month') {
+        const ym = `${currentYear}-${String(currentMonth + 1).padStart(2, '0')}`;
+        return b.data.startsWith(ym);
+      } else if (labPeriodFilter === 'semester') {
+        const [yStr, mStr] = b.data.split('-');
+        const y = parseInt(yStr, 10);
+        const m = parseInt(mStr, 10) - 1;
+        if (y !== currentYear) return false;
+        const bIsS1 = m <= 5;
+        return bIsS1 === isS1;
+      }
+      return true; // 'all'
+    });
+
+    // Mapeamento de contagem por lab
+    const countMap = new Map<string, number>();
+    const categoryDirectCountMap = new Map<string, number>();
+
+    for (const b of filtered) {
+      let matchedLabId = b.lab_id;
+      if (!matchedLabId && b.lab_nome) {
+        const match = labs.find((l) => l.nome.toLowerCase() === b.lab_nome.toLowerCase());
+        if (match) {
+          matchedLabId = match.id;
+        }
+      }
+
+      if (matchedLabId) {
+        countMap.set(matchedLabId, (countMap.get(matchedLabId) || 0) + 1);
+      } else if (b.categoria) {
+        // Encontrar categoria correspondente por id ou nome
+        const catMatch = categories.find(
+          (c) => c.id === b.categoria || c.nome.toLowerCase() === b.categoria.toLowerCase()
+        );
+        if (catMatch) {
+          categoryDirectCountMap.set(catMatch.id, (categoryDirectCountMap.get(catMatch.id) || 0) + 1);
+        }
+      }
+    }
+
+    // Monta dados por categoria
+    const categoryStatsList = categories.map((cat) => {
+      const sec = sectors.find((s) => s.id === cat.sector_id);
+      const catLabs = labs.filter((l) => l.category_id === cat.id);
+
+      const labsBreakdown = catLabs
+        .map((lab) => ({
+          lab,
+          count: countMap.get(lab.id) || 0,
+        }))
+        .sort((a, b) => b.count - a.count || a.lab.nome.localeCompare(b.lab.nome, 'pt-BR'));
+
+      const directCount = categoryDirectCountMap.get(cat.id) || 0;
+      const labsSum = labsBreakdown.reduce((acc, curr) => acc + curr.count, 0);
+      const total = labsSum + directCount;
+
+      return {
+        category: cat,
+        sector: sec,
+        labs: labsBreakdown,
+        total,
+      };
+    });
+
+    // Se houver labs sem categoria definida ou categoria não cadastrada
+    const knownCatIds = new Set(categories.map((c) => c.id));
+    const uncategorizedLabs = labs.filter((l) => !l.category_id || !knownCatIds.has(l.category_id));
+    if (uncategorizedLabs.length > 0) {
+      const labsBreakdown = uncategorizedLabs
+        .map((lab) => ({
+          lab,
+          count: countMap.get(lab.id) || 0,
+        }))
+        .sort((a, b) => b.count - a.count || a.lab.nome.localeCompare(b.lab.nome, 'pt-BR'));
+
+      const total = labsBreakdown.reduce((acc, curr) => acc + curr.count, 0);
+
+      categoryStatsList.push({
+        category: {
+          id: 'uncategorized',
+          sector_id: '',
+          nome: 'Outros / Não Categorizados',
+          cor: 'slate',
+          ordem: 9999,
+        },
+        sector: undefined,
+        labs: labsBreakdown,
+        total,
+      });
+    }
+
+    // Ordenar categorias pelo total de aulas decrescente (maior ocupação primeiro)
+    categoryStatsList.sort((a, b) => {
+      if (b.total !== a.total) {
+        return b.total - a.total;
+      }
+      return (a.category.ordem || 0) - (b.category.ordem || 0);
+    });
+
+    return categoryStatsList;
+  }, [bookings, labs, sectors, categories, labPeriodFilter]);
 
   // Aulas do dia selecionado
   const dayBookings = useMemo(() => {
@@ -420,6 +550,196 @@ export function DashboardView({
             </button>
           </div>
         </div>
+      </div>
+
+      {/* Secção: Ocupação por Categoria de Laboratório */}
+      <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <Layers className="h-5 w-5 text-blue-600" />
+              <h3 className="text-base font-bold text-slate-900">Ocupação por Categoria de Laboratório</h3>
+            </div>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Contagem total de aulas agrupada por categoria (excluindo reservas canceladas)
+            </p>
+          </div>
+
+          <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold">
+            <button
+              type="button"
+              onClick={() => setLabPeriodFilter('semester')}
+              className={`px-3 py-1.5 rounded-md transition-colors ${
+                labPeriodFilter === 'semester'
+                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Semestre Atual
+            </button>
+            <button
+              type="button"
+              onClick={() => setLabPeriodFilter('month')}
+              className={`px-3 py-1.5 rounded-md transition-colors ${
+                labPeriodFilter === 'month'
+                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Este Mês
+            </button>
+            <button
+              type="button"
+              onClick={() => setLabPeriodFilter('all')}
+              className={`px-3 py-1.5 rounded-md transition-colors ${
+                labPeriodFilter === 'all'
+                  ? 'bg-white text-slate-900 shadow-2xs font-bold'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              Todo o Período
+            </button>
+          </div>
+        </div>
+
+        {categoryOccupancyStats.length === 0 ? (
+          <p className="text-xs text-slate-500 py-6 text-center">Nenhuma categoria de laboratório cadastrada.</p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {categoryOccupancyStats.map(({ category, sector, labs: catLabs, total }, idx) => {
+              const theme = getColorTheme(category.cor || sector?.cor || 'slate', category.id, sector?.id);
+              const maxTotal = categoryOccupancyStats[0]?.total || 1;
+              const percent = maxTotal > 0 ? Math.round((total / maxTotal) * 100) : 0;
+              const isExpanded = expandedCategoryIds.has(category.id);
+              const labNames = catLabs.map((item) => item.lab.nome).join(', ');
+
+              return (
+                <div
+                  key={category.id}
+                  className={`rounded-xl border transition-all duration-200 bg-white flex flex-col justify-between overflow-hidden ${
+                    isExpanded
+                      ? 'border-slate-300 ring-1 ring-slate-200 shadow-sm'
+                      : 'border-slate-200 hover:border-slate-300 hover:shadow-2xs'
+                  }`}
+                >
+                  <div className="p-4 space-y-3">
+                    {/* Topo: Rank, Nome da Categoria e Total de Aulas */}
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 font-bold text-[10px] text-slate-700 tabular-nums">
+                            {idx + 1}
+                          </span>
+                          <h4 className="text-sm font-bold text-slate-900 truncate" title={category.nome}>
+                            {category.nome}
+                          </h4>
+                        </div>
+
+                        {/* Setor e cor correspondente */}
+                        <div className="mt-1.5 flex items-center gap-1.5 flex-wrap">
+                          <span
+                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold ${theme.badgeBg} ${theme.badgeText}`}
+                          >
+                            <span className={`h-1.5 w-1.5 rounded-full ${theme.dot}`} />
+                            {sector?.nome || 'Setor Geral'}
+                          </span>
+                          <span className="text-[11px] text-slate-400">
+                            · {catLabs.length} {catLabs.length === 1 ? 'laboratório' : 'laboratórios'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Contador Total de Aulas da Categoria */}
+                      <div className="text-right shrink-0">
+                        <span className="text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+                          {total}
+                        </span>
+                        <p className="text-[10px] uppercase tracking-wider text-slate-400 font-semibold">aulas</p>
+                      </div>
+                    </div>
+
+                    {/* Texto com laboratórios que compõem a categoria */}
+                    <div className="rounded-lg bg-slate-50/90 p-2.5 text-[11px] border border-slate-100">
+                      <div className="text-[10px] uppercase font-bold tracking-wider text-slate-400 mb-0.5">
+                        Laboratórios que compõem:
+                      </div>
+                      <p className="text-slate-700 font-medium leading-relaxed">
+                        {labNames || 'Nenhum laboratório cadastrado nesta categoria'}
+                      </p>
+                    </div>
+
+                    {/* Barra de progresso relativa ao valor máximo */}
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-[11px] text-slate-500">
+                        <span className="font-medium">Ocupação relativa ao pico</span>
+                        <span className="tabular-nums font-semibold text-slate-700">
+                          {percent}% {maxTotal > 0 && total === maxTotal ? '(Líder)' : ''}
+                        </span>
+                      </div>
+                      <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                        <div
+                          className={`h-full rounded-full transition-all duration-500 ${theme.dot}`}
+                          style={{ width: `${Math.max(percent, 4)}%` }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Rodapé / Botão para expandir e ver detalhe de cada laboratório */}
+                  {catLabs.length > 0 && (
+                    <div className="border-t border-slate-100 bg-slate-50/50 px-4 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => toggleCategoryExpanded(category.id)}
+                        className="w-full flex items-center justify-between text-xs font-semibold text-slate-600 hover:text-slate-900 transition-colors"
+                      >
+                        <span className="inline-flex items-center gap-1.5">
+                          <FlaskConical className="h-3.5 w-3.5 text-slate-400" />
+                          <span>
+                            {isExpanded ? 'Ocultar detalhe por sala' : `Ver detalhe das salas (${catLabs.length})`}
+                          </span>
+                        </span>
+                        {isExpanded ? (
+                          <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+                        ) : (
+                          <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                        )}
+                      </button>
+
+                      {/* Painel expandido com contagem individual de cada laboratório */}
+                      {isExpanded && (
+                        <div className="mt-2.5 pt-2 border-t border-slate-200/70 space-y-1.5">
+                          {catLabs.map(({ lab, count }) => {
+                            const labShare = total > 0 ? Math.round((count / total) * 100) : 0;
+                            return (
+                              <div
+                                key={lab.id}
+                                className="flex items-center justify-between py-1 px-1.5 rounded hover:bg-white text-xs transition-colors"
+                              >
+                                <div className="min-w-0 pr-2">
+                                  <div className="font-medium text-slate-800 truncate">{lab.nome}</div>
+                                  <div className="text-[10px] text-slate-400">
+                                    {lab.andar ? `${lab.andar} · ` : ''}Capacidade: {lab.capacidade || 30} alunos
+                                  </div>
+                                </div>
+                                <div className="text-right shrink-0">
+                                  <span className="font-bold text-slate-900 tabular-nums">{count}</span>
+                                  <span className="text-[10px] text-slate-500 ml-1">
+                                    {count === 1 ? 'aula' : 'aulas'} {total > 0 && `(${labShare}%)`}
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Lista de Aulas e Agendamentos do Dia com Filtros Rápidos */}
