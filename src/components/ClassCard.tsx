@@ -1,12 +1,14 @@
 import React, { useState } from 'react';
-import { BookOpen, Check, CheckCircle2, Clock, Copy, FileSpreadsheet, Package, Users, X, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, Copy, FileSpreadsheet, Package, Users, X, XCircle } from 'lucide-react';
 import type { Booking, BookingStatus } from '../types';
-import { BOOKING_STATUS_OPTIONS, getStatusStyle } from '../utils/colorPalette';
+import { BOOKING_STATUS_OPTIONS, getColorTheme, getLabBorderLeftClass, getStatusStyle, type ColorTheme } from '../utils/colorPalette';
 
 interface ClassCardProps {
   booking: Booking;
   canEdit: boolean;
   hasCronograma: boolean;
+  labTheme?: ColorTheme;
+  labName?: string;
   onEdit: (booking: Booking) => void;
   onQuickStatusChange: (bookingId: string, status: BookingStatus) => void;
   onUpdatePresence?: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
@@ -32,6 +34,8 @@ export function ClassCard({
   booking,
   canEdit,
   hasCronograma,
+  labTheme,
+  labName,
   onEdit,
   onQuickStatusChange,
   onUpdatePresence,
@@ -40,9 +44,69 @@ export function ClassCard({
   onDragStart,
 }: ClassCardProps) {
   const statusStyle = getStatusStyle(booking.status);
-  const displayTheme = booking.tema || booking.aula || '';
+  const displayTheme = (booking.tema || booking.aula || '').trim();
   const displayProfessor = booking.professor.trim() || 'Professor não informado';
   const [cronogramaMenuOpen, setCronogramaMenuOpen] = useState(false);
+
+  const secondaryDetails = [
+    booking.disciplina,
+    booking.curso,
+    booking.turma,
+    booking.periodo_academico || booking.periodo,
+  ]
+    .filter(Boolean)
+    .map((item) => String(item).trim())
+    .filter(Boolean)
+    .join(' · ');
+
+  const borderLeftClass = labTheme ? getLabBorderLeftClass(labTheme.id) : 'border-l-slate-400';
+
+  const getStatusCardConfig = (status: BookingStatus) => {
+    switch (status) {
+      case 'agendada':
+        return {
+          bg: 'bg-blue-100/85',
+          border: 'border-blue-300',
+          textMain: 'text-blue-950',
+          textSecondary: 'text-blue-900/90',
+          lineThrough: '',
+        };
+      case 'confirmada':
+        return {
+          bg: 'bg-emerald-100/85',
+          border: 'border-emerald-300',
+          textMain: 'text-emerald-950',
+          textSecondary: 'text-emerald-900/90',
+          lineThrough: '',
+        };
+      case 'em_verificacao':
+        return {
+          bg: 'bg-amber-100/90',
+          border: 'border-amber-300',
+          textMain: 'text-amber-950',
+          textSecondary: 'text-amber-900/90',
+          lineThrough: '',
+        };
+      case 'cancelada':
+        return {
+          bg: 'bg-rose-100/85',
+          border: 'border-rose-300',
+          textMain: 'text-rose-950',
+          textSecondary: 'text-rose-900/90',
+          lineThrough: 'line-through opacity-85',
+        };
+      default:
+        return {
+          bg: 'bg-slate-100/80',
+          border: 'border-slate-300',
+          textMain: 'text-slate-950',
+          textSecondary: 'text-slate-700',
+          lineThrough: '',
+        };
+    }
+  };
+
+  const statusConfig = getStatusCardConfig(booking.status);
 
   return (
     <div
@@ -58,11 +122,18 @@ export function ClassCard({
         }
       }}
       title={booking.updated_by ? `Última alteração por ${booking.updated_by} em ${formatFullDateTime(booking.updated_at)}` : undefined}
-      className={`group relative flex flex-col gap-1.5 rounded-lg border p-2.5 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 print-break-inside-avoid ${statusStyle.cardClass}`}
+      className={`group relative flex flex-col gap-1.5 rounded-lg border ${statusConfig.border} ${statusConfig.bg} p-2.5 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 print-break-inside-avoid border-l-4 ${borderLeftClass} shadow-2xs`}
     >
-      {/* Linha 1: Nome do professor em negrito (uma única vez, bem visível) + ações rápidas */}
+      {labName && (
+        <div className={`flex items-center gap-1.5 text-[11px] font-semibold ${statusConfig.textMain} pb-1 border-b border-black/5`}>
+          <span className={`h-2 w-2 rounded-full ${labTheme?.dot || 'bg-slate-500'} shrink-0`} />
+          <span className="truncate">{labName}</span>
+        </div>
+      )}
+
+      {/* Linha 1: Nome do professor em negrito */}
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs font-bold text-slate-950 leading-snug break-words">
+        <p className={`text-xs font-bold ${statusConfig.textMain} ${statusConfig.lineThrough} leading-snug break-words`}>
           {displayProfessor}
         </p>
 
@@ -77,7 +148,7 @@ export function ClassCard({
                 title="Opções do cronograma"
                 aria-label="Opções do cronograma"
                 onClick={() => setCronogramaMenuOpen((v) => !v)}
-                className="flex h-6 w-6 items-center justify-center rounded border border-slate-300/80 bg-white text-slate-700 hover:bg-slate-900 hover:text-white"
+                className="flex h-6 w-6 items-center justify-center rounded border border-slate-300/80 bg-white text-slate-700 hover:bg-slate-900 hover:text-white shadow-xs"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
               </button>
@@ -115,7 +186,7 @@ export function ClassCard({
               title="Duplicar aula"
               aria-label="Duplicar aula"
               onClick={() => onDuplicate(booking)}
-              className="flex h-6 w-6 items-center justify-center rounded border border-slate-300/80 bg-white text-slate-600 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-slate-100"
+              className="flex h-6 w-6 items-center justify-center rounded border border-slate-300/80 bg-white text-slate-600 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-slate-100 shadow-xs"
             >
               <Copy className="h-3 w-3" />
             </button>
@@ -123,29 +194,27 @@ export function ClassCard({
         </div>
       </div>
 
-      {/* Linha 2: Disciplina com espaço dedicado */}
-      {booking.disciplina && (
-        <p className="text-xs font-semibold text-slate-800 leading-snug break-words flex items-start gap-1">
-          <BookOpen className="mt-0.5 h-3 w-3 shrink-0 text-slate-500" />
-          <span>{booking.disciplina}</span>
+      {/* Linha 2: Tema / Conteúdo da Aula em destaque */}
+      {displayTheme ? (
+        <p className={`text-xs font-bold ${statusConfig.textMain} ${statusConfig.lineThrough} leading-snug break-words`}>
+          {displayTheme}
+        </p>
+      ) : (
+        <p className={`text-xs font-medium italic opacity-60 ${statusConfig.textMain} ${statusConfig.lineThrough} leading-snug break-words`}>
+          Tema não informado
         </p>
       )}
 
-      {/* Linha 3: Curso / Turma / Período */}
-      {(booking.curso || booking.turma || booking.periodo_academico) && (
-        <p className="text-[11px] text-slate-600 leading-snug">
-          {[booking.curso, booking.turma, booking.periodo_academico].filter(Boolean).join(' · ')}
+      {/* Linha 3: Disciplina · Curso · Turma · Período */}
+      {secondaryDetails && (
+        <p className={`text-[11px] ${statusConfig.textSecondary} ${statusConfig.lineThrough} leading-snug break-words`}>
+          {secondaryDetails}
         </p>
-      )}
-
-      {/* Linha 4: Tema / Conteúdo */}
-      {displayTheme && (
-        <p className="text-[11px] text-slate-700 leading-snug line-clamp-2">{displayTheme}</p>
       )}
 
       {/* Rodapé: Quantidade de alunos, materiais e botões diretos de status */}
       <div className="mt-1 flex items-center justify-between gap-2 border-t border-black/5 pt-1.5">
-        <div className="flex items-center gap-2 text-[11px] text-slate-600 tabular-nums">
+        <div className={`flex items-center gap-2 text-[11px] ${statusConfig.textSecondary} tabular-nums`}>
           {booking.qtd_alunos > 0 && (
             <span className="inline-flex items-center gap-0.5">
               <Users className="h-3 w-3" />
@@ -194,15 +263,15 @@ export function ClassCard({
       </div>
 
       {/* Linha de Presença (Check-in) */}
-      <div className="flex items-center justify-between gap-1 text-[11px] pt-1 border-t border-slate-100" onClick={(e) => e.stopPropagation()}>
+      <div className={`flex items-center justify-between gap-1 text-[11px] pt-1 border-t ${statusConfig.border}`} onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center gap-1">
           {booking.status_presenca === 'presente' ? (
-            <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded font-semibold" title="Presença Confirmada">
-              <CheckCircle2 className="h-3 w-3 text-emerald-600" /> Presente
+            <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-100/80 px-1.5 py-0.5 rounded font-semibold" title="Presença Confirmada">
+              <CheckCircle2 className="h-3 w-3 text-emerald-700" /> Presente
             </span>
           ) : booking.status_presenca === 'falta' ? (
-            <span className="inline-flex items-center gap-1 text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded font-semibold" title="Falta Marcada">
-              <XCircle className="h-3 w-3 text-rose-600" /> Falta
+            <span className="inline-flex items-center gap-1 text-rose-700 bg-rose-100/80 px-1.5 py-0.5 rounded font-semibold" title="Falta Marcada">
+              <XCircle className="h-3 w-3 text-rose-700" /> Falta
             </span>
           ) : null}
         </div>
@@ -215,8 +284,8 @@ export function ClassCard({
               onClick={() => onUpdatePresence(booking.id, 'presente')}
               className={`px-1.5 py-0.5 rounded font-semibold text-[10px] inline-flex items-center gap-0.5 ${
                 booking.status_presenca === 'presente'
-                  ? 'bg-emerald-600 text-white'
-                  : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
+                  ? 'bg-emerald-600 text-white shadow-xs'
+                  : 'bg-white text-emerald-800 hover:bg-emerald-50 border border-emerald-300 shadow-xs'
               }`}
             >
               <Check className="h-2.5 w-2.5" /> Confirmar
@@ -227,8 +296,8 @@ export function ClassCard({
               onClick={() => onUpdatePresence(booking.id, 'falta')}
               className={`px-1.5 py-0.5 rounded font-semibold text-[10px] inline-flex items-center gap-0.5 ${
                 booking.status_presenca === 'falta'
-                  ? 'bg-rose-600 text-white'
-                  : 'bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-200'
+                  ? 'bg-rose-600 text-white shadow-xs'
+                  : 'bg-white text-rose-800 hover:bg-rose-50 border border-rose-300 shadow-xs'
               }`}
             >
               <X className="h-2.5 w-2.5" /> Falta

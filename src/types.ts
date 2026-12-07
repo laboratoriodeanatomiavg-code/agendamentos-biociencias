@@ -91,6 +91,15 @@ export interface Discipline {
   updated_by?: string | null;
 }
 
+export interface Turma {
+  id: string;
+  name: string;
+  sector_ids?: string[];
+  created_at?: string;
+  updated_at?: string;
+  updated_by?: string | null;
+}
+
 export interface AppUserSummary {
   id: string;
   nome: string;

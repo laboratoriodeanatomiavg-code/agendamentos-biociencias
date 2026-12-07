@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  Clock,
   Download,
   FileSpreadsheet,
   FlaskConical,
@@ -34,7 +35,6 @@ import { AuditLogModal } from './components/AuditLogModal';
 import { BookingModal } from './components/BookingModal';
 import { ByProfessorModal } from './components/ByProfessorModal';
 import { CadastrosEstruturaView } from './components/CadastrosEstruturaView';
-import { CadastrosModal } from './components/CadastrosModal';
 import { CalendarPopover } from './components/CalendarPopover';
 import { ClearDataModal } from './components/ClearDataModal';
 import { CronogramasModal } from './components/CronogramasModal';
@@ -77,6 +77,7 @@ function LabSchedulerWorkspace() {
     catalogItems,
     professors,
     disciplines,
+    turmas,
     cronogramas,
     cronogramaLessons,
     bookings,
@@ -99,6 +100,8 @@ function LabSchedulerWorkspace() {
     deleteProfessor,
     saveDiscipline,
     deleteDiscipline,
+    saveTurma,
+    deleteTurma,
     addCatalogItem,
     deleteCatalogItem,
     toggleAutoReallocate,
@@ -112,6 +115,26 @@ function LabSchedulerWorkspace() {
   const [workspaceView, setWorkspaceView] = useState<'dashboard' | 'grid' | 'cadastros'>('dashboard');
   const [viewMode, setViewMode] = useState<'day' | 'week'>('day');
   const [calendarOpen, setCalendarOpen] = useState(false);
+  // Relógio digital no cabeçalho (HH:MM) atualizado a cada minuto
+  const [currentTime, setCurrentTime] = useState<string>(() => {
+    const now = new Date();
+    const hh = String(now.getHours()).padStart(2, '0');
+    const mm = String(now.getMinutes()).padStart(2, '0');
+    return `${hh}:${mm}`;
+  });
+
+  useEffect(() => {
+    const updateTime = () => {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      setCurrentTime(`${hh}:${mm}`);
+    };
+
+    updateTime();
+    const interval = setInterval(updateTime, 60000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Filtros
   const [selectedSectorId, setSelectedSectorId] = useState<string>('all');
@@ -144,7 +167,6 @@ function LabSchedulerWorkspace() {
     freeLabs: Lab[];
   } | null>(null);
 
-  const [cadastrosOpen, setCadastrosOpen] = useState(false);
   const [cronogramasState, setCronogramasState] = useState<{
     open: boolean;
     initialId: string | null;
@@ -353,42 +375,35 @@ function LabSchedulerWorkspace() {
     <div className="min-h-screen bg-slate-50 flex flex-col w-full max-w-full overflow-x-hidden">
       <OfflineBanner />
 
-      {/* Faixa institucional dos 4 setores (Roxo=Anatomia, Grafite=Biociências, Fúcsia=Odonto, Pedra=Ed.Física) */}
-      <div className="no-print h-1 w-full grid grid-cols-4">
-        <div className="bg-purple-600" title="Anatomia Humana" />
-        <div className="bg-slate-700" title="Biociências" />
-        <div className="bg-fuchsia-600" title="Odontologia" />
-        <div className="bg-stone-600" title="Educação Física" />
-      </div>
 
-      {/* Cabeçalho principal responsivo (Mobile e PC) */}
-      <header className="no-print sticky top-0 z-30 border-b border-slate-200 bg-white w-full max-w-full">
+      {/* Cabeçalho principal responsivo (Mobile e PC) com Azul Institucional UNINOVE */}
+      <header className="no-print sticky top-0 z-30 border-b border-[#002f56] bg-[#003B6D] text-white w-full max-w-full">
         {/* Linha 1: Identidade, Visão (Dashboard/Grade) e Ações Rápidas */}
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3.5 sm:px-6 py-2 w-full min-w-0">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3.5 sm:px-6 py-2.5 w-full min-w-0">
           {/* Esquerda: Identidade (com truncamento fluido para nunca forçar largura) */}
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 sm:flex-initial">
-            <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-white shadow-2xs">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 sm:flex-initial">
+            <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#003B6D] shadow-2xs font-bold">
               <FlaskConical className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
             </div>
             <div className="min-w-0 truncate">
-              <h1 className="text-xs sm:text-sm font-bold text-slate-900 leading-tight truncate">
-                Laboratórios de Saúde
+              <h1 className="text-xs sm:text-sm font-bold text-white leading-tight truncate">
+                Laboratórios de Saúde · UNINOVE
               </h1>
-              <p className="hidden sm:block text-[11px] text-slate-500 truncate">
+              <p className="hidden sm:block text-[11px] text-white/80 truncate">
                 {sessionUser.nome} · {ROLE_LABELS[sessionUser.papel] || sessionUser.papel}
               </p>
             </div>
           </div>
 
           {/* Centro (Desktop): Alternância Dashboard / Grade / Cadastros (Admin) */}
-          <div className="hidden md:inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 shrink-0">
+          <div className="hidden md:inline-flex rounded-lg border border-white/20 bg-white/10 p-0.5 shrink-0">
             <button
               type="button"
               onClick={() => setWorkspaceView('dashboard')}
               className={`min-h-[32px] inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
                 workspaceView === 'dashboard'
-                  ? 'bg-slate-900 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#003B6D] shadow-2xs'
+                  : 'text-white hover:bg-white/10'
               }`}
             >
               <BarChart3 className="h-3.5 w-3.5" />
@@ -399,8 +414,8 @@ function LabSchedulerWorkspace() {
               onClick={() => setWorkspaceView('grid')}
               className={`min-h-[32px] inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
                 workspaceView === 'grid'
-                  ? 'bg-slate-900 text-white shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
+                  ? 'bg-white text-[#003B6D] shadow-2xs'
+                  : 'text-white hover:bg-white/10'
               }`}
             >
               <LayoutGrid className="h-3.5 w-3.5" />
@@ -412,8 +427,8 @@ function LabSchedulerWorkspace() {
                 onClick={() => setWorkspaceView('cadastros')}
                 className={`min-h-[32px] inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
                   workspaceView === 'cadastros'
-                    ? 'bg-slate-900 text-white shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-[#003B6D] shadow-2xs'
+                    : 'text-white hover:bg-white/10'
                 }`}
               >
                 <FolderKanban className="h-3.5 w-3.5" />
@@ -425,15 +440,15 @@ function LabSchedulerWorkspace() {
           {/* Direita: Ações, Status, Presença e Menu */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             {/* Alternância Dashboard / Grade / Cadastros no Mobile */}
-            <div className="inline-flex md:hidden rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+            <div className="inline-flex md:hidden rounded-lg border border-white/20 bg-white/10 p-0.5">
               <button
                 type="button"
                 onClick={() => setWorkspaceView('dashboard')}
                 title="Visão Dashboard"
                 className={`flex h-7 w-7 items-center justify-center rounded transition-colors ${
                   workspaceView === 'dashboard'
-                    ? 'bg-slate-900 text-white shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-[#003B6D] shadow-2xs'
+                    : 'text-white hover:bg-white/10'
                 }`}
               >
                 <BarChart3 className="h-3.5 w-3.5" />
@@ -444,8 +459,8 @@ function LabSchedulerWorkspace() {
                 title="Visão Grade"
                 className={`flex h-7 w-7 items-center justify-center rounded transition-colors ${
                   workspaceView === 'grid'
-                    ? 'bg-slate-900 text-white shadow-2xs'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'bg-white text-[#003B6D] shadow-2xs'
+                    : 'text-white hover:bg-white/10'
                 }`}
               >
                 <LayoutGrid className="h-3.5 w-3.5" />
@@ -457,8 +472,8 @@ function LabSchedulerWorkspace() {
                   title="Cadastros e Estrutura"
                   className={`flex h-7 w-7 items-center justify-center rounded transition-colors ${
                     workspaceView === 'cadastros'
-                      ? 'bg-slate-900 text-white shadow-2xs'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-[#003B6D] shadow-2xs'
+                      : 'text-white hover:bg-white/10'
                   }`}
                 >
                   <FolderKanban className="h-3.5 w-3.5" />
@@ -466,26 +481,26 @@ function LabSchedulerWorkspace() {
               )}
             </div>
 
-            {/* Usuários Online e Status Realtime (Unificado e ultracompacto) */}
+            {/* Usuários Online e Status Realtime */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setPresencePopoverOpen((v) => !v)}
-                title={`Supabase ${syncStatus === 'synced' ? 'Sincronizado em tempo real' : 'Reconectando'} · ${Math.max(1, onlineUsers.length)} usuário(s) conectado(s)`}
-                className="inline-flex h-7 sm:h-8 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2 sm:px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 tabular-nums whitespace-nowrap shrink-0 transition-colors"
+                title={`Supabase ${syncStatus === 'synced' ? 'Sincronizado' : 'Reconectando'} · ${Math.max(1, onlineUsers.length)} usuário(s)`}
+                className="inline-flex h-7 sm:h-8 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2 sm:px-2.5 text-xs font-semibold text-white hover:bg-white/20 tabular-nums whitespace-nowrap shrink-0 transition-colors"
               >
                 <span
                   className={`h-2 w-2 rounded-full shrink-0 ${
-                    syncStatus === 'synced' ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
+                    syncStatus === 'synced' ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
                   }`}
                 />
-                <Users className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-slate-500 shrink-0" />
+                <Users className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-white/80 shrink-0" />
                 <span>{Math.max(1, onlineUsers.length)}</span>
                 <span className="hidden xl:inline">online</span>
               </button>
 
               {presencePopoverOpen && (
-                <div className="absolute right-0 top-full z-40 mt-1.5 w-64 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 bg-white p-3 shadow-lg">
+                <div className="absolute right-0 top-full z-40 mt-1.5 w-64 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-lg">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-100">
                     <div>
                       <p className="text-xs font-bold text-slate-900">Conectados agora</p>
@@ -516,28 +531,28 @@ function LabSchedulerWorkspace() {
               )}
             </div>
 
-            {/* Ícone de Sino (Notificações Internas) */}
+            {/* Ícone de Sino (Notificações) */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setNotificationPopoverOpen((v) => !v)}
                 title="Notificações"
-                className="relative inline-flex h-7 sm:h-8 w-7 sm:w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 transition-colors shrink-0"
+                className="relative inline-flex h-7 sm:h-8 w-7 sm:w-8 items-center justify-center rounded-lg border border-white/20 bg-white/10 text-white hover:bg-white/20 transition-colors shrink-0"
               >
                 <Bell className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 {notifications.some((n) => !n.lida) && (
                   <span className="absolute -top-1 -right-1 flex h-2.5 w-2.5">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
+                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#D9162A] opacity-75"></span>
+                    <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-[#D9162A]"></span>
                   </span>
                 )}
               </button>
 
               {notificationPopoverOpen && (
-                <div className="absolute right-0 top-full z-50 mt-1.5 w-80 sm:w-96 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 bg-white p-3.5 shadow-xl">
+                <div className="absolute right-0 top-full z-50 mt-1.5 w-80 sm:w-96 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 bg-white p-3.5 text-slate-900 shadow-xl">
                   <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
                     <div className="flex items-center gap-2">
-                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-indigo-50 text-indigo-700">
+                      <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#003B6D]/10 text-[#003B6D]">
                         <Bell className="h-3.5 w-3.5" />
                       </div>
                       <div>
@@ -552,7 +567,7 @@ function LabSchedulerWorkspace() {
                         <button
                           type="button"
                           onClick={() => void markAllNotificationsRead()}
-                          className="text-[11px] font-semibold text-indigo-600 hover:text-indigo-800"
+                          className="text-[11px] font-semibold text-[#003B6D] hover:text-[#004c8c]"
                         >
                           Marcar todas lidas
                         </button>
@@ -579,13 +594,13 @@ function LabSchedulerWorkspace() {
                           className={`rounded-lg border p-2.5 text-xs transition-colors ${
                             n.lida
                               ? 'border-slate-100 bg-slate-50/50 text-slate-600'
-                              : 'border-indigo-100 bg-indigo-50/30 text-slate-900 font-medium'
+                              : 'border-blue-100 bg-blue-50/40 text-slate-900 font-medium'
                           }`}
                         >
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                {!n.lida && <span className="h-2 w-2 rounded-full bg-indigo-600 shrink-0" />}
+                                {!n.lida && <span className="h-2 w-2 rounded-full bg-[#D9162A] shrink-0" />}
                                 <p className="font-bold text-slate-900 truncate">{n.titulo}</p>
                               </div>
                               <p className="mt-1 text-slate-600 text-[11px] leading-relaxed">{n.mensagem}</p>
@@ -599,7 +614,7 @@ function LabSchedulerWorkspace() {
                                   type="button"
                                   onClick={() => void markNotificationRead(n.id)}
                                   title="Marcar como lida"
-                                  className="p-1 rounded text-slate-400 hover:text-indigo-600 hover:bg-indigo-50"
+                                  className="p-1 rounded text-slate-400 hover:text-[#003B6D] hover:bg-blue-50"
                                 >
                                   <Check className="h-3.5 w-3.5" />
                                 </button>
@@ -608,7 +623,7 @@ function LabSchedulerWorkspace() {
                                 type="button"
                                 onClick={() => void deleteNotification(n.id)}
                                 title="Excluir notificação"
-                                className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                                className="p-1 rounded text-slate-400 hover:text-[#D9162A] hover:bg-rose-50"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -635,37 +650,19 @@ function LabSchedulerWorkspace() {
 
             <PWAInstallButton />
 
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() =>
-                  setBookingModalState({
-                    open: true,
-                    booking: null,
-                    presetDate: selectedDate,
-                  })
-                }
-                title="Agendar nova aula"
-                className="h-7 sm:h-8 inline-flex items-center gap-1 rounded-lg bg-slate-900 px-2 sm:px-3 text-xs font-semibold text-white hover:bg-slate-800 whitespace-nowrap shrink-0 transition-colors shadow-2xs"
-              >
-                <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-                <span className="hidden sm:inline">Nova Aula</span>
-              </button>
-            )}
-
             {/* Menu de Ações */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setActionsMenuOpen((v) => !v)}
-                className="h-7 sm:h-8 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 sm:px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0 transition-colors"
+                className="h-7 sm:h-8 inline-flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 px-2 sm:px-2.5 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap shrink-0 transition-colors"
               >
                 <Menu className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 <span className="hidden sm:inline">Menu</span>
               </button>
 
               {actionsMenuOpen && (
-                <div className="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg text-xs">
+                <div className="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg text-xs text-slate-800">
                   <button
                     type="button"
                     onClick={() => {
@@ -702,18 +699,6 @@ function LabSchedulerWorkspace() {
                       >
                         <Sparkles className="h-4 w-4 text-amber-600" />
                         Importar com Gemini (IA)
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActionsMenuOpen(false);
-                          setCadastrosOpen(true);
-                        }}
-                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-50"
-                      >
-                        <FolderKanban className="h-4 w-4 text-slate-500" />
-                        Cadastros e Estrutura
                       </button>
                     </>
                   )}
@@ -802,7 +787,7 @@ function LabSchedulerWorkspace() {
                           setActionsMenuOpen(false);
                           setClearOpen(true);
                         }}
-                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-rose-700 hover:bg-rose-50"
+                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-[#D9162A] hover:bg-rose-50"
                       >
                         <Trash2 className="h-4 w-4" />
                         Limpar Dados (Admin)
@@ -829,71 +814,80 @@ function LabSchedulerWorkspace() {
           </div>
         </div>
 
-        {/* Linha 2: Navegador de Data e Modo Dia/Semana (Compacta e elegante) */}
-        <div className="border-t border-slate-100 bg-slate-50/70 px-3.5 sm:px-6 py-1.5 w-full">
+        {/* Linha 2: Navegador de Data e Modo Dia/Semana */}
+        <div className="border-t border-white/15 bg-[#002f56]/60 px-3.5 sm:px-6 py-1.5 w-full">
           <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 min-w-0">
-            {/* Navegação de Data + Calendário Popover */}
-            <div className="relative flex items-center rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs min-w-0">
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedDate((d) => addDaysISO(d, viewMode === 'week' ? -7 : -1))
-                }
-                aria-label="Dia ou semana anterior"
-                className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
-              >
-                <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              </button>
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="relative flex items-center rounded-lg border border-white/20 bg-white/10 p-0.5 shadow-2xs min-w-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedDate((d) => addDaysISO(d, viewMode === 'week' ? -7 : -1))
+                  }
+                  aria-label="Dia ou semana anterior"
+                  className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded text-white hover:bg-white/20 transition-colors shrink-0"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setCalendarOpen((v) => !v)}
-                className="flex h-7 sm:h-8 items-center gap-1.5 rounded px-2 sm:px-2.5 text-xs sm:text-sm font-bold text-slate-900 hover:bg-slate-100 whitespace-nowrap tabular-nums transition-colors min-w-0"
-              >
-                <Calendar className="h-3.5 w-3.5 text-slate-500 shrink-0" />
-                <span className="hidden sm:inline">{formatDateLongPT(selectedDate)}</span>
-                <span className="sm:hidden">{formatDateShortPT(selectedDate)}</span>
-                <ChevronDown className="h-3 w-3 text-slate-400 shrink-0" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setCalendarOpen((v) => !v)}
+                  className="flex h-7 sm:h-8 items-center gap-1.5 rounded px-2 sm:px-2.5 text-xs sm:text-sm font-bold text-white hover:bg-white/25 whitespace-nowrap tabular-nums transition-colors min-w-0"
+                >
+                  <Calendar className="h-3.5 w-3.5 text-white/85 shrink-0" />
+                  <span className="hidden sm:inline">{formatDateLongPT(selectedDate)}</span>
+                  <span className="sm:hidden">{formatDateShortPT(selectedDate)}</span>
+                  <ChevronDown className="h-3 w-3 text-white/70 shrink-0" />
+                </button>
 
-              <button
-                type="button"
-                onClick={() =>
-                  setSelectedDate((d) => addDaysISO(d, viewMode === 'week' ? 7 : 1))
-                }
-                aria-label="Próximo dia ou semana"
-                className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded text-slate-700 hover:bg-slate-100 transition-colors shrink-0"
-              >
-                <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
-              </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSelectedDate((d) => addDaysISO(d, viewMode === 'week' ? 7 : 1))
+                  }
+                  aria-label="Próximo dia ou semana"
+                  className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded text-white hover:bg-white/20 transition-colors shrink-0"
+                >
+                  <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
+                </button>
 
-              <button
-                type="button"
-                onClick={() => setSelectedDate(getTodayISO())}
-                className="ml-0.5 hidden sm:inline-flex h-7 sm:h-8 items-center rounded px-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap transition-colors"
-              >
-                Hoje
-              </button>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDate(getTodayISO())}
+                  className="ml-0.5 hidden sm:inline-flex h-7 sm:h-8 items-center rounded px-2 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap transition-colors"
+                >
+                  Hoje
+                </button>
 
-              <CalendarPopover
-                open={calendarOpen}
-                selectedDate={selectedDate}
-                bookedDates={bookedDates}
-                onSelectDate={(iso) => setSelectedDate(iso)}
-                onClose={() => setCalendarOpen(false)}
-              />
+                <CalendarPopover
+                  open={calendarOpen}
+                  selectedDate={selectedDate}
+                  bookedDates={bookedDates}
+                  onSelectDate={(iso) => setSelectedDate(iso)}
+                  onClose={() => setCalendarOpen(false)}
+                />
+              </div>
+
+              {/* Relógio Digital */}
+              <div
+                className="inline-flex h-7 sm:h-8 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2 sm:px-2.5 text-xs font-semibold text-white/90 shadow-2xs tabular-nums select-none shrink-0"
+                title="Hora atual (atualizada a cada minuto)"
+              >
+                <Clock className="h-3.5 w-3.5 text-white/75" />
+                <span>{currentTime}</span>
+              </div>
             </div>
 
-            {/* Alternância Dia / Semana (apenas na visão de Grade) */}
             {workspaceView === 'grid' && (
-              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5 shadow-2xs shrink-0">
+              <div className="inline-flex rounded-lg border border-white/20 bg-white/10 p-0.5 shadow-2xs shrink-0">
                 <button
                   type="button"
                   onClick={() => setViewMode('day')}
                   className={`h-7 sm:h-8 rounded px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                     viewMode === 'day'
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-[#003B6D]'
+                      : 'text-white hover:bg-white/20'
                   }`}
                 >
                   Dia
@@ -903,8 +897,8 @@ function LabSchedulerWorkspace() {
                   onClick={() => setViewMode('week')}
                   className={`h-7 sm:h-8 rounded px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
                     viewMode === 'week'
-                      ? 'bg-slate-900 text-white'
-                      : 'text-slate-600 hover:text-slate-900'
+                      ? 'bg-white text-[#003B6D]'
+                      : 'text-white hover:bg-white/20'
                   }`}
                 >
                   Semana
@@ -914,11 +908,10 @@ function LabSchedulerWorkspace() {
           </div>
         </div>
 
-        {/* Linha 3: Filtros da Grade (Scroll horizontal elegante e sem quebras feias no mobile) */}
+        {/* Linha 3: Filtros da Grade */}
         {workspaceView === 'grid' && (
-          <div className="border-t border-slate-100 bg-slate-50/70 px-3.5 sm:px-6 py-2 w-full max-w-full overflow-hidden">
+          <div className="border-t border-white/15 bg-[#002f56]/80 px-3.5 sm:px-6 py-2 w-full max-w-full overflow-hidden">
             <div className="mx-auto flex max-w-[1600px] flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 min-w-0">
-              {/* Chips de Setor com Rolagem Horizontal Suave */}
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 w-full min-w-0">
                 <button
                   type="button"
@@ -928,16 +921,16 @@ function LabSchedulerWorkspace() {
                   }}
                   className={`h-8 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                     selectedSectorId === 'all'
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      ? 'border-white bg-white text-[#003B6D]'
+                      : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
                   }`}
                 >
                   Todos os setores
                 </button>
 
                 {sectors.map((sector) => {
-                  const theme = getColorTheme(sector.cor, undefined, sector.id);
                   const active = selectedSectorId === sector.id;
+                  const theme = getColorTheme(sector.cor, undefined, sector.id);
                   return (
                     <button
                       key={sector.id}
@@ -948,11 +941,11 @@ function LabSchedulerWorkspace() {
                       }}
                       className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
                         active
-                          ? `${theme.badgeBg} ${theme.badgeText} ${theme.border}`
-                          : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                          ? 'border-white bg-white text-[#003B6D]'
+                          : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
                       }`}
                     >
-                      <span className={`h-2 w-2 rounded-full ${theme.dot}`} />
+                      <span className={`h-2 w-2 rounded-full shrink-0 ${theme.dot}`} />
                       <span>{sector.nome}</span>
                     </button>
                   );
@@ -963,11 +956,11 @@ function LabSchedulerWorkspace() {
                     aria-label="Filtrar por categoria"
                     value={selectedCategoryId}
                     onChange={(e) => setSelectedCategoryId(e.target.value)}
-                    className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 shrink-0"
+                    className="h-8 rounded-lg border border-white/20 bg-[#003B6D] px-2 text-xs font-medium text-white shrink-0"
                   >
-                    <option value="all">Todas as áreas</option>
+                    <option value="all" className="bg-[#003B6D] text-white">Todas as áreas</option>
                     {visibleCategories.map((c) => (
-                      <option key={c.id} value={c.id}>
+                      <option key={c.id} value={c.id} className="bg-[#003B6D] text-white">
                         {c.nome}
                       </option>
                     ))}
@@ -975,30 +968,29 @@ function LabSchedulerWorkspace() {
                 )}
               </div>
 
-              {/* Status e Busca */}
               <div className="flex items-center gap-2 w-full lg:w-auto min-w-0">
                 <select
                   aria-label="Filtrar por status"
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="h-8 rounded-lg border border-slate-200 bg-white px-2 text-xs font-medium text-slate-700 shrink-0 max-w-[130px] sm:max-w-none"
+                  className="h-8 rounded-lg border border-white/20 bg-[#003B6D] px-2 text-xs font-medium text-white shrink-0 max-w-[130px] sm:max-w-none"
                 >
-                  <option value="all">Todos os status</option>
+                  <option value="all" className="bg-[#003B6D] text-white">Todos os status</option>
                   {BOOKING_STATUS_OPTIONS.map((st) => (
-                    <option key={st.id} value={st.id}>
+                    <option key={st.id} value={st.id} className="bg-[#003B6D] text-white">
                       {st.label}
                     </option>
                   ))}
                 </select>
 
                 <div className="relative flex-1 min-w-0 lg:w-64">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/75" />
                   <input
                     type="search"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Buscar professor, disciplina..."
-                    className="h-8 w-full min-w-0 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                    className="h-8 w-full min-w-0 rounded-lg border border-white/20 bg-white/10 pl-8 pr-3 text-xs text-white placeholder:text-white/60 focus:border-white focus:outline-none"
                   />
                 </div>
               </div>
@@ -1058,6 +1050,8 @@ function LabSchedulerWorkspace() {
             bookings={bookings}
             cronogramas={cronogramas}
             canEdit={canEdit}
+            isAdmin={isAdmin}
+            onOpenCadastros={() => setWorkspaceView('cadastros')}
             onEditBooking={(b) => setBookingModalState({ open: true, booking: b })}
             onCreateBooking={(date, slotId, labId) =>
               setBookingModalState({
@@ -1084,6 +1078,7 @@ function LabSchedulerWorkspace() {
             labs={labs}
             professors={professors}
             disciplines={disciplines}
+            turmas={turmas}
             actorName={sessionUser.nome}
             onRefreshAll={() => refreshAll(true)}
             onSaveLab={saveLab}
@@ -1092,6 +1087,8 @@ function LabSchedulerWorkspace() {
             onDeleteProfessor={deleteProfessor}
             onSaveDiscipline={saveDiscipline}
             onDeleteDiscipline={deleteDiscipline}
+            onSaveTurma={saveTurma}
+            onDeleteTurma={deleteTurma}
           />
         ) : (
           <ScheduleGrid
@@ -1232,23 +1229,6 @@ function LabSchedulerWorkspace() {
       )}
 
       {/* Demais Modais */}
-      <CadastrosModal
-        open={cadastrosOpen}
-        isAdmin={isAdmin}
-        actorName={sessionUser.nome}
-        sectors={sectors}
-        categories={categories}
-        labs={labs}
-        timeSlots={timeSlots}
-        catalogItems={catalogItems}
-        autoReallocate={autoReallocate}
-        onAddCatalogItem={addCatalogItem}
-        onDeleteCatalogItem={deleteCatalogItem}
-        onToggleAutoReallocate={toggleAutoReallocate}
-        onRefreshAll={() => refreshAll(true)}
-        onClose={() => setCadastrosOpen(false)}
-      />
-
       <CronogramasModal
         open={cronogramasState.open}
         canEdit={canEdit}

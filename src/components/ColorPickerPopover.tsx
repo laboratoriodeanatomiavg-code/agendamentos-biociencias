@@ -40,12 +40,17 @@ export function ColorPickerPopover({
   return (
     <div
       ref={ref}
-      className="absolute right-0 top-full z-40 mt-1.5 w-48 rounded-xl border border-slate-200 bg-white p-2.5 shadow-lg"
+      className="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-3 shadow-xl"
     >
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-        Cor do laboratório
-      </p>
-      <div className="grid grid-cols-3 gap-1.5">
+      <div className="mb-2 border-b border-slate-100 pb-2">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
+          Cor do laboratório
+        </p>
+        <p className="text-[10px] text-slate-400">
+          Verde reservado para aulas confirmadas
+        </p>
+      </div>
+      <div className="max-h-60 overflow-y-auto space-y-1 pr-1">
         {LAB_COLOR_PALETTE.map((c) => {
           const active = c.id === currentColor;
           return (
@@ -56,15 +61,15 @@ export function ColorPickerPopover({
                 onSelect(c.id);
                 onClose();
               }}
-              className={`flex items-center gap-1.5 rounded-md border px-2 py-1.5 text-[11px] font-medium ${
+              className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors text-left ${
                 active
-                  ? 'border-slate-900 bg-slate-50 text-slate-900'
-                  : 'border-slate-200 text-slate-700 hover:bg-slate-50'
+                  ? 'border-slate-900 bg-slate-900 text-white'
+                  : 'border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300'
               }`}
             >
               <span className={`h-3 w-3 shrink-0 rounded-full ${c.dot}`} />
-              <span className="truncate">{c.label}</span>
-              {active && <Check className="ml-auto h-3 w-3 shrink-0" />}
+              <span className="truncate flex-1">{c.label}</span>
+              {active && <Check className="h-3.5 w-3.5 shrink-0 text-white" />}
             </button>
           );
         })}

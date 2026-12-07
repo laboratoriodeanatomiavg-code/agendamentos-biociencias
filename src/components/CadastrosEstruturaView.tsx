@@ -10,9 +10,12 @@ import {
   FlaskConical,
   GraduationCap,
   BookOpen,
+  Users,
+  Terminal,
+  X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import type { LabCategory, Sector, Lab, Professor, Discipline } from '../types';
+import type { LabCategory, Sector, Lab, Professor, Discipline, Turma } from '../types';
 import { useToast } from './ToastProvider';
 import { LAB_COLOR_PALETTE, getColorTheme } from '../utils/colorPalette';
 
@@ -22,6 +25,7 @@ interface CadastrosEstruturaViewProps {
   labs: Lab[];
   professors: Professor[];
   disciplines: Discipline[];
+  turmas: Turma[];
   actorName: string;
   onRefreshAll: () => Promise<void>;
   onSaveLab: (input: { nome: string; andar: string; capacidade: number; category_id: string; cor?: string; observacoes?: string; ativo?: boolean }, existingId?: string) => Promise<Lab>;
@@ -30,9 +34,11 @@ interface CadastrosEstruturaViewProps {
   onDeleteProfessor: (id: string) => Promise<void>;
   onSaveDiscipline: (input: { name: string; sector_ids?: string[] }, existingId?: string) => Promise<Discipline>;
   onDeleteDiscipline: (id: string) => Promise<void>;
+  onSaveTurma: (input: { name: string; sector_ids?: string[] }, existingId?: string) => Promise<Turma>;
+  onDeleteTurma: (id: string) => Promise<void>;
 }
 
-type SectionKey = 'sectors' | 'categories' | 'labs' | 'professors' | 'disciplines';
+type SectionKey = 'sectors' | 'categories' | 'labs' | 'professors' | 'disciplines' | 'turmas';
 
 export function CadastrosEstruturaView({
   sectors,
@@ -40,6 +46,7 @@ export function CadastrosEstruturaView({
   labs,
   professors,
   disciplines,
+  turmas,
   actorName,
   onRefreshAll,
   onSaveLab,
@@ -48,6 +55,8 @@ export function CadastrosEstruturaView({
   onDeleteProfessor,
   onSaveDiscipline,
   onDeleteDiscipline,
+  onSaveTurma,
+  onDeleteTurma,
 }: CadastrosEstruturaViewProps) {
   const { showToast } = useToast();
   const [activeSection, setActiveSection] = useState<SectionKey>('sectors');
@@ -84,6 +93,13 @@ export function CadastrosEstruturaView({
   const [editingDiscId, setEditingDiscId] = useState<string | null>(null);
   const [savingDisc, setSavingDisc] = useState(false);
 
+  // Turmas state
+  const [turmaName, setTurmaName] = useState('');
+  const [turmaSectorIds, setTurmaSectorIds] = useState<string[]>([]);
+  const [editingTurmaId, setEditingTurmaId] = useState<string | null>(null);
+  const [savingTurma, setSavingTurma] = useState(false);
+  const [turmasSqlModalOpen, setTurmasSqlModalOpen] = useState(false);
+
   const toggleProfSector = (secId: string) => {
     setProfSectorIds((prev) =>
       prev.includes(secId) ? prev.filter((id) => id !== secId) : [...prev, secId]
@@ -96,9 +112,15 @@ export function CadastrosEstruturaView({
     );
   };
 
+  const toggleTurmaSector = (secId: string) => {
+    setTurmaSectorIds((prev) =>
+      prev.includes(secId) ? prev.filter((id) => id !== secId) : [...prev, secId]
+    );
+  };
+
   // Deletion confirm state
   const [deleteTarget, setDeleteTarget] = useState<{
-    type: 'sector' | 'category' | 'lab' | 'professor' | 'discipline';
+    type: 'sector' | 'category' | 'lab' | 'professor' | 'discipline' | 'turma';
     id: string;
     name: string;
   } | null>(null);
@@ -307,6 +329,43 @@ export function CadastrosEstruturaView({
     setDiscSectorIds([]);
   };
 
+  // --- TURMAS ---
+  const handleSaveTurmaSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!turmaName.trim()) return;
+    setSavingTurma(true);
+    try {
+      await onSaveTurma(
+        {
+          name: turmaName,
+          sector_ids: turmaSectorIds,
+        },
+        editingTurmaId || undefined
+      );
+      showToast('success', editingTurmaId ? 'Turma atualizada com sucesso' : 'Turma cadastrada com sucesso');
+      setTurmaName('');
+      setTurmaSectorIds([]);
+      setEditingTurmaId(null);
+      await onRefreshAll();
+    } catch (err) {
+      showToast('error', 'Erro ao salvar turma', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingTurma(false);
+    }
+  };
+
+  const handleStartEditTurma = (turma: Turma) => {
+    setEditingTurmaId(turma.id);
+    setTurmaName(turma.name);
+    setTurmaSectorIds(turma.sector_ids || []);
+  };
+
+  const handleCancelEditTurma = () => {
+    setEditingTurmaId(null);
+    setTurmaName('');
+    setTurmaSectorIds([]);
+  };
+
   // --- DELETE CONFIRMATION ---
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return;
@@ -328,6 +387,9 @@ export function CadastrosEstruturaView({
       } else if (deleteTarget.type === 'discipline') {
         await onDeleteDiscipline(deleteTarget.id);
         showToast('success', 'Disciplina excluída com sucesso');
+      } else if (deleteTarget.type === 'turma') {
+        await onDeleteTurma(deleteTarget.id);
+        showToast('success', 'Turma excluída com sucesso');
       }
       setDeleteTarget(null);
       await onRefreshAll();
@@ -341,27 +403,27 @@ export function CadastrosEstruturaView({
   };
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto pb-12">
-      {/* Cabeçalho da Seção */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="flex flex-col max-w-6xl mx-auto rounded-2xl border border-slate-200 bg-slate-50/40 shadow-xs">
+      {/* Cabeçalho normal da Seção (sem sticky/fixed) */}
+      <div className="border-b border-slate-200 bg-white px-4 py-4 sm:px-6 sm:py-5 shadow-xs">
+        <div className="flex flex-col gap-3.5">
           <div>
             <div className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white">
               <FolderKanban className="h-3.5 w-3.5" />
               <span>Painel Administrativo</span>
             </div>
-            <h2 className="mt-2 text-xl font-bold text-slate-900">Cadastros e Estrutura</h2>
-            <p className="text-sm text-slate-500 mt-0.5">
+            <h2 className="mt-2 text-lg sm:text-xl font-bold text-slate-900">Cadastros e Estrutura</h2>
+            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
               Gestão centralizada de Setores, Categorias, Laboratórios, Professores e Disciplinas.
             </p>
           </div>
 
           {/* Abas internas */}
-          <div className="flex flex-wrap rounded-xl border border-slate-200 bg-slate-50 p-1 gap-1">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-xl border border-slate-200 bg-slate-50 p-1.5 md:flex-wrap">
             <button
               type="button"
               onClick={() => setActiveSection('sectors')}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
                 activeSection === 'sectors'
                   ? 'bg-slate-900 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -373,7 +435,7 @@ export function CadastrosEstruturaView({
             <button
               type="button"
               onClick={() => setActiveSection('categories')}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
                 activeSection === 'categories'
                   ? 'bg-slate-900 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -385,7 +447,7 @@ export function CadastrosEstruturaView({
             <button
               type="button"
               onClick={() => setActiveSection('labs')}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
                 activeSection === 'labs'
                   ? 'bg-slate-900 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -397,7 +459,7 @@ export function CadastrosEstruturaView({
             <button
               type="button"
               onClick={() => setActiveSection('professors')}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
                 activeSection === 'professors'
                   ? 'bg-slate-900 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -409,7 +471,7 @@ export function CadastrosEstruturaView({
             <button
               type="button"
               onClick={() => setActiveSection('disciplines')}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold transition-all ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
                 activeSection === 'disciplines'
                   ? 'bg-slate-900 text-white shadow-2xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -418,9 +480,24 @@ export function CadastrosEstruturaView({
               <BookOpen className="h-4 w-4" />
               <span>Disciplinas ({disciplines.length})</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveSection('turmas')}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all ${
+                activeSection === 'turmas'
+                  ? 'bg-slate-900 text-white shadow-2xs'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              <Users className="h-4 w-4" />
+              <span>Turmas ({turmas.length})</span>
+            </button>
           </div>
         </div>
       </div>
+
+      {/* Área de conteúdo com fluxo normal e espaçamento adequado (pt-6) */}
+      <div className="px-4 pt-6 pb-10 sm:px-6 sm:pt-6 space-y-6">
 
       {/* SEÇÃO 1: SETORES */}
       {activeSection === 'sectors' && (
@@ -775,6 +852,9 @@ export function CadastrosEstruturaView({
                     </option>
                   ))}
                 </select>
+                <p className="mt-1 text-[11px] text-slate-500">
+                  A cor verde é reservada exclusivamente para agendamentos com status confirmado.
+                </p>
               </div>
 
               <div className="flex items-center gap-2 pt-2">
@@ -1168,6 +1248,166 @@ export function CadastrosEstruturaView({
         </div>
       )}
 
+      {/* SEÇÃO 6: TURMAS */}
+      {activeSection === 'turmas' && (
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+            <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+              <Users className="h-5 w-5 text-slate-800" />
+              <h3 className="text-base font-bold text-slate-900">
+                {editingTurmaId ? 'Editar Turma' : 'Nova Turma'}
+              </h3>
+            </div>
+
+            <form onSubmit={handleSaveTurmaSubmit} className="mt-4 space-y-4">
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Nome da Turma <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={turmaName}
+                  onChange={(e) => setTurmaName(e.target.value)}
+                  placeholder="Ex.: MED-2026-1A"
+                  className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                  Setores de Atuação (Múltipla Seleção)
+                </label>
+                <div className="space-y-2 max-h-48 overflow-y-auto rounded-xl border border-slate-200 bg-slate-50 p-3">
+                  {sectors.map((s) => {
+                    const checked = turmaSectorIds.includes(s.id);
+                    return (
+                      <label key={s.id} className="flex items-center gap-2.5 text-xs font-medium text-slate-700 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleTurmaSector(s.id)}
+                          className="h-4 w-4 rounded border-slate-300 text-slate-900 focus:ring-slate-900"
+                        />
+                        <span>{s.nome}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1">Se não selecionar nenhum, será considerado transversal.</p>
+              </div>
+
+              <div className="flex items-center gap-2 pt-2">
+                <button
+                  type="submit"
+                  disabled={savingTurma}
+                  className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>{editingTurmaId ? 'Salvar Alterações' : 'Cadastrar Turma'}</span>
+                </button>
+                {editingTurmaId && (
+                  <button
+                    type="button"
+                    onClick={handleCancelEditTurma}
+                    className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                  >
+                    Cancelar
+                  </button>
+                )}
+              </div>
+            </form>
+          </div>
+
+          <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+            <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
+              <div>
+                <h3 className="text-base font-bold text-slate-900">Turmas Cadastradas</h3>
+                <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">turmas</code> e <code className="text-slate-700 font-mono">turma_sectors</code> no Supabase</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setTurmasSqlModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                >
+                  <Terminal className="h-3.5 w-3.5 text-slate-500" />
+                  SQL do Supabase
+                </button>
+                <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                  {turmas.length}
+                </span>
+              </div>
+            </div>
+
+            <div className="divide-y divide-slate-100">
+              {turmas.length === 0 ? (
+                <div className="p-8 text-center text-sm text-slate-500">
+                  Nenhuma turma cadastrada.
+                </div>
+              ) : (
+                turmas.map((turma) => {
+                  const isEditing = editingTurmaId === turma.id;
+                  return (
+                    <div
+                      key={turma.id}
+                      className={`flex items-center justify-between gap-4 px-6 py-4 transition-colors ${
+                        isEditing ? 'bg-amber-50/60' : 'hover:bg-slate-50/80'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <h4 className="text-sm font-bold text-slate-900 truncate">{turma.name}</h4>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          {turma.sector_ids && turma.sector_ids.length > 0 ? (
+                            turma.sector_ids.map((secId) => {
+                              const sec = sectorMap.get(secId);
+                              return (
+                                <span key={secId} className="inline-flex h-6 px-2 items-center rounded-md bg-slate-100 text-[11px] font-semibold text-slate-700 shrink-0">
+                                  {sec?.nome || secId}
+                                </span>
+                              );
+                            })
+                          ) : (
+                            <span className="inline-flex h-6 px-2 items-center rounded-md bg-amber-50 text-[11px] font-semibold text-amber-800 shrink-0">
+                              Transversal (Todos os Setores)
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-500 mt-1">
+                          ID: <code className="font-mono text-slate-600">{turma.id}</code>
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleStartEditTurma(turma)}
+                          className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                        >
+                          <Edit2 className="h-3.5 w-3.5" />
+                          <span>Editar</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setDeleteTarget({ type: 'turma', id: turma.id, name: turma.name })
+                          }
+                          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      </div>
+
       {/* Modal de Confirmação de Exclusão */}
       {deleteTarget && (
         <div
@@ -1196,6 +1436,101 @@ export function CadastrosEstruturaView({
               >
                 <Check className="h-3.5 w-3.5" />
                 <span>Sim, Excluir</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal SQL para Turmas */}
+      {turmasSqlModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-2xl rounded-2xl bg-white p-6 shadow-2xl">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-200">
+              <div className="flex items-center gap-2">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-white">
+                  <Terminal className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">SQL para Criar Tabelas de Turmas</h3>
+                  <p className="text-xs text-slate-500">Execute este script no Editor SQL do seu projeto Supabase</p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setTurmasSqlModalOpen(false)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="mt-4">
+              <textarea
+                readOnly
+                rows={12}
+                value={`CREATE TABLE IF NOT EXISTS public.turmas (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by text
+);
+
+CREATE TABLE IF NOT EXISTS public.turma_sectors (
+  turma_id uuid NOT NULL REFERENCES public.turmas(id) ON DELETE CASCADE,
+  sector_id text NOT NULL REFERENCES public.sectors(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (turma_id, sector_id)
+);
+
+ALTER TABLE public.turmas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.turma_sectors ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Permitir leitura de turmas" ON public.turmas FOR SELECT USING (true);
+CREATE POLICY "Permitir modificacao de turmas" ON public.turmas FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir leitura de turma_sectors" ON public.turma_sectors FOR SELECT USING (true);
+CREATE POLICY "Permitir modificacao de turma_sectors" ON public.turma_sectors FOR ALL USING (true) WITH CHECK (true);`}
+                className="w-full font-mono text-xs rounded-xl border border-slate-300 bg-slate-50 p-3 text-slate-800 focus:outline-none"
+              />
+            </div>
+            <div className="mt-4 flex items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(`CREATE TABLE IF NOT EXISTS public.turmas (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL UNIQUE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  updated_by text
+);
+
+CREATE TABLE IF NOT EXISTS public.turma_sectors (
+  turma_id uuid NOT NULL REFERENCES public.turmas(id) ON DELETE CASCADE,
+  sector_id text NOT NULL REFERENCES public.sectors(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (turma_id, sector_id)
+);
+
+ALTER TABLE public.turmas ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.turma_sectors ENABLE ROW LEVEL SECURITY;
+
+CREATE POLICY "Permitir leitura de turmas" ON public.turmas FOR SELECT USING (true);
+CREATE POLICY "Permitir modificacao de turmas" ON public.turmas FOR ALL USING (true) WITH CHECK (true);
+CREATE POLICY "Permitir leitura de turma_sectors" ON public.turma_sectors FOR SELECT USING (true);
+CREATE POLICY "Permitir modificacao de turma_sectors" ON public.turma_sectors FOR ALL USING (true) WITH CHECK (true);`);
+                  showToast('success', 'SQL copiado para a área de transferência!');
+                }}
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 text-xs font-semibold text-white hover:bg-slate-800"
+              >
+                Copiar SQL
+              </button>
+              <button
+                type="button"
+                onClick={() => setTurmasSqlModalOpen(false)}
+                className="min-h-[40px] rounded-lg border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Fechar
               </button>
             </div>
           </div>

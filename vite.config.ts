@@ -134,7 +134,7 @@ export default defineConfig(() => {
           short_name: 'LabSaúde',
           description:
             'Sistema sincronizado de agendamento de aulas em laboratórios de saúde com importação inteligente de cronogramas e edição em tempo real.',
-          theme_color: '#0f172a',
+          theme_color: '#003B6D',
           background_color: '#f8fafc',
           display: 'standalone',
           orientation: 'any',

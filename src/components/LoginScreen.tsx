@@ -208,7 +208,7 @@ export function LoginScreen() {
               </div>
 
               {formError && (
-                <p role="alert" className="text-xs font-medium text-rose-700">
+                <p role="alert" className="text-xs font-medium text-[#D9162A]">
                   {formError}
                 </p>
               )}
@@ -216,7 +216,7 @@ export function LoginScreen() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#003B6D] px-4 text-sm font-semibold text-white hover:bg-[#004c8c] disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#003B6D] focus:ring-offset-2"
               >
                 {submitting ? (
                   <>
@@ -281,7 +281,7 @@ export function LoginScreen() {
               </div>
 
               {formError && (
-                <p role="alert" className="text-xs font-medium text-rose-700">
+                <p role="alert" className="text-xs font-medium text-[#D9162A]">
                   {formError}
                 </p>
               )}
@@ -289,7 +289,7 @@ export function LoginScreen() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-slate-900 focus:ring-offset-2"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#003B6D] px-4 text-sm font-semibold text-white hover:bg-[#004c8c] disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#003B6D] focus:ring-offset-2"
               >
                 {submitting ? (
                   <>

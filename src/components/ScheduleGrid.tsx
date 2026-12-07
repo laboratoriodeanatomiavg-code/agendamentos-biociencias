@@ -69,6 +69,18 @@ export function ScheduleGrid({
     [categories]
   );
   const sectorById = useMemo(() => new Map(sectors.map((s) => [s.id, s])), [sectors]);
+  const labById = useMemo(() => new Map(labs.map((l) => [l.id, l])), [labs]);
+
+  const getLabThemeForBooking = (b: Booking) => {
+    const lab = labById.get(b.lab_id);
+    const cat = lab ? categoryById.get(lab.category_id) : undefined;
+    const sector = cat ? sectorById.get(cat.sector_id) : undefined;
+    return getColorTheme(lab?.cor || cat?.cor || sector?.cor, lab?.category_id, sector?.id);
+  };
+  const getLabNameForBooking = (b: Booking) => {
+    const lab = labById.get(b.lab_id);
+    return lab?.nome || b.lab_nome;
+  };
 
   const visibleLabs = useMemo(() => {
     return labs.filter((lab) => {
@@ -213,11 +225,13 @@ export function ScheduleGrid({
                                   hasCronograma={Boolean(
                                     b.cronograma_id && cronogramaIds.has(b.cronograma_id)
                                   )}
+                                  labTheme={getLabThemeForBooking(b)}
+                                  labName={getLabNameForBooking(b)}
                                   onEdit={onEditBooking}
                                   onDuplicate={onDuplicateBooking}
                                   onQuickStatusChange={onQuickStatusChange}
                                   onUpdatePresence={onUpdatePresence}
-                                 onOpenCronograma={onOpenCronograma}
+                                  onOpenCronograma={onOpenCronograma}
                                   onDragStart={handleDragStart}
                                 />
                               </div>
@@ -372,6 +386,8 @@ export function ScheduleGrid({
                                 hasCronograma={Boolean(
                                   booking.cronograma_id && cronogramaIds.has(booking.cronograma_id)
                                 )}
+                                labTheme={getLabThemeForBooking(booking)}
+                                labName={getLabNameForBooking(booking)}
                                 onEdit={onEditBooking}
                                 onDuplicate={onDuplicateBooking}
                                 onQuickStatusChange={onQuickStatusChange}

@@ -102,13 +102,13 @@ export function ConfirmDialog({
             {cancelLabel}
           </button>
           <button
-            type="button"
-            disabled={!keywordValid || submitting}
-            onClick={() => void handleConfirm()}
-            className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-50 ${
-              danger ? 'bg-rose-600 hover:bg-rose-700' : 'bg-slate-900 hover:bg-slate-800'
-            }`}
-          >
+    type="button"
+    disabled={!keywordValid || submitting}
+    onClick={() => void handleConfirm()}
+    className={`min-h-[44px] inline-flex items-center gap-2 rounded-lg px-4 text-sm font-semibold text-white disabled:opacity-50 ${
+      danger ? 'bg-[#D9162A] hover:bg-[#b51222]' : 'bg-[#003B6D] hover:bg-[#004c8c]'
+    }`}
+  >
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {confirmLabel}
           </button>

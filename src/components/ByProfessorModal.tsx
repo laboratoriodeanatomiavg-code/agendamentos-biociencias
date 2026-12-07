@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Download, GraduationCap, X } from 'lucide-react';
+import { AlertTriangle, GraduationCap, Printer, X } from 'lucide-react';
 import type { Booking, Sector, TimeSlot } from '../types';
 import { getStatusStyle } from '../utils/colorPalette';
 import { formatDateShortPT } from '../utils/dateUtils';
@@ -99,18 +99,11 @@ export function ByProfessorModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() =>
-                exportBookingsToExcel({
-                  mode: 'professor',
-                  bookings: filtered,
-                  sectors,
-                  timeSlots,
-                })
-              }
+              onClick={onExportPDF || (() => window.print())}
               className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50"
             >
-              <Download className="h-4 w-4" />
-              Exportar Excel
+              <Printer className="h-4 w-4 text-blue-700" />
+              Exportar Relatório (PDF)
             </button>
             <button
               type="button"

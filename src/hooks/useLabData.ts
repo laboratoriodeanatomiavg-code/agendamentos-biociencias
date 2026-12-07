@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { supabase } from '../lib/supabase';
+import { CATEGORY_DEFAULT_COLOR_MAP, SECTOR_DEFAULT_COLOR_MAP } from '../utils/colorPalette';
 import type {
   AppUserSummary,
   Booking,
@@ -14,6 +15,7 @@ import type {
   TimeSlot,
   Professor,
   Discipline,
+  Turma,
   NotificationItem,
 } from '../types';
 
@@ -91,6 +93,10 @@ const compareDisciplines = (a: Discipline, b: Discipline): number => {
   return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
 };
 
+const compareTurmas = (a: Turma, b: Turma): number => {
+  return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
+};
+
 export type SyncStatus = 'connecting' | 'synced' | 'reconnecting';
 
 export interface OnlineUserPresence {
@@ -147,6 +153,7 @@ export function useLabData(sessionUser: AppUserSummary | null) {
   const [catalogItems, setCatalogItems] = useState<CatalogItem[]>([]);
   const [professors, setProfessors] = useState<Professor[]>([]);
   const [disciplines, setDisciplines] = useState<Discipline[]>([]);
+  const [turmas, setTurmas] = useState<Turma[]>([]);
   const [cronogramas, setCronogramas] = useState<Cronograma[]>([]);
   const [cronogramaLessons, setCronogramaLessons] = useState<CronogramaLesson[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -219,8 +226,10 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         catalogRes,
         profRes,
         discRes,
+        turmaRes,
         profSecRes,
         discSecRes,
+        turmaSecRes,
         cronoRes,
         lessonRes,
         bookRes,
@@ -234,8 +243,10 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         supabase.from('catalog_items').select('*').order('valor', { ascending: true }),
         supabase.from('professors').select('*').order('name', { ascending: true }),
         supabase.from('disciplines').select('*').order('name', { ascending: true }),
+        supabase.from('turmas').select('*').order('name', { ascending: true }),
         supabase.from('professor_sectors').select('*'),
         supabase.from('discipline_sectors').select('*'),
+        supabase.from('turma_sectors').select('*'),
         fetchAllPages('cronogramas', [
           { column: 'importado_em', ascending: false },
           { column: 'id', ascending: true },
@@ -266,8 +277,6 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         catalogRes.error ||
         profRes.error ||
         discRes.error ||
-        profSecRes.error ||
-        discSecRes.error ||
         cronoRes.error ||
         lessonRes.error ||
         bookRes.error ||
@@ -292,6 +301,7 @@ export function useLabData(sessionUser: AppUserSummary | null) {
 
       const profSectorsData = (profSecRes.data ?? []) as { professor_id: string; sector_id: string }[];
       const discSectorsData = (discSecRes.data ?? []) as { discipline_id: string; sector_id: string }[];
+      const turmaSectorsData = (turmaSecRes.data ?? []) as { turma_id: string; sector_id: string }[];
 
       const profMap = new Map<string, string[]>();
       for (const ps of profSectorsData) {
@@ -307,6 +317,13 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         discMap.set(ds.discipline_id, list);
       }
 
+      const turmaMap = new Map<string, string[]>();
+      for (const ts of turmaSectorsData) {
+        const list = turmaMap.get(ts.turma_id) || [];
+        list.push(ts.sector_id);
+        turmaMap.set(ts.turma_id, list);
+      }
+
       const fetchedProfessors = ((profRes.data ?? []) as Professor[]).map((p) => ({
         ...p,
         sector_ids: profMap.get(p.id) || [],
@@ -317,13 +334,71 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         sector_ids: discMap.get(d.id) || [],
       }));
 
-      setSectors(fetchedSectors);
-      setCategories(fetchedCategories);
-      setLabs(fetchedLabs);
+      const fetchedTurmas = (turmaRes.error ? [] : (turmaRes.data ?? []) as Turma[]).map((t) => ({
+        ...t,
+        sector_ids: turmaMap.get(t.id) || [],
+      }));
+
+      // Sanitização estrita: verde é exclusivo para agendamentos confirmados
+      const sanitizedSectors = fetchedSectors.map((s) => {
+        let cor = s.cor;
+        if (s.id === 'edfisica' && (!cor || ['emerald', 'green', 'teal', 'slate', 'stone'].includes(cor))) cor = 'orange';
+        if (s.id === 'anatomia' && (!cor || ['zinc', 'stone', 'emerald', 'teal'].includes(cor))) cor = 'purple';
+        if (s.id === 'biociencias' && (!cor || ['emerald', 'teal', 'slate'].includes(cor))) cor = 'blue';
+        return { ...s, cor };
+      });
+
+      const sanitizedCategories = fetchedCategories.map((c) => {
+        let cor = c.cor;
+        if (c.id === 'cat-edfisica-11andar' && (!cor || ['emerald', 'green', 'teal', 'slate', 'stone'].includes(cor))) cor = 'orange';
+        if (c.id === 'cat-biociencias-subsolo' && (!cor || ['teal', 'emerald', 'green', 'slate', 'zinc'].includes(cor))) cor = 'cyan';
+        if (c.id === 'cat-biociencias-3andar' && (!cor || ['teal', 'emerald', 'green', 'slate', 'zinc'].includes(cor))) cor = 'blue';
+        if (c.id === 'cat-anatomia' && (!cor || ['zinc', 'stone', 'emerald', 'teal'].includes(cor))) cor = 'purple';
+        return { ...c, cor };
+      });
+
+      const sanitizedLabs = fetchedLabs.map((l) => {
+        let cor = l.cor;
+        if (l.category_id === 'cat-edfisica-11andar' && (!cor || ['emerald', 'green', 'teal', 'stone', 'slate', 'zinc'].includes(cor))) cor = 'orange';
+        if (l.category_id === 'cat-biociencias-subsolo' && (!cor || ['teal', 'emerald', 'green', 'slate', 'zinc'].includes(cor))) cor = 'cyan';
+        if (l.category_id === 'cat-biociencias-3andar' && (!cor || ['teal', 'emerald', 'green', 'slate', 'zinc'].includes(cor))) cor = 'blue';
+        if (l.category_id === 'cat-anatomia' && (!cor || ['zinc', 'stone', 'emerald', 'teal'].includes(cor))) cor = 'purple';
+        return { ...l, cor };
+      });
+
+      // Migração automática em segundo plano para persistir as correções no Supabase
+      if (supabase) {
+        const hasLegacyGreen =
+          fetchedSectors.some((s) => ['emerald', 'green', 'teal'].includes(s.cor || '')) ||
+          fetchedCategories.some((c) => ['emerald', 'green', 'teal'].includes(c.cor || '')) ||
+          fetchedLabs.some((l) => ['emerald', 'green', 'teal'].includes(l.cor || ''));
+
+        if (hasLegacyGreen) {
+          void (async () => {
+            try {
+              if (!supabase) return;
+              await supabase.from('sectors').update({ cor: 'orange' }).eq('id', 'edfisica').in('cor', ['emerald', 'green', 'teal']);
+              await supabase.from('sectors').update({ cor: 'purple' }).eq('id', 'anatomia').in('cor', ['zinc', 'stone', 'emerald', 'teal']);
+              await supabase.from('lab_categories').update({ cor: 'orange' }).eq('id', 'cat-edfisica-11andar').in('cor', ['emerald', 'green', 'teal']);
+              await supabase.from('lab_categories').update({ cor: 'cyan' }).eq('id', 'cat-biociencias-subsolo').in('cor', ['teal', 'emerald', 'green']);
+              await supabase.from('lab_categories').update({ cor: 'purple' }).eq('id', 'cat-anatomia').in('cor', ['zinc', 'stone', 'emerald', 'teal']);
+              await supabase.from('labs').update({ cor: 'orange' }).eq('category_id', 'cat-edfisica-11andar').in('cor', ['emerald', 'green', 'teal']);
+              await supabase.from('labs').update({ cor: 'cyan' }).eq('category_id', 'cat-biociencias-subsolo').in('cor', ['teal', 'emerald', 'green']);
+            } catch (syncErr) {
+              console.warn('Sync de cores em segundo plano:', syncErr);
+            }
+          })();
+        }
+      }
+
+      setSectors(sanitizedSectors);
+      setCategories(sanitizedCategories);
+      setLabs(sanitizedLabs);
       setTimeSlots((slotRes.data ?? []) as TimeSlot[]);
       setCatalogItems((catalogRes.data ?? []) as CatalogItem[]);
       setProfessors(fetchedProfessors);
       setDisciplines(fetchedDisciplines);
+      setTurmas(fetchedTurmas);
       setCronogramas((cronoRes.data ?? []) as Cronograma[]);
       setCronogramaLessons((lessonRes.data ?? []) as CronogramaLesson[]);
       setBookings((bookRes.data ?? []) as Booking[]);
@@ -406,10 +481,16 @@ export function useLabData(sessionUser: AppUserSummary | null) {
       .on('postgres_changes', { event: '*', schema: 'public', table: 'disciplines' }, () =>
         scheduleSilentRefresh()
       )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'turmas' }, () =>
+        scheduleSilentRefresh()
+      )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'professor_sectors' }, () =>
         scheduleSilentRefresh()
       )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'discipline_sectors' }, () =>
+        scheduleSilentRefresh()
+      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'turma_sectors' }, () =>
         scheduleSilentRefresh()
       )
       .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () =>
@@ -735,7 +816,10 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         nome: trimName,
         andar: input.andar || '',
         capacidade: Number(input.capacidade) || 30,
-        cor: input.cor || 'slate',
+        cor:
+          !input.cor || ['emerald', 'teal', 'green', 'mint', 'lime'].includes(input.cor)
+            ? CATEGORY_DEFAULT_COLOR_MAP[input.category_id] || 'orange'
+            : input.cor,
         observacoes: input.observacoes || '',
         ativo: input.ativo ?? true,
         updated_by: sessionUser?.nome || 'sistema',
@@ -855,6 +939,56 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     setDisciplines((prev) => removeById(prev, id));
   }, []);
 
+  const saveTurma = useCallback(
+    async (input: { name: string; sector_ids?: string[] }, existingId?: string): Promise<Turma> => {
+      if (!supabase) throw new Error('Supabase não configurado.');
+      const cleanName = input.name.trim();
+      if (!cleanName) throw new Error('Nome da turma é obrigatório.');
+
+      const payload = {
+        name: cleanName,
+        updated_by: sessionUser?.nome || 'sistema',
+      };
+
+      const { data, error } = existingId
+        ? await supabase.from('turmas').update(payload).eq('id', existingId).select('*').single()
+        : await supabase.from('turmas').insert(payload).select('*').single();
+
+      if (error) {
+        if (error.code === '23505') {
+          throw new Error('Já existe uma turma com este nome.');
+        }
+        if (error.code === '42P01' || error.message.includes('relation') || error.message.includes('does not exist') || error.message.includes('schema cache')) {
+          throw new Error('A tabela "turmas" ainda não foi criada no Supabase. Clique em "SQL da Tabela" para criá-la.');
+        }
+        throw new Error(error.message);
+      }
+
+      const turmaId = (data as Turma).id;
+      await supabase.from('turma_sectors').delete().eq('turma_id', turmaId);
+      if (input.sector_ids && input.sector_ids.length > 0) {
+        await supabase.from('turma_sectors').insert(
+          input.sector_ids.map((sector_id) => ({ turma_id: turmaId, sector_id }))
+        );
+      }
+
+      const saved: Turma = {
+        ...(data as Turma),
+        sector_ids: input.sector_ids || [],
+      };
+      setTurmas((prev) => upsertById(prev, saved, compareTurmas));
+      return saved;
+    },
+    [sessionUser?.nome]
+  );
+
+  const deleteTurma = useCallback(async (id: string): Promise<void> => {
+    if (!supabase) throw new Error('Supabase não configurado.');
+    const { error } = await supabase.from('turmas').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    setTurmas((prev) => removeById(prev, id));
+  }, []);
+
   const addCatalogItem = useCallback(
     async (tipo: CatalogItemType, sectorId: string | null, valor: string): Promise<CatalogItem> => {
       if (!supabase) throw new Error('Supabase não configurado.');
@@ -915,6 +1049,7 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     catalogItems,
     professors,
     disciplines,
+    turmas,
     cronogramas,
     cronogramaLessons,
     bookings,
@@ -937,6 +1072,8 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     deleteProfessor,
     saveDiscipline,
     deleteDiscipline,
+    saveTurma,
+    deleteTurma,
     addCatalogItem,
     deleteCatalogItem,
     toggleAutoReallocate,

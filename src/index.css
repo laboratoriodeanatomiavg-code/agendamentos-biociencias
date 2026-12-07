@@ -4,6 +4,10 @@
   --font-sans: "Public Sans", ui-sans-serif, system-ui, sans-serif;
   --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-uninove-blue: #003B6D;
+  --color-uninove-blue-hover: #004c8c;
+  --color-uninove-red: #D9162A;
+  --color-uninove-red-hover: #b51222;
 }
 
 @layer base {

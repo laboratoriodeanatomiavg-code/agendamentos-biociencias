@@ -25,7 +25,7 @@ import {
 } from 'lucide-react';
 import type { Booking, BookingStatus, Cronograma, Lab, LabCategory, Sector, ShiftId, TimeSlot } from '../types';
 import { BOOKING_STATUS_OPTIONS, getColorTheme } from '../utils/colorPalette';
-import { formatDateLongPT, formatDateShortPT } from '../utils/dateUtils';
+import { formatDateLongPT, formatDateShortPT, getTodayISO } from '../utils/dateUtils';
 
 interface DashboardViewProps {
   selectedDate: string;
@@ -37,11 +37,13 @@ interface DashboardViewProps {
   bookings: Booking[];
   cronogramas: Cronograma[];
   canEdit: boolean;
+  isAdmin?: boolean;
   onEditBooking: (booking: Booking) => void;
   onCreateBooking: (date?: string, slotId?: string, labId?: string) => void;
   onQuickStatusChange: (bookingId: string, status: BookingStatus) => void;
   onUpdatePresence: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
   onOpenGrid: () => void;
+  onOpenCadastros?: () => void;
   onOpenImport: () => void;
   onOpenExport: () => void;
   onOpenCronogramas: () => void;
@@ -58,11 +60,13 @@ export function DashboardView({
   bookings,
   cronogramas,
   canEdit,
+  isAdmin,
   onEditBooking,
   onCreateBooking,
   onQuickStatusChange,
   onUpdatePresence,
   onOpenGrid,
+  onOpenCadastros,
   onOpenImport,
   onOpenExport,
   onOpenCronogramas,
@@ -84,6 +88,13 @@ export function DashboardView({
       }
       return next;
     });
+  };
+
+  const scrollToCategoryOccupancy = () => {
+    const el = document.getElementById('secao-ocupacao-categoria');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   // Mapeamentos rápidos
@@ -133,7 +144,6 @@ export function DashboardView({
       if (matchedLabId) {
         countMap.set(matchedLabId, (countMap.get(matchedLabId) || 0) + 1);
       } else if (b.categoria) {
-        // Encontrar categoria correspondente por id ou nome
         const catMatch = categories.find(
           (c) => c.id === b.categoria || c.nome.toLowerCase() === b.categoria.toLowerCase()
         );
@@ -167,7 +177,6 @@ export function DashboardView({
       };
     });
 
-    // Se houver labs sem categoria definida ou categoria não cadastrada
     const knownCatIds = new Set(categories.map((c) => c.id));
     const uncategorizedLabs = labs.filter((l) => !l.category_id || !knownCatIds.has(l.category_id));
     if (uncategorizedLabs.length > 0) {
@@ -194,7 +203,6 @@ export function DashboardView({
       });
     }
 
-    // Ordenar categorias pelo total de aulas decrescente (maior ocupação primeiro)
     categoryStatsList.sort((a, b) => {
       if (b.total !== a.total) {
         return b.total - a.total;
@@ -205,10 +213,16 @@ export function DashboardView({
     return categoryStatsList;
   }, [bookings, labs, sectors, categories, labPeriodFilter]);
 
-  // Aulas do dia selecionado
+  // Data específica da secção de Aulas Agendadas (independente ou sincronizada com selectedDate)
+  const [sectionDate, setSectionDate] = useState<string>(selectedDate);
+  React.useEffect(() => {
+    setSectionDate(selectedDate);
+  }, [selectedDate]);
+
+  // Aulas do dia selecionado na secção
   const dayBookings = useMemo(() => {
-    return bookings.filter((b) => b.data === selectedDate && b.status !== 'cancelada');
-  }, [bookings, selectedDate]);
+    return bookings.filter((b) => b.data === sectionDate && b.status !== 'cancelada');
+  }, [bookings, sectionDate]);
 
   // Total de alunos atendidos no dia
   const totalAlunosHoje = useMemo(() => {
@@ -227,26 +241,6 @@ export function DashboardView({
     const taxa = Math.round((dayBookings.length / totalCapacidadeSlots) * 100);
     return Math.min(100, Math.max(0, taxa));
   }, [dayBookings.length, totalCapacidadeSlots]);
-
-  // Estatísticas por Setor no Dia
-  const sectorStats = useMemo(() => {
-    return sectors.map((sec) => {
-      const secLabs = labs.filter((l) => {
-        const cat = categoryById.get(l.category_id);
-        return cat?.sector_id === sec.id && l.ativo;
-      });
-      const secBookings = dayBookings.filter((b) => b.sector_id === sec.id);
-      const totalSlots = secLabs.length * (timeSlots.length || 1);
-      const taxa = totalSlots > 0 ? Math.round((secBookings.length / totalSlots) * 100) : 0;
-
-      return {
-        sector: sec,
-        totalLabs: secLabs.length,
-        totalAulasHoje: secBookings.length,
-        taxaOcupacao: taxa,
-      };
-    });
-  }, [sectors, labs, categoryById, dayBookings, timeSlots]);
 
   // Ocupação consolidada por Turno (Manhã, Tarde, Noite) no dia selecionado
   const shiftGroupStats = useMemo(() => {
@@ -281,20 +275,30 @@ export function DashboardView({
     });
   }, [labs, dayBookings, slotById]);
 
-  // Aulas do dia filtradas pela busca / setor / status
+  // Helper para normalizar texto (remover acentos e minúsculas para busca case-insensitive e accent-insensitive)
+  const normalizeText = (str: string): string => {
+    if (!str) return '';
+    return str
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+  };
+
+  // Aulas do dia filtradas pela busca global (varredura completa: Professor, Disciplina, Curso, Turma, Tema, Lab) / setor / status
   const filteredDayBookings = useMemo(() => {
     return dayBookings.filter((b) => {
       if (filterSectorId !== 'all' && b.sector_id !== filterSectorId) return false;
       if (filterStatus !== 'all' && b.status !== filterStatus) return false;
       if (searchQuery.trim()) {
-        const q = searchQuery.toLowerCase();
+        const q = normalizeText(searchQuery);
         const match =
-          b.disciplina.toLowerCase().includes(q) ||
-          b.professor.toLowerCase().includes(q) ||
-          b.turma.toLowerCase().includes(q) ||
-          b.curso.toLowerCase().includes(q) ||
-          b.lab_nome.toLowerCase().includes(q) ||
-          b.tema.toLowerCase().includes(q);
+          normalizeText(b.professor).includes(q) ||
+          normalizeText(b.disciplina).includes(q) ||
+          normalizeText(b.curso).includes(q) ||
+          normalizeText(b.turma).includes(q) ||
+          normalizeText(b.tema).includes(q) ||
+          normalizeText(b.aula).includes(q) ||
+          normalizeText(b.lab_nome).includes(q);
         if (!match) return false;
       }
       return true;
@@ -317,7 +321,7 @@ export function DashboardView({
 
   return (
     <div className="space-y-8 bg-slate-50 p-4 sm:p-6 lg:p-7 rounded-2xl border border-slate-200/60">
-      {/* Barra de boas-vindas e ações rápidas no topo */}
+      {/* 1. Barra de boas-vindas e ações rápidas no topo */}
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs">
         <div>
           <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
@@ -338,7 +342,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onCreateBooking(selectedDate)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors whitespace-nowrap shadow-2xs"
+              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#003B6D] px-3.5 text-xs font-semibold text-white hover:bg-[#004c8c] transition-colors whitespace-nowrap shadow-2xs"
             >
               <Plus className="h-4 w-4" />
               <span>Nova Aula</span>
@@ -368,9 +372,13 @@ export function DashboardView({
       </div>
 
       {/* KPI Metric Strip */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {/* KPI 1: Aulas Hoje */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs">
+        <div
+          onClick={onOpenGrid}
+          className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs cursor-pointer transition-all duration-200 hover:shadow-md hover:border-slate-300 hover:-translate-y-0.5"
+          title="Clique para ver na grade (Agendamentos)"
+        >
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
             <span>Aulas Hoje</span>
             <Calendar className="h-4 w-4 text-slate-400" />
@@ -388,7 +396,11 @@ export function DashboardView({
         </div>
 
         {/* KPI 2: Taxa de Ocupação */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs">
+        <div
+          onClick={scrollToCategoryOccupancy}
+          className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs cursor-pointer transition-all duration-200 hover:shadow-md hover:border-slate-300 hover:-translate-y-0.5"
+          title="Clique para ir até a Ocupação por Categoria de Laboratório"
+        >
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
             <span>Taxa de Ocupação</span>
             <TrendingUp className="h-4 w-4 text-slate-400" />
@@ -413,26 +425,24 @@ export function DashboardView({
           </div>
         </div>
 
-        {/* KPI 3: Alunos Atendidos */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs">
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>Alunos Atendidos</span>
-            <Users className="h-4 w-4 text-slate-400" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
-              {totalAlunosHoje}
-            </span>
-            <span className="text-xs text-slate-500">alunos hoje</span>
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 flex items-center gap-1.5">
-            <span className="text-slate-400">Capacidade média:</span>
-            <span className="font-semibold text-slate-700">32 / sala</span>
-          </div>
-        </div>
-
-        {/* KPI 4: Laboratórios Ativos */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs">
+        {/* KPI 3: Laboratórios Físicos */}
+        <div
+          onClick={() => {
+            if (isAdmin && onOpenCadastros) {
+              onOpenCadastros();
+            }
+          }}
+          className={`rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs transition-all duration-200 ${
+            isAdmin
+              ? 'cursor-pointer hover:shadow-md hover:border-slate-300 hover:-translate-y-0.5'
+              : 'cursor-default'
+          }`}
+          title={
+            isAdmin
+              ? 'Clique para gerenciar Cadastros e Estrutura'
+              : 'Laboratórios físicos cadastrados (acesso restrito a administradores)'
+          }
+        >
           <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
             <span>Laboratórios Físicos</span>
             <FlaskConical className="h-4 w-4 text-slate-400" />
@@ -450,148 +460,549 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* Grid: Linha Compacta de Setores (Esq) + Demanda por Turno Compacta (Dir) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Setores Institucionais: Linha Compacta */}
-        <div className="lg:col-span-7 rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col justify-between space-y-3">
-          <div>
-            <div className="flex items-center justify-between">
+      {/* 2. Em primeiro: Aulas Agendadas (após os botões/KPIs) */}
+      <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-4">
+        {(() => {
+          const isToday = sectionDate === getTodayISO();
+          const dateFormatted = formatDateShortPT(sectionDate);
+          const sectionTitle = isToday
+            ? `Aulas Agendadas para Hoje - ${dateFormatted}`
+            : `Aulas Agendadas para ${dateFormatted}`;
+          return (
+            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
               <div>
-                <h3 className="text-sm font-bold text-slate-800">Setores Institucionais</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Visão compacta das 4 áreas e filtro rápido</p>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-slate-800">
+                    {sectionTitle}
+                  </h3>
+                  <div className="relative inline-flex items-center">
+                    <input
+                      type="date"
+                      value={sectionDate}
+                      onChange={(e) => {
+                        if (e.target.value) {
+                          setSectionDate(e.target.value);
+                          onSelectDate(e.target.value);
+                        }
+                      }}
+                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
+                      title="Escolher outra data"
+                    />
+                    <button
+                      type="button"
+                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:border-slate-300 transition-colors shadow-2xs"
+                      title="Escolher data no calendário"
+                    >
+                      <Calendar className="h-4 w-4 text-slate-600" />
+                    </button>
+                  </div>
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {filteredDayBookings.length} {filteredDayBookings.length === 1 ? 'aula encontrada' : 'aulas encontradas'}
+                </p>
               </div>
-              <span className="text-xs font-medium text-slate-400">
-                {labs.filter((l) => l.ativo).length} laboratórios
-              </span>
-            </div>
 
-            {/* Linha compacta com chips de setor e contagem de salas */}
-            <div className="mt-3 flex flex-wrap items-center gap-2">
+              {/* Filtros em linha */}
+              <div className="flex flex-wrap items-center gap-2">
+                <div className="relative">
+                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="search"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Buscar prof, disciplina, curso, turma, lab..."
+                    className="min-h-[34px] w-52 sm:w-64 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                  />
+                </div>
+
+                <select
+                  aria-label="Filtrar setor"
+                  value={filterSectorId}
+                  onChange={(e) => setFilterSectorId(e.target.value)}
+                  className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700"
+                >
+                  <option value="all">Todos os setores</option>
+                  {sectors.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.nome}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  aria-label="Filtrar status"
+                  value={filterStatus}
+                  onChange={(e) => setFilterStatus(e.target.value)}
+                  className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700"
+                >
+                  <option value="all">Todos os status</option>
+                  {BOOKING_STATUS_OPTIONS.map((st) => (
+                    <option key={st.id} value={st.id}>
+                      {st.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* Lista de Aulas: Mobile Cards & Desktop Table */}
+        {filteredDayBookings.length === 0 ? (
+          <div className="rounded-lg border border-dashed border-slate-200 p-8 text-center">
+            <p className="text-sm font-semibold text-slate-700">Nenhuma aula agendada para os filtros selecionados</p>
+            <p className="mt-1 text-xs text-slate-500">
+              {canEdit ? 'Clique em "Nova Aula" para agendar uma atividade neste dia.' : 'Não há registros para esta data.'}
+            </p>
+            {canEdit && (
               <button
                 type="button"
-                onClick={() => setFilterSectorId('all')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                  filterSectorId === 'all'
-                    ? 'bg-slate-900 text-white shadow-2xs'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
-                }`}
+                onClick={() => onCreateBooking(sectionDate)}
+                className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
               >
-                <span>Todos ({labs.filter((l) => l.ativo).length})</span>
-              </button>
-
-              {sectorStats.map(({ sector, totalLabs }) => {
-                const theme = getColorTheme(sector.cor, undefined, sector.id);
-                const isSelected = filterSectorId === sector.id;
-
-                return (
-                  <button
-                    key={sector.id}
-                    type="button"
-                    onClick={() => setFilterSectorId((curr) => (curr === sector.id ? 'all' : sector.id))}
-                    className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs transition-all ${
-                      isSelected
-                        ? 'bg-slate-900 text-white shadow-2xs font-bold ring-2 ring-slate-900/20'
-                        : 'bg-slate-50 hover:bg-slate-100 text-slate-700 border border-slate-200/80 font-medium'
-                    }`}
-                  >
-                    <span className={`h-2 w-2 rounded-full ${theme.dot} shrink-0`} />
-                    <span>{sector.nome}</span>
-                    <span className={`text-[11px] tabular-nums ${isSelected ? 'text-slate-300' : 'text-slate-400'}`}>
-                      ({totalLabs} {totalLabs === 1 ? 'lab' : 'labs'})
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-100 text-[11px] text-slate-500 flex items-center justify-between">
-            <span>Clique num setor para filtrar a tabela de aulas abaixo</span>
-            {filterSectorId !== 'all' && (
-              <button
-                type="button"
-                onClick={() => setFilterSectorId('all')}
-                className="font-semibold text-blue-700 hover:underline"
-              >
-                Limpar filtro
+                <Plus className="h-4 w-4" />
+                Agendar Primeira Aula
               </button>
             )}
           </div>
+        ) : (
+          <>
+            {/* 1. Layout de Cards Verticais no Telemóvel (Mobile) */}
+            <div className="block md:hidden space-y-3">
+              {filteredDayBookings.map((b) => {
+                const sec = sectorById.get(b.sector_id);
+                const theme = getColorTheme(sec?.cor || 'slate');
+                const slot = slotById.get(b.time_slot_id);
+
+                return (
+                  <div
+                    key={b.id}
+                    onClick={() => onEditBooking(b)}
+                    className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3 cursor-pointer hover:border-slate-300 transition-colors"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-1 text-xs font-bold text-slate-800 tabular-nums">
+                          <Clock className="h-3 w-3 text-slate-500" />
+                          {slot?.rotulo || b.periodo}
+                        </span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
+                          <span className={`h-2 w-2 rounded-full ${theme.dot}`} />
+                          {sec?.nome || 'Geral'}
+                        </span>
+                      </div>
+
+                      <div onClick={(e) => e.stopPropagation()}>
+                        {canEdit ? (
+                          <select
+                            aria-label="Alterar status"
+                            value={b.status}
+                            onChange={(e) => onQuickStatusChange(b.id, e.target.value as BookingStatus)}
+                            className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
+                          >
+                            {BOOKING_STATUS_OPTIONS.map((st) => (
+                              <option key={st.id} value={st.id}>
+                                {st.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-slate-700 capitalize px-2 py-0.5 bg-slate-100 rounded">
+                            {b.status}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div>
+                      <h4 className="text-sm font-bold text-slate-900">{b.lab_nome}</h4>
+                    </div>
+
+                    <div className="bg-slate-50 rounded-lg p-2.5 space-y-1">
+                      <div className="text-xs font-bold text-slate-900">{b.disciplina}</div>
+                      <div className="text-xs text-slate-600 font-medium">{b.tema || b.aula || 'Sem tema especificado'}</div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 text-xs text-slate-700">
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase font-semibold">Professor</span>
+                        <span className="font-semibold text-slate-900">{b.professor || 'A definir'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-400 block text-[10px] uppercase font-semibold">Turma / Curso</span>
+                        <span className="font-semibold text-slate-900">{b.turma || b.curso || '—'}</span>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
+                      <div className="text-slate-600">
+                        <span className="font-semibold text-slate-900">{b.qtd_alunos > 0 ? `${b.qtd_alunos} alunos` : 'Nenhum aluno inf.'}</span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                        {b.status_presenca === 'presente' ? (
+                          <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-1 rounded text-[11px] font-semibold">
+                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Presente
+                          </span>
+                        ) : b.status_presenca === 'falta' ? (
+                          <span className="inline-flex items-center gap-1 text-rose-700 bg-rose-50 px-2 py-1 rounded text-[11px] font-semibold">
+                            <XCircle className="h-3.5 w-3.5 text-rose-600" /> Falta
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 text-slate-600 bg-slate-100 px-2 py-1 rounded text-[11px] font-medium">
+                            <Clock className="h-3.5 w-3.5 text-slate-400" /> Pendente
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {canEdit && (
+                      <div className="flex items-center justify-between pt-2 border-t border-slate-100" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => onUpdatePresence(b.id, 'presente')}
+                            className={`px-2.5 py-1 rounded text-[11px] font-semibold ${
+                              b.status_presenca === 'presente'
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                            }`}
+                          >
+                            Presença
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onUpdatePresence(b.id, 'falta')}
+                            className={`px-2.5 py-1 rounded text-[11px] font-semibold ${
+                              b.status_presenca === 'falta'
+                                ? 'bg-rose-600 text-white'
+                                : 'bg-rose-50 text-rose-800 border border-rose-200'
+                            }`}
+                          >
+                            Falta
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onEditBooking(b)}
+                          className="text-xs font-semibold text-[#003B6D] hover:underline"
+                        >
+                          Editar Aula
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* 2. Tabela de Colunas Alinhadas no Computador (Desktop) */}
+            <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
+                  <tr>
+                    <th className="py-2.5 px-3">Horário</th>
+                    <th className="py-2.5 px-3">Laboratório / Setor</th>
+                    <th className="py-2.5 px-3">Disciplina / Tema</th>
+                    <th className="py-2.5 px-3">Professor / Turma</th>
+                    <th className="py-2.5 px-3">Alunos</th>
+                    <th className="py-2.5 px-3">Status</th>
+                    <th className="py-2.5 px-3">Presença (Check-in)</th>
+                    {canEdit && <th className="py-2.5 px-3 text-right">Ação</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredDayBookings.map((b) => {
+                    const sec = sectorById.get(b.sector_id);
+                    const theme = getColorTheme(sec?.cor || 'slate');
+                    const slot = slotById.get(b.time_slot_id);
+
+                    return (
+                      <tr
+                        key={b.id}
+                        className="hover:bg-slate-50/70 transition-colors cursor-pointer"
+                        onClick={() => onEditBooking(b)}
+                      >
+                        <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-900 tabular-nums">
+                          {slot?.rotulo || b.periodo}
+                        </td>
+
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="font-semibold text-slate-900">{b.lab_nome}</div>
+                          <div className="text-[11px] text-slate-500 flex items-center gap-1">
+                            <span className={`h-1.5 w-1.5 rounded-full ${theme.dot}`} />
+                            <span>{sec?.nome || 'Geral'}</span>
+                          </div>
+                        </td>
+
+                        <td className="py-2.5 px-3">
+                          <div className="font-medium text-slate-900 line-clamp-1">{b.disciplina}</div>
+                          <div className="text-[11px] text-slate-500 line-clamp-1">{b.tema || b.aula || 'Sem tema'}</div>
+                        </td>
+
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <div className="font-medium text-slate-800">{b.professor || 'A definir'}</div>
+                          <div className="text-[11px] text-slate-500">{b.turma || b.curso || 'Turma geral'}</div>
+                        </td>
+
+                        <td className="py-2.5 px-3 whitespace-nowrap tabular-nums text-slate-700">
+                          {b.qtd_alunos > 0 ? `${b.qtd_alunos} alunos` : '—'}
+                        </td>
+
+                        <td className="py-2.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          {canEdit ? (
+                            <select
+                              aria-label="Alterar status"
+                              value={b.status}
+                              onChange={(e) => onQuickStatusChange(b.id, e.target.value as BookingStatus)}
+                              className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
+                            >
+                              {BOOKING_STATUS_OPTIONS.map((st) => (
+                                <option key={st.id} value={st.id}>
+                                  {st.label}
+                                </option>
+                              ))}
+                            </select>
+                          ) : (
+                            <span className="text-[11px] font-semibold text-slate-700 capitalize">
+                              {b.status}
+                            </span>
+                          )}
+                        </td>
+
+                        <td className="py-2.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                          <div className="flex items-center gap-2">
+                            {b.status_presenca === 'presente' ? (
+                              <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[11px] font-semibold" title="Presente">
+                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Presente
+                              </span>
+                            ) : b.status_presenca === 'falta' ? (
+                              <span className="inline-flex items-center gap-1 text-rose-700 bg-rose-50 px-2 py-0.5 rounded text-[11px] font-semibold" title="Falta">
+                                <XCircle className="h-3.5 w-3.5 text-rose-600" /> Falta
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-slate-600 bg-slate-100 px-2 py-0.5 rounded text-[11px] font-medium" title="Pendente">
+                                <Clock className="h-3.5 w-3.5 text-slate-400" /> Pendente
+                              </span>
+                            )}
+
+                            {canEdit && (
+                              <div className="flex items-center gap-1.5 no-print">
+                                <button
+                                  type="button"
+                                  title="Confirmar Presença"
+                                  onClick={() => onUpdatePresence(b.id, 'presente')}
+                                  className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                                    b.status_presenca === 'presente'
+                                      ? 'bg-emerald-600 text-white shadow-2xs'
+                                      : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
+                                  }`}
+                                >
+                                  <Check className="h-3 w-3" />
+                                  <span>Confirmar Presença</span>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  title="Marcar Falta"
+                                  onClick={() => onUpdatePresence(b.id, 'falta')}
+                                  className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                                    b.status_presenca === 'falta'
+                                      ? 'bg-rose-600 text-white shadow-2xs'
+                                      : 'bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-200'
+                                  }`}
+                                >
+                                  <X className="h-3 w-3" />
+                                  <span>Marcar Falta</span>
+                                </button>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+
+                        {canEdit && (
+                          <td className="py-2.5 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                            <button
+                              type="button"
+                              onClick={() => onEditBooking(b)}
+                              className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
+                            >
+                              Editar
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+
+      {/* 3. Logo depois das aulas agendadas: Demanda por Turno */}
+      <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col justify-between space-y-3">
+        <div>
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-sm font-bold text-slate-800">Demanda por Turno</h3>
+              <p className="text-xs text-slate-500 mt-0.5">Ocupação das salas em {formatDateShortPT(selectedDate)}</p>
+            </div>
+            <Clock className="h-4 w-4 text-slate-400" />
+          </div>
+
+          {/* 3 Barras Horizontais dos Turnos Principais */}
+          <div className="mt-3 space-y-2.5">
+            {shiftGroupStats.map((sh) => (
+              <div key={sh.id} className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-800">
+                    {sh.label} <span className="text-slate-400 font-normal">({sh.period})</span>
+                  </span>
+                  <span className="tabular-nums text-slate-600 font-medium text-[11px]">
+                    {sh.count > 0 ? (
+                      <>
+                        <strong className="text-slate-800 font-semibold">{sh.count}</strong> de {sh.total} salas ({sh.percent}%)
+                      </>
+                    ) : (
+                      <span className="text-slate-400">0 salas ocupadas</span>
+                    )}
+                  </span>
+                </div>
+                <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      sh.percent > 75
+                        ? 'bg-rose-500'
+                        : sh.percent > 40
+                        ? 'bg-amber-500'
+                        : sh.percent > 0
+                        ? 'bg-blue-600'
+                        : 'bg-slate-200'
+                    }`}
+                    style={{ width: `${Math.max(sh.percent, sh.count > 0 ? 6 : 0)}%` }}
+                  />
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
 
-        {/* Demanda por Turno: Gráfico de Barras Horizontal Compacto */}
-        <div className="lg:col-span-5 rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col justify-between space-y-3">
-          <div>
-            <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-800">Demanda por Turno</h3>
-                <p className="text-xs text-slate-500 mt-0.5">Ocupação das salas em {formatDateShortPT(selectedDate)}</p>
-              </div>
-              <Clock className="h-4 w-4 text-slate-400" />
-            </div>
+        <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold">
+          <button
+            type="button"
+            onClick={onOpenByProfessor}
+            className="text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 transition-colors"
+          >
+            <GraduationCap className="h-3.5 w-3.5" />
+            <span>Visão por Professor</span>
+            <ChevronRight className="h-3 w-3" />
+          </button>
 
-            {/* 3 Barras Horizontais dos Turnos Principais */}
-            <div className="mt-3 space-y-2.5">
-              {shiftGroupStats.map((sh) => (
-                <div key={sh.id} className="space-y-1">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-800">
-                      {sh.label} <span className="text-slate-400 font-normal">({sh.period})</span>
-                    </span>
-                    <span className="tabular-nums text-slate-600 font-medium text-[11px]">
-                      {sh.count > 0 ? (
-                        <>
-                          <strong className="text-slate-800 font-semibold">{sh.count}</strong> de {sh.total} salas ({sh.percent}%)
-                        </>
-                      ) : (
-                        <span className="text-slate-400">0 salas ocupadas</span>
-                      )}
-                    </span>
-                  </div>
-                  <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${
-                        sh.percent > 75
-                          ? 'bg-rose-500'
-                          : sh.percent > 40
-                          ? 'bg-amber-500'
-                          : sh.percent > 0
-                          ? 'bg-blue-600'
-                          : 'bg-slate-200'
-                      }`}
-                      style={{ width: `${Math.max(sh.percent, sh.count > 0 ? 6 : 0)}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold">
-            <button
-              type="button"
-              onClick={onOpenByProfessor}
-              className="text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 transition-colors"
-            >
-              <GraduationCap className="h-3.5 w-3.5" />
-              <span>Visão por Professor</span>
-              <ChevronRight className="h-3 w-3" />
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenExport}
-              className="text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 transition-colors"
-            >
-              <FileSpreadsheet className="h-3.5 w-3.5" />
-              <span>Exportar Excel</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onOpenExport}
+            className="text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 transition-colors"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <span>Exportar Excel</span>
+          </button>
         </div>
       </div>
 
-      {/* Secção: Ocupação por Categoria de Laboratório */}
-      <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-4">
+      {/* 4. Seguinte: Banco de Cronogramas e Professores Ativos */}
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Cronogramas Recentes */}
+        <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <FileSpreadsheet className="h-4 w-4 text-slate-500" />
+              <h3 className="text-sm font-bold text-slate-800">Banco de Cronogramas</h3>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenCronogramas}
+              className="text-xs font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1"
+            >
+              <span>Ver todos ({cronogramas.length})</span>
+              <ChevronRight className="h-3 w-3" />
+            </button>
+          </div>
+
+          {cronogramas.length === 0 ? (
+            <p className="text-xs text-slate-500 py-3">Nenhum cronograma cadastrado ainda.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 text-xs">
+              {cronogramas.slice(0, 4).map((c) => {
+                const sec = sectorById.get(c.sector_id);
+                return (
+                  <li key={c.id} className="py-2.5 flex items-center justify-between">
+                    <div>
+                      <p className="font-semibold text-slate-800">{c.titulo}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {c.disciplina} · {c.professor} · {sec?.nome || ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={onOpenCronogramas}
+                      className="text-slate-400 hover:text-slate-700 p-1"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {/* Professores com Maior Frequência */}
+        <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <GraduationCap className="h-4 w-4 text-slate-500" />
+              <h3 className="text-sm font-bold text-slate-800">Docentes com Mais Aulas</h3>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenByProfessor}
+              className="text-xs font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1"
+            >
+              <span>Ver grade por professor</span>
+              <ChevronRight className="h-3 w-3" />
+            </button>
+          </div>
+
+          {topProfessores.length === 0 ? (
+            <p className="text-xs text-slate-500 py-3">Nenhum professor com aulas agendadas.</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 text-xs">
+              {topProfessores.map(([prof, count], idx) => (
+                <li key={prof} className="py-2.5 flex items-center justify-between">
+                  <div className="flex items-center gap-2.5">
+                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 font-bold text-[10px] text-slate-700 tabular-nums">
+                      {idx + 1}
+                    </span>
+                    <span className="font-semibold text-slate-800">{prof}</span>
+                  </div>
+                  <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
+                    {count} {count === 1 ? 'aula' : 'aulas'}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      </div>
+
+      {/* 5. Por último na tela: Ocupação por Categoria de Laboratório */}
+      <div
+        id="secao-ocupacao-categoria"
+        className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-4 scroll-mt-24"
+      >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -654,10 +1065,10 @@ export function DashboardView({
               return (
                 <div
                   key={category.id}
-                  className={`rounded-xl border transition-all duration-200 bg-slate-50/60 hover:bg-white hover:border-slate-300 p-4 flex flex-col justify-between shadow-2xs ${
+                  className={`rounded-xl border transition-all duration-200 ${theme.softBg} hover:bg-white hover:border-slate-400 p-4 flex flex-col justify-between shadow-2xs ${
                     isExpanded
-                      ? 'border-slate-300 ring-1 ring-slate-200'
-                      : 'border-slate-200/80'
+                      ? `${theme.border} ring-1 ring-slate-300`
+                      : 'border-slate-300/80'
                   }`}
                 >
                   <div className="space-y-3">
@@ -760,309 +1171,6 @@ export function DashboardView({
             })}
           </div>
         )}
-      </div>
-
-      {/* Lista de Aulas e Agendamentos do Dia com Filtros Rápidos */}
-      <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-          <div>
-            <h3 className="text-base font-bold text-slate-800">
-              Aulas Agendadas para {formatDateShortPT(selectedDate)}
-            </h3>
-            <p className="text-xs text-slate-500">
-              {filteredDayBookings.length} {filteredDayBookings.length === 1 ? 'aula encontrada' : 'aulas encontradas'}
-            </p>
-          </div>
-
-          {/* Filtros em linha */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Buscar disciplina, prof, lab..."
-                className="min-h-[34px] w-48 sm:w-56 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
-              />
-            </div>
-
-            <select
-              aria-label="Filtrar setor"
-              value={filterSectorId}
-              onChange={(e) => setFilterSectorId(e.target.value)}
-              className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700"
-            >
-              <option value="all">Todos os setores</option>
-              {sectors.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.nome}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="Filtrar status"
-              value={filterStatus}
-              onChange={(e) => setFilterStatus(e.target.value)}
-              className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700"
-            >
-              <option value="all">Todos os status</option>
-              {BOOKING_STATUS_OPTIONS.map((st) => (
-                <option key={st.id} value={st.id}>
-                  {st.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-
-        {/* Tabela de Aulas */}
-        {filteredDayBookings.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-200 p-8 text-center">
-            <p className="text-sm font-semibold text-slate-700">Nenhuma aula agendada para os filtros selecionados</p>
-            <p className="mt-1 text-xs text-slate-500">
-              {canEdit ? 'Clique em "Nova Aula" para agendar uma atividade neste dia.' : 'Não há registros para esta data.'}
-            </p>
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => onCreateBooking(selectedDate)}
-                className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
-              >
-                <Plus className="h-4 w-4" />
-                Agendar Primeira Aula
-              </button>
-            )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
-                <tr>
-                  <th className="py-2.5 px-3">Horário</th>
-                  <th className="py-2.5 px-3">Laboratório / Setor</th>
-                  <th className="py-2.5 px-3">Disciplina / Tema</th>
-                  <th className="py-2.5 px-3">Professor / Turma</th>
-                  <th className="py-2.5 px-3">Alunos</th>
-                  <th className="py-2.5 px-3">Status</th>
-                  <th className="py-2.5 px-3">Presença (Check-in)</th>
-                  {canEdit && <th className="py-2.5 px-3 text-right">Ação</th>}
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredDayBookings.map((b) => {
-                  const sec = sectorById.get(b.sector_id);
-                  const theme = getColorTheme(sec?.cor || 'slate');
-                  const slot = slotById.get(b.time_slot_id);
-
-                  return (
-                    <tr
-                      key={b.id}
-                      className="hover:bg-slate-50/70 transition-colors cursor-pointer"
-                      onClick={() => onEditBooking(b)}
-                    >
-                      <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-900 tabular-nums">
-                        {slot?.rotulo || b.periodo}
-                      </td>
-
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <div className="font-semibold text-slate-900">{b.lab_nome}</div>
-                        <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                          <span className={`h-1.5 w-1.5 rounded-full ${theme.dot}`} />
-                          <span>{sec?.nome || 'Geral'}</span>
-                        </div>
-                      </td>
-
-                      <td className="py-2.5 px-3">
-                        <div className="font-medium text-slate-900 line-clamp-1">{b.disciplina}</div>
-                        <div className="text-[11px] text-slate-500 line-clamp-1">{b.tema || b.aula || 'Sem tema'}</div>
-                      </td>
-
-                      <td className="py-2.5 px-3 whitespace-nowrap">
-                        <div className="font-medium text-slate-800">{b.professor || 'A definir'}</div>
-                        <div className="text-[11px] text-slate-500">{b.turma || b.curso || 'Turma geral'}</div>
-                      </td>
-
-                      <td className="py-2.5 px-3 whitespace-nowrap tabular-nums text-slate-700">
-                        {b.qtd_alunos > 0 ? `${b.qtd_alunos} alunos` : '—'}
-                      </td>
-
-                      <td className="py-2.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        {canEdit ? (
-                          <select
-                            aria-label="Alterar status"
-                            value={b.status}
-                            onChange={(e) => onQuickStatusChange(b.id, e.target.value as BookingStatus)}
-                            className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
-                          >
-                            {BOOKING_STATUS_OPTIONS.map((st) => (
-                              <option key={st.id} value={st.id}>
-                                {st.label}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span className="text-[11px] font-semibold text-slate-700 capitalize">
-                            {b.status}
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="py-2.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center gap-2">
-                          {b.status_presenca === 'presente' ? (
-                            <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[11px] font-semibold" title="Presente">
-                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Presente
-                            </span>
-                          ) : b.status_presenca === 'falta' ? (
-                            <span className="inline-flex items-center gap-1 text-rose-700 bg-rose-50 px-2 py-0.5 rounded text-[11px] font-semibold" title="Falta">
-                              <XCircle className="h-3.5 w-3.5 text-rose-600" /> Falta
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 text-slate-600 bg-slate-100 px-2 py-0.5 rounded text-[11px] font-medium" title="Pendente">
-                              <Clock className="h-3.5 w-3.5 text-slate-400" /> Pendente
-                            </span>
-                          )}
-
-                          {canEdit && (
-                            <div className="flex items-center gap-1.5 no-print">
-                              <button
-                                type="button"
-                                title="Confirmar Presença"
-                                onClick={() => onUpdatePresence(b.id, 'presente')}
-                                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                                  b.status_presenca === 'presente'
-                                    ? 'bg-emerald-600 text-white shadow-2xs'
-                                    : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
-                                }`}
-                              >
-                                <Check className="h-3 w-3" />
-                                <span>Confirmar Presença</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                title="Marcar Falta"
-                                onClick={() => onUpdatePresence(b.id, 'falta')}
-                                className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                                  b.status_presenca === 'falta'
-                                    ? 'bg-rose-600 text-white shadow-2xs'
-                                    : 'bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-200'
-                                }`}
-                              >
-                                <X className="h-3 w-3" />
-                                <span>Marcar Falta</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </td>
-
-                      {canEdit && (
-                        <td className="py-2.5 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <button
-                            type="button"
-                            onClick={() => onEditBooking(b)}
-                            className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
-                          >
-                            Editar
-                          </button>
-                        </td>
-                      )}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </div>
-
-      {/* Seção Inferior: Cronogramas Cadastrados e Professores Ativos */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Cronogramas Recentes */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FileSpreadsheet className="h-4 w-4 text-slate-500" />
-              <h3 className="text-sm font-bold text-slate-800">Banco de Cronogramas</h3>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenCronogramas}
-              className="text-xs font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1"
-            >
-              <span>Ver todos ({cronogramas.length})</span>
-              <ChevronRight className="h-3 w-3" />
-            </button>
-          </div>
-
-          {cronogramas.length === 0 ? (
-            <p className="text-xs text-slate-500 py-3">Nenhum cronograma cadastrado ainda.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100 text-xs">
-              {cronogramas.slice(0, 4).map((c) => {
-                const sec = sectorById.get(c.sector_id);
-                return (
-                  <li key={c.id} className="py-2.5 flex items-center justify-between">
-                    <div>
-                      <p className="font-semibold text-slate-800">{c.titulo}</p>
-                      <p className="text-[11px] text-slate-500">
-                        {c.disciplina} · {c.professor} · {sec?.nome || ''}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={onOpenCronogramas}
-                      className="text-slate-400 hover:text-slate-700 p-1"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
-
-        {/* Professores com Maior Frequência */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <GraduationCap className="h-4 w-4 text-slate-500" />
-              <h3 className="text-sm font-bold text-slate-800">Docentes com Mais Aulas</h3>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenByProfessor}
-              className="text-xs font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1"
-            >
-              <span>Ver grade por professor</span>
-              <ChevronRight className="h-3 w-3" />
-            </button>
-          </div>
-
-          {topProfessores.length === 0 ? (
-            <p className="text-xs text-slate-500 py-3">Nenhum professor com aulas agendadas.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100 text-xs">
-              {topProfessores.map(([prof, count], idx) => (
-                <li key={prof} className="py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 font-bold text-[10px] text-slate-700 tabular-nums">
-                      {idx + 1}
-                    </span>
-                    <span className="font-semibold text-slate-800">{prof}</span>
-                  </div>
-                  <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
-                    {count} {count === 1 ? 'aula' : 'aulas'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
       </div>
     </div>
   );

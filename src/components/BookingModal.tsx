@@ -152,7 +152,7 @@ export function BookingModal({
   const [observacoes, setObservacoes] = useState('');
   const [materiaisText, setMateriaisText] = useState('');
   const [cronogramaId, setCronogramaId] = useState('');
-  const [showMoreOptions, setShowMoreOptions] = useState(false);
+
   const [bookingSectorId, setBookingSectorId] = useState(sectors[0]?.id || 'anatomia');
 
   const [saving, setSaving] = useState(false);
@@ -213,7 +213,7 @@ export function BookingModal({
       setObservacoes('');
       setMateriaisText('');
       setCronogramaId('');
-      setShowMoreOptions(false);
+
       setConflictState(null);
       return;
     }
@@ -448,12 +448,12 @@ export function BookingModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-2.5 sm:p-4 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
     >
-      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+      <div className="flex max-h-[85vh] supports-[max-height:85dvh]:max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div className="shrink-0 flex items-start justify-between gap-3 border-b border-slate-100 bg-white px-5 py-4 sm:px-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
               {isEditing
@@ -477,12 +477,14 @@ export function BookingModal({
           </button>
         </div>
 
-        {conflictState && (
-          <div className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
-            <div className="flex items-start gap-2 font-bold">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
-              <span>{conflictState.message}</span>
-            </div>
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 sm:px-6 space-y-4">
+            {conflictState && (
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+                <div className="flex items-start gap-2 font-bold">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
+                  <span>{conflictState.message}</span>
+                </div>
             {conflictState.freeLabs.length > 0 ? (
               <div className="mt-3">
                 <p className="font-semibold text-amber-900">
@@ -514,8 +516,6 @@ export function BookingModal({
             )}
           </div>
         )}
-
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700">Data</label>
@@ -687,17 +687,6 @@ export function BookingModal({
             </div>
           </div>
 
-          <div className="pt-1">
-            <button
-              type="button"
-              onClick={() => setShowMoreOptions((v) => !v)}
-              className="text-xs font-semibold text-slate-700 underline hover:text-slate-900"
-            >
-              {showMoreOptions ? 'Ocultar mais opções (Curso, Período, Status, Materiais, Observações)' : '+ Mais opções (Curso, Período, Status, Materiais, Observações)'}
-            </button>
-          </div>
-
-          {showMoreOptions && (
             <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
@@ -809,7 +798,6 @@ export function BookingModal({
                 />
               </div>
             </div>
-          )}
 
           {isEditing && initialBooking && (
             <div className="border-t border-slate-100 pt-3 pb-1 space-y-1.5">
@@ -864,7 +852,9 @@ export function BookingModal({
             </div>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
+          </div>
+
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-6">
             <div className="flex items-center gap-2">
               {canEdit && isEditing && (
                 <>
@@ -885,7 +875,7 @@ export function BookingModal({
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
                 onClick={onClose}
