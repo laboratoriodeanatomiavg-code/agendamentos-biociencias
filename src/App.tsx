@@ -425,8 +425,12 @@ function LabSchedulerWorkspace() {
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3.5 sm:px-6 py-2.5 w-full min-w-0">
           {/* Esquerda: Identidade (com truncamento fluido para nunca forçar largura) */}
           <div className="flex items-center gap-2.5 min-w-0 flex-1 sm:flex-initial">
-            <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg bg-white text-[#003B6D] shadow-2xs font-bold">
-              <FlaskConical className="h-4 w-4 sm:h-4.5 sm:w-4.5" />
+            <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg bg-white overflow-hidden p-0.5 shadow-2xs">
+              <img
+                src="/logo-uninove.png"
+                alt="UNINOVE"
+                className="h-full w-full object-contain rounded-md"
+              />
             </div>
             <div className="min-w-0 truncate">
               <h1 className="text-xs sm:text-sm font-bold text-white leading-tight truncate">

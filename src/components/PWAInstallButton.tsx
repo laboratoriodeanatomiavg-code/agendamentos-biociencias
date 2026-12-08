@@ -14,7 +14,18 @@ export function PWAInstallButton() {
   const {
     needRefresh: [needRefresh],
     updateServiceWorker,
-  } = useRegisterSW();
+  } = useRegisterSW({
+    immediate: true,
+    onRegisteredSW(_swUrl, r) {
+      if (r) {
+        // Força checagem imediata de nova versão (v2) do Service Worker
+        r.update().catch(() => {});
+        setInterval(() => {
+          r.update().catch(() => {});
+        }, 60 * 60 * 1000);
+      }
+    },
+  });
 
   useEffect(() => {
     const standalone =

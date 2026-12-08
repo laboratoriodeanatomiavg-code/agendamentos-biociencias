@@ -129,6 +129,7 @@ export default defineConfig(() => {
           'icone-quadrado.png',
           'apple-touch-icon.png',
           'icon.svg',
+          'favicon.ico',
         ],
         devOptions: {
           enabled: true,
@@ -149,6 +150,12 @@ export default defineConfig(() => {
           icons: [
             {
               src: '/logo-uninove.png',
+              sizes: '64x64',
+              type: 'image/png',
+              purpose: 'any',
+            },
+            {
+              src: '/logo-uninove.png',
               sizes: '192x192',
               type: 'image/png',
               purpose: 'any',
@@ -161,6 +168,12 @@ export default defineConfig(() => {
             },
             {
               src: '/logo-uninove.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+            {
+              src: '/logo-uninove.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
@@ -168,10 +181,17 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
+          cacheId: 'uninove-labsaude-v2',
+          cleanupOutdatedCaches: true,
+          clientsClaim: true,
+          skipWaiting: true,
           maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
+          additionalManifestEntries: [
+            { url: '/logo-uninove.png', revision: 'v2' },
+          ],
         },
       }),
     ],
