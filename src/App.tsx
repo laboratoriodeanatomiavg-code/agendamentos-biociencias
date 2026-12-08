@@ -16,6 +16,7 @@ import {
   FolderKanban,
   GraduationCap,
   History,
+  Layers,
   LayoutGrid,
   LogOut,
   Menu,
@@ -43,6 +44,7 @@ import { ImportScheduleModal } from './components/ImportScheduleModal';
 import { LoginScreen } from './components/LoginScreen';
 import { MissingConfigScreen } from './components/MissingConfigScreen';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
+import { PrintableReport } from './components/PrintableReport';
 import { ScheduleGrid } from './components/ScheduleGrid';
 import { ToastProvider, useToast } from './components/ToastProvider';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
@@ -57,7 +59,7 @@ import {
   formatDateShortPT,
   getTodayISO,
 } from './utils/dateUtils';
-import { exportBookingsToExcel } from './utils/exportUtils';
+import { exportBookingsToPDF, exportCategoryOccupancyPDF } from './utils/pdfExport';
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Admin',
@@ -148,6 +150,7 @@ function LabSchedulerWorkspace() {
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [presencePopoverOpen, setPresencePopoverOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [printReportMode, setPrintReportMode] = useState<'periodo' | 'setor' | 'professor' | 'dia' | 'categoria'>('periodo');
 
   const [bookingModalState, setBookingModalState] = useState<{
     open: boolean;
@@ -338,20 +341,60 @@ function LabSchedulerWorkspace() {
     await openCronogramaFile(supabase, crono, download);
   };
 
-  const handleExport = (mode: 'periodo' | 'setor' | 'professor') => {
+  const handleExportPDF = (
+    mode: 'periodo' | 'setor' | 'professor' | 'dia' | 'categoria' = 'periodo',
+    action: 'download' | 'print' = 'download'
+  ) => {
     setExportMenuOpen(false);
+    setActionsMenuOpen(false);
+    setPrintReportMode(mode);
+
     const scopeBookings =
       selectedSectorId === 'all'
         ? bookings
         : bookings.filter((b) => b.sector_id === selectedSectorId);
-    exportBookingsToExcel({
-      mode,
-      bookings: scopeBookings,
-      sectors,
-      timeSlots,
-      fileNameSuffix: selectedDate,
-    });
-    showToast('success', 'Planilha Excel gerada');
+
+    if (action === 'download') {
+      try {
+        if (mode === 'categoria') {
+          exportCategoryOccupancyPDF({
+            periodFilter: 'semester',
+            selectedDate,
+            selectedSectorId,
+            targetCategoryId: 'all',
+            reportDetailLevel: 'summary',
+            categories,
+            sectors,
+            labs,
+            bookings: scopeBookings,
+            timeSlots,
+            userName: sessionUser?.nome,
+          });
+        } else {
+          exportBookingsToPDF({
+            mode,
+            bookings: scopeBookings,
+            sectors,
+            timeSlots,
+            selectedSectorId,
+            selectedDate,
+            userName: sessionUser?.nome,
+          });
+        }
+        showToast(
+          'success',
+          'Relatório PDF salvo com sucesso!',
+          'O arquivo .pdf foi baixado diretamente no seu dispositivo.'
+        );
+      } catch (err) {
+        console.error('Erro ao gerar PDF:', err);
+        showToast('error', 'Erro ao gerar PDF', 'Tentando abrir janela de impressão do navegador.');
+        setTimeout(() => window.print(), 100);
+      }
+    } else {
+      showToast('info', 'Abrindo visualização para impressão...');
+      setTimeout(() => window.print(), 100);
+    }
   };
 
   const latestBooking = useMemo(() => {
@@ -705,67 +748,83 @@ function LabSchedulerWorkspace() {
 
                   <div className="my-1 border-t border-slate-100" />
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActionsMenuOpen(false);
-                      setExportMenuOpen((v) => !v);
-                    }}
-                    className="flex w-full min-h-[40px] items-center justify-between rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-50"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Download className="h-4 w-4 text-slate-500" />
-                      Exportar Excel (.xlsx)
-                    </span>
-                    <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
-                  </button>
-
-                  {exportMenuOpen && (
-                    <div className="ml-4 space-y-0.5 border-l border-slate-200 pl-2 pb-1">
+                  <div className="rounded-lg hover:bg-slate-50 transition-colors">
+                    <div className="flex items-center justify-between">
                       <button
                         type="button"
-                        onClick={() => {
-                          setActionsMenuOpen(false);
-                          handleExport('periodo');
-                        }}
-                        className="block w-full rounded px-2 py-1.5 text-left text-slate-700 hover:bg-slate-50"
+                        onClick={() => handleExportPDF('periodo', 'download')}
+                        className="flex flex-1 min-h-[40px] items-center gap-2.5 px-3 text-left font-semibold text-slate-800"
+                        title="Salvar e baixar relatório em PDF diretamente"
                       >
-                        Agenda do período
+                        <Download className="h-4 w-4 text-[#003B6D]" />
+                        <span>Exportar Relatório (PDF)</span>
                       </button>
                       <button
                         type="button"
-                        onClick={() => {
-                          setActionsMenuOpen(false);
-                          handleExport('setor');
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setExportMenuOpen((v) => !v);
                         }}
-                        className="block w-full rounded px-2 py-1.5 text-left text-slate-700 hover:bg-slate-50"
+                        aria-label="Opções de relatório"
+                        className="p-2.5 text-slate-400 hover:text-slate-700"
                       >
-                        Separado por setor
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActionsMenuOpen(false);
-                          handleExport('professor');
-                        }}
-                        className="block w-full rounded px-2 py-1.5 text-left text-slate-700 hover:bg-slate-50"
-                      >
-                        Consolidado por professor
+                        <ChevronDown className={`h-3.5 w-3.5 transition-transform ${exportMenuOpen ? 'rotate-180' : ''}`} />
                       </button>
                     </div>
-                  )}
 
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setActionsMenuOpen(false);
-                      window.print();
-                    }}
-                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-50"
-                  >
-                    <Printer className="h-4 w-4 text-slate-500" />
-                    Imprimir / PDF da Grade
-                  </button>
+                    {exportMenuOpen && (
+                      <div className="ml-4 space-y-0.5 border-l-2 border-[#003B6D]/20 pl-2 pb-1.5 text-xs">
+                        <button
+                          type="button"
+                          onClick={() => handleExportPDF('periodo', 'download')}
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D]"
+                        >
+                          <Download className="h-3 w-3 text-blue-600" />
+                          Salvar PDF — Agenda Geral
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExportPDF('dia', 'download')}
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D]"
+                        >
+                          <Download className="h-3 w-3 text-blue-600" />
+                          Salvar PDF — Aulas do Dia
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExportPDF('setor', 'download')}
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D]"
+                        >
+                          <Download className="h-3 w-3 text-blue-600" />
+                          Salvar PDF — Por Setor
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExportPDF('professor', 'download')}
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D]"
+                        >
+                          <Download className="h-3 w-3 text-blue-600" />
+                          Salvar PDF — Por Professor
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExportPDF('categoria', 'download')}
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D]"
+                        >
+                          <Layers className="h-3 w-3 text-blue-600" />
+                          Salvar PDF — Ocupação por Categoria
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleExportPDF('periodo', 'print')}
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-500 hover:bg-slate-100 hover:text-slate-800 pt-1 border-t border-slate-100"
+                        >
+                          <Printer className="h-3 w-3" />
+                          Imprimir no Navegador
+                        </button>
+                      </div>
+                    )}
+                  </div>
 
                   {isAdmin && (
                     <>
@@ -999,18 +1058,25 @@ function LabSchedulerWorkspace() {
         )}
       </header>
 
-      {/* Cabeçalho exclusivo para impressão/PDF */}
-      <div className="hidden print-only border-b border-slate-300 px-4 py-3">
-        <h1 className="text-base font-bold text-slate-900">
-          Agendamento de Laboratórios de Saúde — {formatDateLongPT(selectedDate)}
-        </h1>
-        <p className="text-xs text-slate-600">
-          Emitido por {sessionUser.nome} em {new Date().toLocaleString('pt-BR')}
-        </p>
-      </div>
+      {/* Visualização de Relatório Dedicada para Impressão e Exportação em PDF */}
+      <PrintableReport
+        mode={printReportMode}
+        bookings={
+          selectedSectorId === 'all'
+            ? bookings
+            : bookings.filter((b) => b.sector_id === selectedSectorId)
+        }
+        sectors={sectors}
+        timeSlots={timeSlots}
+        labs={labs}
+        categories={categories}
+        selectedSectorId={selectedSectorId}
+        selectedDate={selectedDate}
+        userName={sessionUser?.nome}
+      />
 
       {/* Área principal */}
-      <main className="mx-auto w-full max-w-[1600px] flex-1 px-3.5 py-4 sm:px-6 sm:py-6 space-y-3">
+      <main className="no-print mx-auto w-full max-w-[1600px] flex-1 px-3.5 py-4 sm:px-6 sm:py-6 space-y-3">
         {latestBooking && latestBooking.updated_by && latestBooking.updated_at && (
           <div className="no-print text-xs text-slate-500 font-medium">
             Última alteração na agenda: {latestBooking.updated_by} · {formatFullDateTime(latestBooking.updated_at)}
@@ -1067,9 +1133,10 @@ function LabSchedulerWorkspace() {
             onUpdatePresence={(id, presenca) => void handleUpdatePresence(id, presenca)}
             onOpenGrid={() => setWorkspaceView('grid')}
             onOpenImport={() => setImportOpen(true)}
-            onOpenExport={() => handleExport('periodo')}
+            onOpenExport={() => handleExportPDF('periodo')}
             onOpenCronogramas={() => setCronogramasState({ open: true, initialId: null })}
             onOpenByProfessor={() => setByProfessorOpen(true)}
+            userName={sessionUser?.nome}
           />
         ) : workspaceView === 'cadastros' && isAdmin ? (
           <CadastrosEstruturaView
@@ -1265,6 +1332,7 @@ function LabSchedulerWorkspace() {
           setBookingModalState({ open: true, booking: b });
         }}
         onClose={() => setByProfessorOpen(false)}
+        onExportPDF={() => handleExportPDF('professor')}
       />
 
       {isAdmin && (

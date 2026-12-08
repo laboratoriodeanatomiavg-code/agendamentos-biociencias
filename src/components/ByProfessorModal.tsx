@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, GraduationCap, Printer, X } from 'lucide-react';
+import { AlertTriangle, Download, GraduationCap, Printer, X } from 'lucide-react';
 import type { Booking, Sector, TimeSlot } from '../types';
 import { getStatusStyle } from '../utils/colorPalette';
 import { formatDateShortPT } from '../utils/dateUtils';
-import { exportBookingsToExcel } from '../utils/exportUtils';
 
 interface ByProfessorModalProps {
   open: boolean;
@@ -12,6 +11,7 @@ interface ByProfessorModalProps {
   timeSlots: TimeSlot[];
   onSelectBooking: (booking: Booking) => void;
   onClose: () => void;
+  onExportPDF?: () => void;
 }
 
 export function ByProfessorModal({
@@ -21,6 +21,7 @@ export function ByProfessorModal({
   timeSlots,
   onSelectBooking,
   onClose,
+  onExportPDF,
 }: ByProfessorModalProps) {
   const [sectorFilter, setSectorFilter] = useState('all');
   const [searchProf, setSearchProf] = useState('');
@@ -101,8 +102,9 @@ export function ByProfessorModal({
               type="button"
               onClick={onExportPDF || (() => window.print())}
               className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+              title="Salvar e baixar relatório em PDF diretamente"
             >
-              <Printer className="h-4 w-4 text-blue-700" />
+              <Download className="h-4 w-4 text-[#003B6D]" />
               Exportar Relatório (PDF)
             </button>
             <button
