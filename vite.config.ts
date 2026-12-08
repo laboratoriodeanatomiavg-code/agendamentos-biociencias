@@ -123,7 +123,13 @@ export default defineConfig(() => {
       localVercelApiDevPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['icon.svg', 'apple-touch-icon.png'],
+        includeAssets: [
+          'logo-uninove.png',
+          'logo-uninove.jpg',
+          'icone-quadrado.png',
+          'apple-touch-icon.png',
+          'icon.svg',
+        ],
         devOptions: {
           enabled: true,
           type: 'module',
@@ -142,17 +148,19 @@ export default defineConfig(() => {
           start_url: '/',
           icons: [
             {
-              src: 'pwa-192x192.png',
+              src: '/logo-uninove.png',
               sizes: '192x192',
               type: 'image/png',
+              purpose: 'any',
             },
             {
-              src: 'pwa-512x512.png',
+              src: '/logo-uninove.png',
               sizes: '512x512',
               type: 'image/png',
+              purpose: 'any',
             },
             {
-              src: 'pwa-maskable-512x512.png',
+              src: '/logo-uninove.png',
               sizes: '512x512',
               type: 'image/png',
               purpose: 'maskable',
