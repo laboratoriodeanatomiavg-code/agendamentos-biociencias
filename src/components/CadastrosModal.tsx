@@ -20,7 +20,7 @@ import type {
   ShiftId,
   TimeSlot,
 } from '../types';
-import { LAB_COLOR_PALETTE } from '../utils/colorPalette';
+import { getLabFixedColor } from '../utils/colorPalette';
 import { useToast } from './ToastProvider';
 import { UserManagementPanel } from './UserManagementPanel';
 
@@ -144,13 +144,15 @@ export function CadastrosModal({
         .trim()
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')}-${Date.now().toString(36)}`;
+      const cat = categories.find((c) => c.id === labCategoryId);
+      const fixedColor = getLabFixedColor(cat?.sector_id, labName, labCategoryId);
       const { error } = await supabase.from('labs').insert({
         id: slug,
         category_id: labCategoryId,
         nome: labName.trim(),
         capacidade: Math.max(0, Number(labCapacity) || 0),
         andar: labFloor.trim(),
-        cor: labColor,
+        cor: fixedColor.id,
         ativo: true,
         ordem: labs.length + 1,
         updated_by: actorName,
@@ -448,17 +450,16 @@ export function CadastrosModal({
                     placeholder="Andar (ex.: 3º Subsolo)"
                     className="sm:col-span-2 min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
                   />
-                  <select
-                    value={labColor}
-                    onChange={(e) => setLabColor(e.target.value)}
-                    className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
-                  >
-                    {LAB_COLOR_PALETTE.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        Cor: {c.label}
-                      </option>
-                    ))}
-                  </select>
+                  {(() => {
+                    const selectedCat = categories.find((c) => c.id === labCategoryId);
+                    const fixedColor = getLabFixedColor(selectedCat?.sector_id, labName, labCategoryId);
+                    return (
+                      <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-800">
+                        <span className={`h-2.5 w-2.5 rounded-full ${fixedColor.dot} shrink-0 ring-1 ring-black/10`} />
+                        <span className="truncate">{fixedColor.name}</span>
+                      </div>
+                    );
+                  })()}
                   <button
                     type="submit"
                     disabled={savingLab}

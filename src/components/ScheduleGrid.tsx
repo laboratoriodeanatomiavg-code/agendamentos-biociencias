@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { CalendarPlus, Palette, Plus } from 'lucide-react';
+import { CalendarPlus, Plus } from 'lucide-react';
 import type {
   Booking,
   BookingStatus,
@@ -8,10 +8,9 @@ import type {
   Sector,
   TimeSlot,
 } from '../types';
-import { getColorTheme, SHIFT_LABELS } from '../utils/colorPalette';
+import { getLabFixedColor, SHIFT_LABELS, type LabFixedColor } from '../utils/colorPalette';
 import { formatWeekdayShortPT, getWeekDatesISO } from '../utils/dateUtils';
 import { ClassCard } from './ClassCard';
-import { ColorPickerPopover } from './ColorPickerPopover';
 
 interface ScheduleGridProps {
   viewMode: 'day' | 'week';
@@ -34,7 +33,7 @@ interface ScheduleGridProps {
   onMoveBooking: (booking: Booking, targetDate: string, targetSlotId: string, targetLabId: string) => void;
   onOpenCronograma: (cronogramaId: string, download?: boolean) => void;
   onUpdatePresence: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
-  onUpdateLabColor: (labId: string, colorId: string) => Promise<void>;
+  onUpdateLabColor?: (labId: string, colorId: string) => Promise<void>;
 }
 
 export function ScheduleGrid({
@@ -58,9 +57,7 @@ export function ScheduleGrid({
   onMoveBooking,
   onOpenCronograma,
   onUpdatePresence,
-  onUpdateLabColor,
 }: ScheduleGridProps) {
-  const [colorMenuLabId, setColorMenuLabId] = useState<string | null>(null);
   const [draggedBooking, setDraggedBooking] = useState<Booking | null>(null);
   const [dropTargetKey, setDropTargetKey] = useState<string | null>(null);
 
@@ -71,12 +68,17 @@ export function ScheduleGrid({
   const sectorById = useMemo(() => new Map(sectors.map((s) => [s.id, s])), [sectors]);
   const labById = useMemo(() => new Map(labs.map((l) => [l.id, l])), [labs]);
 
-  const getLabThemeForBooking = (b: Booking) => {
+  const getLabFixedColorForBooking = (b: Booking): LabFixedColor => {
     const lab = labById.get(b.lab_id);
     const cat = lab ? categoryById.get(lab.category_id) : undefined;
     const sector = cat ? sectorById.get(cat.sector_id) : undefined;
-    return getColorTheme(lab?.cor || cat?.cor || sector?.cor, lab?.category_id, sector?.id);
+    return getLabFixedColor(
+      sector?.id || cat?.sector_id || b.sector_id,
+      lab?.nome || b.lab_nome,
+      cat?.id || b.categoria
+    );
   };
+
   const getLabNameForBooking = (b: Booking) => {
     const lab = labById.get(b.lab_id);
     return lab?.nome || b.lab_nome;
@@ -192,17 +194,25 @@ export function ScheduleGrid({
             <tbody>
               {timeSlots.map((slot) => {
                 const shiftMeta = SHIFT_LABELS[slot.shift] || SHIFT_LABELS.manha;
+                const isMonitoria = slot.tipo === 'monitoria';
                 return (
-                  <tr key={slot.id} className="border-b border-slate-200 last:border-b-0 align-top">
-                    <td className="sticky left-0 z-10 border-r border-slate-200 bg-white p-2.5">
+                  <tr key={slot.id} className={`border-b border-slate-200 last:border-b-0 align-top ${isMonitoria ? 'bg-slate-100/80 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:8px_8px]' : ''}`}>
+                    <td className={`sticky left-0 z-10 border-r border-slate-200 p-2.5 ${isMonitoria ? 'bg-slate-200/90' : 'bg-white'}`}>
                       <span
-                        className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${shiftMeta.headerClass}`}
+                        className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                          isMonitoria ? 'bg-slate-300 text-slate-800' : shiftMeta.headerClass
+                        }`}
                       >
-                        {shiftMeta.label}
+                        {isMonitoria ? 'Monitoria' : shiftMeta.label}
                       </span>
                       <p className="mt-1.5 font-mono text-xs font-semibold text-slate-800 tabular-nums">
                         {slot.rotulo}
                       </p>
+                      {isMonitoria && (
+                        <span className="mt-1 block text-[11px] font-bold text-slate-700 bg-slate-300/80 px-1.5 py-0.5 rounded text-center">
+                          Monitoria - {slot.curso || 'Geral'}
+                        </span>
+                      )}
                     </td>
                     {weekDates.map((iso) => {
                       const cellBookings = filteredBookings.filter(
@@ -216,17 +226,15 @@ export function ScheduleGrid({
                           <div className="space-y-2">
                             {cellBookings.map((b) => (
                               <div key={b.id} className="space-y-1">
-                                <span className="block text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                                  {b.lab_nome}
-                                </span>
                                 <ClassCard
                                   booking={b}
                                   canEdit={canEdit}
                                   hasCronograma={Boolean(
                                     b.cronograma_id && cronogramaIds.has(b.cronograma_id)
                                   )}
-                                  labTheme={getLabThemeForBooking(b)}
+                                  labColor={getLabFixedColorForBooking(b)}
                                   labName={getLabNameForBooking(b)}
+                                  sectorId={b.sector_id}
                                   onEdit={onEditBooking}
                                   onDuplicate={onDuplicateBooking}
                                   onQuickStatusChange={onQuickStatusChange}
@@ -260,7 +268,7 @@ export function ScheduleGrid({
     );
   }
 
-  // Visão do Dia (colunas por laboratório, linhas por turno/horário)
+  // Visão do Dia (colunas por laboratório com cores fixas do sistema, linhas por turno/horário)
   return (
     <div className="space-y-3">
       {dayBookingsCount === 0 && (
@@ -283,17 +291,18 @@ export function ScheduleGrid({
               {visibleLabs.map((lab) => {
                 const cat = categoryById.get(lab.category_id);
                 const sector = cat ? sectorById.get(cat.sector_id) : undefined;
-                const theme = getColorTheme(lab.cor || cat?.cor || sector?.cor, lab.category_id, sector?.id);
+                // Paleta fixa do laboratório pelo sistema (Anatomia=Laranja, Biociências=Teal, Odonto=Fuchsia, EdFísica=Lime)
+                const labColor = getLabFixedColor(sector?.id || cat?.sector_id, lab.nome, lab.category_id);
                 return (
                   <th
                     key={lab.id}
-                    className={`relative min-w-[230px] border-r border-slate-200 px-3 py-2.5 text-left align-top last:border-r-0 ${theme.headerBg}`}
+                    className={`relative min-w-[230px] border-r border-slate-200 px-3 py-2.5 text-left align-top last:border-r-0 ${labColor.headerBg} border-t-2 ${labColor.border}`}
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${theme.dot}`} />
-                          <span className={`truncate text-xs font-bold ${theme.headerText}`}>
+                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${labColor.dot} ring-1 ring-black/10`} />
+                          <span className={`truncate text-xs font-bold ${labColor.headerText}`}>
                             {lab.nome}
                           </span>
                         </div>
@@ -301,28 +310,6 @@ export function ScheduleGrid({
                           {lab.andar || 'Andar Principal'}
                         </p>
                       </div>
-
-                      {canEdit && (
-                        <div className="relative no-print">
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setColorMenuLabId((cur) => (cur === lab.id ? null : lab.id))
-                            }
-                            aria-label={`Cor de ${lab.nome}`}
-                            title="Alterar cor do laboratório"
-                            className="flex h-7 w-7 items-center justify-center rounded-md text-slate-500 hover:bg-white/80 hover:text-slate-900"
-                          >
-                            <Palette className="h-3.5 w-3.5" />
-                          </button>
-                          <ColorPickerPopover
-                            open={colorMenuLabId === lab.id}
-                            currentColor={theme.id}
-                            onSelect={(colorId) => void onUpdateLabColor(lab.id, colorId)}
-                            onClose={() => setColorMenuLabId(null)}
-                          />
-                        </div>
-                      )}
                     </div>
                   </th>
                 );
@@ -333,18 +320,26 @@ export function ScheduleGrid({
           <tbody>
             {timeSlots.map((slot) => {
               const shiftMeta = SHIFT_LABELS[slot.shift] || SHIFT_LABELS.manha;
+              const isMonitoria = slot.tipo === 'monitoria';
               return (
-                <tr key={slot.id} className="border-b border-slate-200 last:border-b-0 align-top">
-                  <td className="sticky left-0 z-10 border-r border-slate-200 bg-white p-3">
+                <tr key={slot.id} className={`border-b border-slate-200 last:border-b-0 align-top ${isMonitoria ? 'bg-slate-100/80 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:8px_8px]' : ''}`}>
+                  <td className={`sticky left-0 z-10 border-r border-slate-200 p-3 ${isMonitoria ? 'bg-slate-200/90' : 'bg-white'}`}>
                     <span
-                      className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${shiftMeta.headerClass}`}
+                      className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
+                        isMonitoria ? 'bg-slate-300 text-slate-800' : shiftMeta.headerClass
+                      }`}
                     >
-                      {shiftMeta.label}
+                      {isMonitoria ? 'Monitoria' : shiftMeta.label}
                     </span>
                     <p className="mt-1.5 font-mono text-xs font-semibold text-slate-900 tabular-nums">
                       {slot.rotulo}
                     </p>
-                    {slot.extra && (
+                    {isMonitoria && (
+                      <span className="mt-1 block text-[11px] font-bold text-slate-700 bg-slate-300/80 px-1.5 py-0.5 rounded text-center">
+                        Monitoria - {slot.curso || 'Geral'}
+                      </span>
+                    )}
+                    {slot.extra && !isMonitoria && (
                       <span className="mt-0.5 block text-[10px] font-medium text-slate-500">
                         Horário extra
                       </span>
@@ -352,6 +347,9 @@ export function ScheduleGrid({
                   </td>
 
                   {visibleLabs.map((lab) => {
+                    const cat = categoryById.get(lab.category_id);
+                    const sector = cat ? sectorById.get(cat.sector_id) : undefined;
+                    const labColor = getLabFixedColor(sector?.id || cat?.sector_id, lab.nome, lab.category_id);
                     const cellKey = `${slot.id}__${lab.id}`;
                     const cellBookings = filteredBookings.filter(
                       (b) =>
@@ -386,11 +384,13 @@ export function ScheduleGrid({
                                 hasCronograma={Boolean(
                                   booking.cronograma_id && cronogramaIds.has(booking.cronograma_id)
                                 )}
-                                labTheme={getLabThemeForBooking(booking)}
+                                labColor={labColor}
                                 labName={getLabNameForBooking(booking)}
+                                sectorId={sector?.id || cat?.sector_id || booking.sector_id}
                                 onEdit={onEditBooking}
                                 onDuplicate={onDuplicateBooking}
                                 onQuickStatusChange={onQuickStatusChange}
+                                onUpdatePresence={onUpdatePresence}
                                 onOpenCronograma={onOpenCronograma}
                                 onDragStart={handleDragStart}
                               />

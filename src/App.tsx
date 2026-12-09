@@ -110,6 +110,8 @@ function LabSchedulerWorkspace() {
     markNotificationRead,
     markAllNotificationsRead,
     deleteNotification,
+    saveTimeSlot,
+    deleteTimeSlot,
   } = useLabData(sessionUser);
 
   // Sempre inicia na data local atual
@@ -1135,7 +1137,17 @@ function LabSchedulerWorkspace() {
             }
             onQuickStatusChange={(id, status) => void handleQuickStatusChange(id, status)}
             onUpdatePresence={(id, presenca) => void handleUpdatePresence(id, presenca)}
-            onOpenGrid={() => setWorkspaceView('grid')}
+            onOpenGrid={(sectorId, targetDate) => {
+              if (targetDate) {
+                setSelectedDate(targetDate);
+              }
+              if (sectorId) {
+                setSelectedSectorId(sectorId);
+                setSelectedCategoryId('all');
+              }
+              setViewMode('day');
+              setWorkspaceView('grid');
+            }}
             onOpenImport={() => setImportOpen(true)}
             onOpenExport={() => handleExportPDF('periodo')}
             onOpenCronogramas={() => setCronogramasState({ open: true, initialId: null })}
@@ -1147,6 +1159,7 @@ function LabSchedulerWorkspace() {
             sectors={sectors}
             categories={categories}
             labs={labs}
+            timeSlots={timeSlots}
             professors={professors}
             disciplines={disciplines}
             turmas={turmas}
@@ -1160,6 +1173,8 @@ function LabSchedulerWorkspace() {
             onDeleteDiscipline={deleteDiscipline}
             onSaveTurma={saveTurma}
             onDeleteTurma={deleteTurma}
+            onSaveTimeSlot={saveTimeSlot}
+            onDeleteTimeSlot={deleteTimeSlot}
           />
         ) : (
           <ScheduleGrid

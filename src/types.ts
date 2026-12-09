@@ -58,6 +58,8 @@ export interface TimeSlot {
   horario: string;
   extra: boolean;
   ordem: number;
+  tipo?: string;
+  curso?: string;
   created_at?: string;
   updated_at?: string;
   updated_by?: string | null;

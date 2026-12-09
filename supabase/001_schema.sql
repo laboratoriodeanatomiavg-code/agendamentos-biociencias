@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS public.time_slots (
   horario text NOT NULL,
   extra boolean NOT NULL DEFAULT false,
   ordem int NOT NULL DEFAULT 0,
+  tipo text NOT NULL DEFAULT 'aula',
+  curso text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by text

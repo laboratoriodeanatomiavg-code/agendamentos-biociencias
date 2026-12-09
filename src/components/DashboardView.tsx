@@ -49,7 +49,7 @@ interface DashboardViewProps {
   onCreateBooking: (date?: string, slotId?: string, labId?: string) => void;
   onQuickStatusChange: (bookingId: string, status: BookingStatus) => void;
   onUpdatePresence: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
-  onOpenGrid: () => void;
+  onOpenGrid: (sectorId?: string, date?: string) => void;
   onOpenCadastros?: () => void;
   onOpenImport: () => void;
   onOpenExport: () => void;
@@ -298,6 +298,157 @@ export function DashboardView({
     return bookings.filter((b) => b.data === sectionDate && b.status !== 'cancelada');
   }, [bookings, sectionDate]);
 
+  // Próximas Aulas do dia (filtrando por data = hoje e horário > hora atual)
+  const proximasAulas = useMemo(() => {
+    const todayISO = getTodayISO();
+    if (sectionDate !== todayISO) return [];
+
+    const now = new Date();
+    const currentMinutes = now.getHours() * 60 + now.getMinutes();
+
+    const activeToday = bookings.filter((b) => b.data === todayISO && b.status !== 'cancelada');
+
+    const parsed = activeToday.map((b) => {
+      const slot = slotById.get(b.time_slot_id);
+      let slotMinutes = 0;
+      if (slot?.horario) {
+        const match = slot.horario.match(/(\d{1,2}):(\d{2})/);
+        if (match) {
+          slotMinutes = parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+        } else {
+          const matchHour = slot.horario.match(/(\d{1,2})/);
+          if (matchHour) {
+            slotMinutes = parseInt(matchHour[1], 10) * 60;
+          }
+        }
+      }
+      return { booking: b, slot, slotMinutes };
+    });
+
+    const future = parsed.filter((item) => item.slotMinutes > currentMinutes);
+    future.sort((a, b) => a.slotMinutes - b.slotMinutes);
+    return future.slice(0, 3);
+  }, [bookings, sectionDate, slotById]);
+
+  // Contagem de aulas do dia agrupadas por setor (status !== cancelada) para navegação rápida
+  const sectorBookingsStats = useMemo(() => {
+    const sectorConfigs = [
+      {
+        key: 'anatomia',
+        name: 'Anatomia',
+        matchKeys: ['anatomia', 'anat'],
+        colorClasses:
+          'bg-orange-100 text-orange-800 border-orange-300 hover:bg-orange-200/90 hover:border-orange-400 active:bg-orange-200',
+      },
+      {
+        key: 'biociencias',
+        name: 'Biociências',
+        matchKeys: ['biociencias', 'bioc'],
+        colorClasses:
+          'bg-teal-100 text-teal-800 border-teal-300 hover:bg-teal-200/90 hover:border-teal-400 active:bg-teal-200',
+      },
+      {
+        key: 'odonto',
+        name: 'Odontologia',
+        matchKeys: ['odonto', 'odontologia', 'odont'],
+        colorClasses:
+          'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300 hover:bg-fuchsia-200/90 hover:border-fuchsia-400 active:bg-fuchsia-200',
+      },
+      {
+        key: 'edfisica',
+        name: 'Educação Física',
+        matchKeys: ['edfisica', 'ed_fisica', 'educacao_fisica', 'educacao fisica', 'educação física', 'ed.fisica', 'ed fis'],
+        colorClasses:
+          'bg-lime-100 text-lime-800 border-lime-300 hover:bg-lime-200/90 hover:border-lime-400 active:bg-lime-200',
+      },
+    ];
+
+    return sectorConfigs.map((cfg) => {
+      // 1. Identificar o setor correspondente na lista de sectors da aplicação
+      const matchedSector = sectors.find((s) => {
+        const sId = (s.id || '').toLowerCase();
+        const sNome = (s.nome || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        return (
+          sId === cfg.key ||
+          cfg.matchKeys.some((k) => {
+            const normKey = k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            return sId.includes(normKey) || sNome.includes(normKey);
+          })
+        );
+      });
+
+      const targetSectorId = matchedSector?.id || cfg.key;
+
+      // 2. Contar reservas com status diferente de 'cancelada' para a data selecionada
+      let count = 0;
+      for (const b of dayBookings) {
+        if (b.status === 'cancelada') continue;
+
+        let matched = false;
+
+        // Correspondência direta por sector_id
+        if (b.sector_id) {
+          if (b.sector_id === targetSectorId || b.sector_id === cfg.key) {
+            matched = true;
+          } else {
+            const bSec = b.sector_id.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            if (cfg.matchKeys.some((k) => bSec.includes(k.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))) {
+              matched = true;
+            }
+          }
+        }
+
+        // Fallback por categoria da reserva
+        if (!matched && b.categoria) {
+          const cat = categoryById.get(b.categoria);
+          if (cat) {
+            if (cat.sector_id === targetSectorId || cat.sector_id === cfg.key) {
+              matched = true;
+            } else {
+              const catSec = (cat.sector_id || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+              if (cfg.matchKeys.some((k) => catSec.includes(k.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))) {
+                matched = true;
+              }
+            }
+          }
+        }
+
+        // Fallback por laboratório da reserva
+        if (!matched && b.lab_id) {
+          const lab = labById.get(b.lab_id);
+          if (lab?.category_id) {
+            const labCat = categoryById.get(lab.category_id);
+            if (labCat) {
+              if (labCat.sector_id === targetSectorId || labCat.sector_id === cfg.key) {
+                matched = true;
+              } else {
+                const labSec = (labCat.sector_id || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                if (cfg.matchKeys.some((k) => labSec.includes(k.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))) {
+                  matched = true;
+                }
+              }
+            }
+          }
+        }
+
+        if (matched) {
+          count++;
+        }
+      }
+
+      return {
+        id: targetSectorId,
+        key: cfg.key,
+        name: cfg.name,
+        count,
+        colorClasses: cfg.colorClasses,
+      };
+    });
+  }, [sectors, dayBookings, categoryById, labById]);
+
   // Total de alunos atendidos no dia
   const totalAlunosHoje = useMemo(() => {
     return dayBookings.reduce((acc, curr) => acc + (curr.qtd_alunos || 0), 0);
@@ -446,90 +597,132 @@ export function DashboardView({
       </div>
 
       {/* KPI Metric Strip */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {/* KPI 1: Aulas Hoje */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        {/* KPI 1: Aulas Hoje com Navegação Rápida por Setor */}
         <div
-          onClick={onOpenGrid}
-          className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs cursor-pointer transition-all duration-200 hover:shadow-md hover:border-slate-300 hover:-translate-y-0.5"
-          title="Clique para ver na grade (Agendamentos)"
+          onClick={() => onOpenGrid('all', sectionDate)}
+          className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-2xs transition-all duration-200 hover:shadow-md hover:border-slate-300 flex flex-col justify-between cursor-pointer"
+          title="Clique no card para ver todas as aulas na Grade, ou selecione um setor abaixo para filtrar"
         >
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>Aulas Hoje</span>
-            <Calendar className="h-4 w-4 text-slate-400" />
+          <div>
+            <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+              <span className="flex items-center gap-1.5">
+                <Calendar className="h-4 w-4 text-slate-400" />
+                <span>Aulas Hoje</span>
+              </span>
+              <span className="text-[11px] font-medium text-slate-400">
+                {formatDateShortPT(sectionDate)}
+              </span>
+            </div>
+
+            <div className="mt-2 flex items-baseline justify-between">
+              <div className="flex items-baseline gap-2">
+                <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
+                  {dayBookings.length}
+                </span>
+                <span className="text-xs font-medium text-slate-500">
+                  {dayBookings.length === 1 ? 'aula agendada' : 'aulas agendadas'}
+                </span>
+              </div>
+              <div className="text-[11px] text-slate-400 hidden sm:block">
+                <span>Total no mês: </span>
+                <span className="font-semibold text-slate-600 tabular-nums">{bookings.length}</span>
+              </div>
+            </div>
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
-              {dayBookings.length}
-            </span>
-            <span className="text-xs text-slate-500">agendadas</span>
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 flex items-center gap-1.5">
-            <span className="text-slate-400">Total no mês:</span>
-            <span className="font-semibold text-slate-700 tabular-nums">{bookings.length}</span>
+
+          {/* Navegação Rápida por Setor com Botões Clicáveis */}
+          <div className="mt-3.5 pt-3 border-t border-slate-100">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                Aulas por setor (Navegação rápida):
+              </span>
+              <span className="text-[10px] text-slate-400 font-medium">
+                Filtrar Grade →
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-1.5">
+              {sectorBookingsStats.map((sec) => (
+                <button
+                  key={sec.key}
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenGrid(sec.id, sectionDate);
+                  }}
+                  className={`inline-flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all hover:brightness-95 active:scale-95 cursor-pointer text-left shadow-2xs ${sec.colorClasses}`}
+                  title={`Ver grade de ${sec.name} (${sec.count} ${sec.count === 1 ? 'aula' : 'aulas'}) para ${formatDateShortPT(sectionDate)}`}
+                >
+                  <span className="truncate">{sec.name}</span>
+                  <span className="shrink-0 font-bold tabular-nums">
+                    ({sec.count} {sec.count === 1 ? 'aula' : 'aulas'})
+                  </span>
+                </button>
+              ))}
+            </div>
           </div>
         </div>
 
-        {/* KPI 2: Taxa de Ocupação */}
-        <div
-          onClick={scrollToCategoryOccupancy}
-          className="rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs cursor-pointer transition-all duration-200 hover:shadow-md hover:border-slate-300 hover:-translate-y-0.5"
-          title="Clique para ir até a Ocupação por Categoria de Laboratório"
-        >
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>Taxa de Ocupação</span>
-            <TrendingUp className="h-4 w-4 text-slate-400" />
-          </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
-              {taxaOcupacaoGeral}%
-            </span>
-            <span className="text-xs text-slate-500">dos slots</span>
-          </div>
-          <div className="mt-2 w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-            <div
-              className={`h-full rounded-full transition-all duration-500 ${
-                taxaOcupacaoGeral > 80
-                  ? 'bg-rose-500'
-                  : taxaOcupacaoGeral > 50
-                  ? 'bg-amber-500'
-                  : 'bg-emerald-500'
-              }`}
-              style={{ width: `${taxaOcupacaoGeral}%` }}
-            />
-          </div>
-        </div>
+        {/* KPI 2: Próximas Aulas (occupies md:col-span-2) */}
+        <div className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-2xs md:col-span-2 flex flex-col justify-between">
+          <div>
+            <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+              <span className="flex items-center gap-1.5">
+                <Clock className="h-4 w-4 text-slate-400" />
+                <span>Próximas Aulas de Hoje</span>
+              </span>
+              <span className="text-[11px] font-medium text-slate-400">
+                {formatDateShortPT(selectedDate)}
+              </span>
+            </div>
 
-        {/* KPI 3: Laboratórios Físicos */}
-        <div
-          onClick={() => {
-            if (isAdmin && onOpenCadastros) {
-              onOpenCadastros();
-            }
-          }}
-          className={`rounded-xl border border-slate-200/80 bg-white p-4 shadow-2xs transition-all duration-200 ${
-            isAdmin
-              ? 'cursor-pointer hover:shadow-md hover:border-slate-300 hover:-translate-y-0.5'
-              : 'cursor-default'
-          }`}
-          title={
-            isAdmin
-              ? 'Clique para gerenciar Cadastros e Estrutura'
-              : 'Laboratórios físicos cadastrados (acesso restrito a administradores)'
-          }
-        >
-          <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-            <span>Laboratórios Físicos</span>
-            <FlaskConical className="h-4 w-4 text-slate-400" />
+            {proximasAulas.length === 0 ? (
+              <div className="mt-3 py-4 text-center">
+                <p className="text-xs font-semibold text-slate-700">Não há mais aulas programadas para hoje.</p>
+                <p className="mt-0.5 text-[11px] text-slate-400">Todas as aulas do dia já ocorreram ou não há registros futuros.</p>
+              </div>
+            ) : (
+              <div className="mt-3 space-y-2">
+                {proximasAulas.map(({ booking, slot }) => {
+                  const sec = sectorById.get(booking.sector_id);
+                  return (
+                    <div
+                      key={booking.id}
+                      onClick={() => onEditBooking(booking)}
+                      className="flex items-center justify-between gap-3 p-2 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer text-xs"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="inline-flex items-center gap-1 rounded bg-white border border-slate-200 px-2 py-0.5 font-bold text-slate-800 tabular-nums shrink-0">
+                          <Clock className="h-3 w-3 text-slate-500" />
+                          {slot?.rotulo || booking.periodo}
+                        </span>
+                        <div className="min-w-0">
+                          <p className="font-bold text-slate-900 truncate">{booking.lab_nome}</p>
+                          <p className="text-[11px] text-slate-500 truncate">{booking.tema || booking.disciplina || 'Sem tema'}</p>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <span className="text-[10px] font-semibold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded">
+                          {sec?.nome || booking.curso || 'Geral'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
-              {labs.filter((l) => l.ativo).length}
-            </span>
-            <span className="text-xs text-slate-500">em 4 setores</span>
-          </div>
-          <div className="mt-2 text-[11px] text-slate-500 flex items-center gap-1.5">
-            <span className="text-slate-400">Cronogramas:</span>
-            <span className="font-semibold text-slate-700 tabular-nums">{cronogramas.length}</span>
+          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
+            <span className="text-slate-400">Listando próximas 3 aulas do dia</span>
+            <button
+              type="button"
+              onClick={() => onOpenGrid('all', selectedDate)}
+              className="text-blue-700 hover:text-blue-900 font-semibold inline-flex items-center gap-1"
+            >
+              <span>Ver Grade Completa</span>
+              <ChevronRight className="h-3 w-3" />
+            </button>
           </div>
         </div>
       </div>

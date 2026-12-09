@@ -13,6 +13,7 @@ import type {
   LabCategory,
   Sector,
   TimeSlot,
+  ShiftId,
   Professor,
   Discipline,
   Turma,
@@ -339,56 +340,50 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         sector_ids: turmaMap.get(t.id) || [],
       }));
 
-      // Sanitização estrita: verde é exclusivo para agendamentos confirmados
+      // Sanitização estrita pela paleta oficial fixa:
+      // Anatomia = orange (Laranja), Biociências = teal (Azul Petróleo), Odonto = fuchsia (Fúcsia), EdFísica = lime (Verde Musgo)
       const sanitizedSectors = fetchedSectors.map((s) => {
         let cor = s.cor;
-        if (s.id === 'edfisica' && (!cor || ['emerald', 'green', 'teal', 'slate', 'stone'].includes(cor))) cor = 'orange';
-        if (s.id === 'anatomia' && (!cor || ['zinc', 'stone', 'emerald', 'teal'].includes(cor))) cor = 'purple';
-        if (s.id === 'biociencias' && (!cor || ['emerald', 'teal', 'slate'].includes(cor))) cor = 'blue';
+        if (s.id === 'anatomia') cor = 'orange';
+        else if (s.id === 'biociencias') cor = 'teal';
+        else if (s.id === 'odonto') cor = 'fuchsia';
+        else if (s.id === 'edfisica') cor = 'lime';
         return { ...s, cor };
       });
 
       const sanitizedCategories = fetchedCategories.map((c) => {
         let cor = c.cor;
-        if (c.id === 'cat-edfisica-11andar' && (!cor || ['emerald', 'green', 'teal', 'slate', 'stone'].includes(cor))) cor = 'orange';
-        if (c.id === 'cat-biociencias-subsolo' && (!cor || ['teal', 'emerald', 'green', 'slate', 'zinc'].includes(cor))) cor = 'cyan';
-        if (c.id === 'cat-biociencias-3andar' && (!cor || ['teal', 'emerald', 'green', 'slate', 'zinc'].includes(cor))) cor = 'blue';
-        if (c.id === 'cat-anatomia' && (!cor || ['zinc', 'stone', 'emerald', 'teal'].includes(cor))) cor = 'purple';
+        if (c.sector_id === 'anatomia' || c.id === 'cat-anatomia') cor = 'orange';
+        else if (c.sector_id === 'biociencias' || c.id.startsWith('cat-biociencias')) cor = 'teal';
+        else if (c.sector_id === 'odonto' || c.id.startsWith('cat-odonto')) cor = 'fuchsia';
+        else if (c.sector_id === 'edfisica' || c.id.startsWith('cat-edfisica')) cor = 'lime';
         return { ...c, cor };
       });
 
       const sanitizedLabs = fetchedLabs.map((l) => {
+        const cat = sanitizedCategories.find((c) => c.id === l.category_id);
+        const secId = cat?.sector_id;
         let cor = l.cor;
-        if (l.category_id === 'cat-edfisica-11andar' && (!cor || ['emerald', 'green', 'teal', 'stone', 'slate', 'zinc'].includes(cor))) cor = 'orange';
-        if (l.category_id === 'cat-biociencias-subsolo' && (!cor || ['teal', 'emerald', 'green', 'slate', 'zinc'].includes(cor))) cor = 'cyan';
-        if (l.category_id === 'cat-biociencias-3andar' && (!cor || ['teal', 'emerald', 'green', 'slate', 'zinc'].includes(cor))) cor = 'blue';
-        if (l.category_id === 'cat-anatomia' && (!cor || ['zinc', 'stone', 'emerald', 'teal'].includes(cor))) cor = 'purple';
+        if (secId === 'anatomia' || l.category_id === 'cat-anatomia') cor = 'orange';
+        else if (secId === 'biociencias' || l.category_id.startsWith('cat-biociencias')) cor = 'teal';
+        else if (secId === 'odonto' || l.category_id.startsWith('cat-odonto')) cor = 'fuchsia';
+        else if (secId === 'edfisica' || l.category_id.startsWith('cat-edfisica')) cor = 'lime';
         return { ...l, cor };
       });
 
-      // Migração automática em segundo plano para persistir as correções no Supabase
+      // Sincronização em segundo plano para persistir a nova paleta oficial no Supabase
       if (supabase) {
-        const hasLegacyGreen =
-          fetchedSectors.some((s) => ['emerald', 'green', 'teal'].includes(s.cor || '')) ||
-          fetchedCategories.some((c) => ['emerald', 'green', 'teal'].includes(c.cor || '')) ||
-          fetchedLabs.some((l) => ['emerald', 'green', 'teal'].includes(l.cor || ''));
-
-        if (hasLegacyGreen) {
-          void (async () => {
-            try {
-              if (!supabase) return;
-              await supabase.from('sectors').update({ cor: 'orange' }).eq('id', 'edfisica').in('cor', ['emerald', 'green', 'teal']);
-              await supabase.from('sectors').update({ cor: 'purple' }).eq('id', 'anatomia').in('cor', ['zinc', 'stone', 'emerald', 'teal']);
-              await supabase.from('lab_categories').update({ cor: 'orange' }).eq('id', 'cat-edfisica-11andar').in('cor', ['emerald', 'green', 'teal']);
-              await supabase.from('lab_categories').update({ cor: 'cyan' }).eq('id', 'cat-biociencias-subsolo').in('cor', ['teal', 'emerald', 'green']);
-              await supabase.from('lab_categories').update({ cor: 'purple' }).eq('id', 'cat-anatomia').in('cor', ['zinc', 'stone', 'emerald', 'teal']);
-              await supabase.from('labs').update({ cor: 'orange' }).eq('category_id', 'cat-edfisica-11andar').in('cor', ['emerald', 'green', 'teal']);
-              await supabase.from('labs').update({ cor: 'cyan' }).eq('category_id', 'cat-biociencias-subsolo').in('cor', ['teal', 'emerald', 'green']);
-            } catch (syncErr) {
-              console.warn('Sync de cores em segundo plano:', syncErr);
-            }
-          })();
-        }
+        void (async () => {
+          try {
+            if (!supabase) return;
+            await supabase.from('sectors').update({ cor: 'orange' }).eq('id', 'anatomia');
+            await supabase.from('sectors').update({ cor: 'teal' }).eq('id', 'biociencias');
+            await supabase.from('sectors').update({ cor: 'fuchsia' }).eq('id', 'odonto');
+            await supabase.from('sectors').update({ cor: 'lime' }).eq('id', 'edfisica');
+          } catch (syncErr) {
+            console.warn('Sync de cores oficiais:', syncErr);
+          }
+        })();
       }
 
       setSectors(sanitizedSectors);
@@ -1080,5 +1075,46 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     markNotificationRead,
     markAllNotificationsRead,
     deleteNotification,
+    saveTimeSlot: useCallback(
+      async (
+        input: {
+          shift: ShiftId;
+          rotulo: string;
+          horario: string;
+          extra: boolean;
+          tipo: string;
+          curso: string;
+        },
+        existingId?: string
+      ): Promise<TimeSlot> => {
+        if (!supabase) throw new Error('Supabase não configurado.');
+        const slotId = existingId || `slot-${input.shift}-${Date.now().toString(36)}`;
+        const payload = {
+          id: slotId,
+          shift: input.shift,
+          rotulo: input.rotulo,
+          horario: input.horario,
+          extra: input.extra,
+          tipo: input.tipo || 'aula',
+          curso: input.curso || null,
+          ordem: timeSlots.length + 1,
+          updated_by: sessionUser?.nome || 'sistema',
+        };
+        const { data, error } = existingId
+          ? await supabase.from('time_slots').update(payload).eq('id', existingId).select('*').single()
+          : await supabase.from('time_slots').insert(payload).select('*').single();
+        if (error) throw new Error(error.message);
+        const saved = data as TimeSlot;
+        setTimeSlots((prev) => upsertById(prev, saved, (a, b) => a.ordem - b.ordem));
+        return saved;
+      },
+      [sessionUser?.nome, timeSlots.length]
+    ),
+    deleteTimeSlot: useCallback(async (id: string): Promise<void> => {
+      if (!supabase) throw new Error('Supabase não configurado.');
+      const { error } = await supabase.from('time_slots').delete().eq('id', id);
+      if (error) throw new Error(error.message);
+      setTimeSlots((prev) => prev.filter((t) => t.id !== id));
+    }, []),
   };
 }

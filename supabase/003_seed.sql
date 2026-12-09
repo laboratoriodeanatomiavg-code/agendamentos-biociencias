@@ -75,14 +75,18 @@ VALUES
 ON CONFLICT (id) DO NOTHING;
 
 -- 4. Turnos / Horários
-INSERT INTO public.time_slots (id, shift, rotulo, horario, extra, ordem, updated_by)
+INSERT INTO public.time_slots (id, shift, rotulo, horario, extra, ordem, tipo, curso, updated_by)
 VALUES
-  ('slot-manha-0800', 'manha', '8:00', '8:00', false, 1, 'seed'),
-  ('slot-manha-1200', 'manha', 'Extra — 12:00', '12:00', true, 2, 'seed'),
-  ('slot-tarde-1400', 'tarde', '14:00', '14:00', false, 3, 'seed'),
-  ('slot-noite-1900', 'noite', '19:00', '19:00', false, 4, 'seed'),
-  ('slot-noite-1800', 'noite', 'Extra — 18:00', '18:00', true, 5, 'seed')
-ON CONFLICT (id) DO NOTHING;
+  ('slot-manha-0800', 'manha', '8:00', '8:00', false, 1, 'aula', NULL, 'seed'),
+  ('slot-manha-1200', 'manha', 'Extra — 12:00', '12:00', true, 2, 'aula', NULL, 'seed'),
+  ('slot-tarde-1400', 'tarde', '14:00', '14:00', false, 3, 'aula', NULL, 'seed'),
+  ('slot-noite-1900', 'noite', '19:00', '19:00', false, 4, 'aula', NULL, 'seed'),
+  ('slot-noite-1800', 'noite', 'Extra — 18:00', '18:00', true, 5, 'aula', NULL, 'seed'),
+  ('slot-estudo-medicina-1', 'manha', '11:30 às 13:30', '11:30 - 13:30', true, 10, 'monitoria', 'Medicina', 'seed'),
+  ('slot-estudo-odonto-1', 'tarde', '13:00 às 17:00', '13:00 - 17:00', true, 11, 'monitoria', 'Odontologia', 'seed'),
+  ('slot-estudo-medicina-2', 'tarde', '17:00 às 18:30', '17:00 - 18:30', true, 12, 'monitoria', 'Medicina', 'seed')
+ON CONFLICT (id) DO UPDATE 
+SET tipo = EXCLUDED.tipo, curso = EXCLUDED.curso, rotulo = EXCLUDED.rotulo, horario = EXCLUDED.horario;
 
 -- 5. Configuração inicial (preserva alterações existentes do admin)
 INSERT INTO public.app_settings (chave, valor, updated_by)
