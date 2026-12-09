@@ -337,29 +337,25 @@ export function DashboardView({
         key: 'anatomia',
         name: 'Anatomia',
         matchKeys: ['anatomia', 'anat'],
-        colorClasses:
-          'bg-orange-100 text-orange-800 border-orange-300 hover:bg-orange-200/90 hover:border-orange-400 active:bg-orange-200',
+        colorClasses: 'bg-orange-500 text-white hover:bg-orange-600',
       },
       {
         key: 'biociencias',
         name: 'Biociências',
         matchKeys: ['biociencias', 'bioc'],
-        colorClasses:
-          'bg-teal-100 text-teal-800 border-teal-300 hover:bg-teal-200/90 hover:border-teal-400 active:bg-teal-200',
+        colorClasses: 'bg-teal-500 text-white hover:bg-teal-600',
       },
       {
         key: 'odonto',
         name: 'Odontologia',
         matchKeys: ['odonto', 'odontologia', 'odont'],
-        colorClasses:
-          'bg-fuchsia-100 text-fuchsia-800 border-fuchsia-300 hover:bg-fuchsia-200/90 hover:border-fuchsia-400 active:bg-fuchsia-200',
+        colorClasses: 'bg-fuchsia-600 text-white hover:bg-fuchsia-700',
       },
       {
         key: 'edfisica',
         name: 'Educação Física',
         matchKeys: ['edfisica', 'ed_fisica', 'educacao_fisica', 'educacao fisica', 'educação física', 'ed.fisica', 'ed fis'],
-        colorClasses:
-          'bg-lime-100 text-lime-800 border-lime-300 hover:bg-lime-200/90 hover:border-lime-400 active:bg-lime-200',
+        colorClasses: 'bg-lime-600 text-white hover:bg-lime-700',
       },
     ];
 
@@ -651,13 +647,14 @@ export function DashboardView({
                     e.stopPropagation();
                     onOpenGrid(sec.id, sectionDate);
                   }}
-                  className={`inline-flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-all hover:brightness-95 active:scale-95 cursor-pointer text-left shadow-2xs ${sec.colorClasses}`}
+                  className={`inline-flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition-all hover:shadow hover:brightness-105 active:scale-95 cursor-pointer text-left ${sec.colorClasses}`}
                   title={`Ver grade de ${sec.name} (${sec.count} ${sec.count === 1 ? 'aula' : 'aulas'}) para ${formatDateShortPT(sectionDate)}`}
                 >
-                  <span className="truncate">{sec.name}</span>
-                  <span className="shrink-0 font-bold tabular-nums">
-                    ({sec.count} {sec.count === 1 ? 'aula' : 'aulas'})
-                  </span>
+                  <div className="flex items-center gap-1 min-w-0">
+                    <span className="truncate">{sec.name}</span>
+                    <span className="shrink-0 font-bold tabular-nums">({sec.count})</span>
+                  </div>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-80" />
                 </button>
               ))}
             </div>
