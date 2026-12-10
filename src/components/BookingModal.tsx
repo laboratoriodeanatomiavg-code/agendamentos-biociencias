@@ -138,6 +138,11 @@ export function BookingModal({
     [categories]
   );
 
+  const sectorById = useMemo(
+    () => new Map(sectors.map((s) => [s.id, s])),
+    [sectors]
+  );
+
   const [data, setData] = useState('');
   const [timeSlotId, setTimeSlotId] = useState('');
   const [labId, setLabId] = useState('');
@@ -153,7 +158,10 @@ export function BookingModal({
   const [materiaisText, setMateriaisText] = useState('');
   const [cronogramaId, setCronogramaId] = useState('');
 
-  const [bookingSectorId, setBookingSectorId] = useState(sectors[0]?.id || 'anatomia');
+  // bookingSectorId can be 'all' (Todos os Setores) or a specific sector ID
+  const [bookingSectorId, setBookingSectorId] = useState<string>(
+    presetSectorId && presetSectorId !== 'all' ? presetSectorId : 'all'
+  );
 
   const [saving, setSaving] = useState(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
@@ -236,12 +244,10 @@ export function BookingModal({
 
     setConflictState(null);
 
-    let initialLabId = '';
     if (initialBooking) {
       setData(initialBooking.data);
       setTimeSlotId(initialBooking.time_slot_id);
-      initialLabId = initialBooking.lab_id;
-      setLabId(initialLabId);
+      setLabId(initialBooking.lab_id);
       setDisciplina(initialBooking.disciplina);
       setProfessor(initialBooking.professor);
       setCurso(initialBooking.curso);
@@ -253,15 +259,16 @@ export function BookingModal({
       setObservacoes(initialBooking.observacoes || '');
       setMateriaisText((initialBooking.materiais || []).join(', '));
       setCronogramaId(initialBooking.cronograma_id || '');
+
+      const foundLab = labs.find((l) => l.id === initialBooking.lab_id);
+      const cat = foundLab ? categoryById.get(foundLab.category_id) : undefined;
+      setBookingSectorId(initialBooking.sector_id || cat?.sector_id || 'all');
     } else {
-      const defaultLab =
-        labs.find((l) => l.id === presetLabId) || labs.find((l) => l.ativo) || labs[0];
       const defaultSlot =
         timeSlots.find((t) => t.id === presetSlotId) || timeSlots[0];
       setData(presetDate || new Date().toISOString().slice(0, 10));
       setTimeSlotId(defaultSlot?.id || '');
-      initialLabId = defaultLab?.id || '';
-      setLabId(initialLabId);
+
       setDisciplina('');
       setProfessor('');
       setCurso('');
@@ -273,77 +280,137 @@ export function BookingModal({
       setObservacoes('');
       setMateriaisText('');
       setCronogramaId('');
-    }
 
-    if (initialLabId) {
-      const lab = labs.find(l => l.id === initialLabId);
-      if (lab) {
-        const cat = categoryById.get(lab.category_id);
-        if (cat?.sector_id) {
-          setBookingSectorId(cat.sector_id);
-        }
+      if (presetLabId) {
+        setLabId(presetLabId);
+        const lab = labs.find((l) => l.id === presetLabId);
+        const cat = lab ? categoryById.get(lab.category_id) : undefined;
+        setBookingSectorId(cat?.sector_id || (presetSectorId && presetSectorId !== 'all' ? presetSectorId : 'all'));
+      } else if (presetSectorId && presetSectorId !== 'all') {
+        setBookingSectorId(presetSectorId);
+        const firstLabInSector = labs.find((l) => {
+          if (!l.ativo) return false;
+          const cat = categoryById.get(l.category_id);
+          return cat?.sector_id === presetSectorId;
+        });
+        setLabId(firstLabInSector?.id || '');
+      } else {
+        // Modo Todos os Laboratórios / Todos os Setores
+        setBookingSectorId('all');
+        setLabId('');
       }
-    } else if (presetLabId) {
-      const lab = labs.find(l => l.id === presetLabId);
-      if (lab) {
-        const cat = categoryById.get(lab.category_id);
-        if (cat?.sector_id) {
-          setBookingSectorId(cat.sector_id);
-        }
-      }
-    } else if (presetSectorId) {
-      setBookingSectorId(presetSectorId);
-    } else if (sectors[0]) {
-      setBookingSectorId(sectors[0].id);
     }
   }, [open, initialBooking, isDuplicateMode, labs, presetDate, presetLabId, presetSectorId, presetSlotId, timeSlots, categoryById, sectors]);
 
-  // Atualizar setor e opções dependentes quando o laboratório for alterado
-  useEffect(() => {
-    if (!open || !labId) return;
-    const lab = labs.find(l => l.id === labId);
-    if (lab) {
-      const cat = categoryById.get(lab.category_id);
-      if (cat?.sector_id) {
-        setBookingSectorId(cat.sector_id);
+  const handleSectorChange = (newSec: string) => {
+    setBookingSectorId(newSec);
+    if (newSec !== 'all') {
+      const currentLab = labs.find((l) => l.id === labId);
+      const currentCat = currentLab ? categoryById.get(currentLab.category_id) : undefined;
+      if (!currentCat || currentCat.sector_id !== newSec) {
+        const firstInSec = labs.find((l) => {
+          if (!l.ativo) return false;
+          const c = categoryById.get(l.category_id);
+          return c?.sector_id === newSec;
+        });
+        setLabId(firstInSec?.id || '');
       }
     }
-  }, [labId, labs, categoryById, open]);
+  };
 
-  const sectorLabs = useMemo(() => {
+  const handleLabChange = (newLabId: string) => {
+    setLabId(newLabId);
+    if (newLabId) {
+      const chosen = labs.find((l) => l.id === newLabId);
+      if (chosen) {
+        const cat = categoryById.get(chosen.category_id);
+        if (cat?.sector_id && bookingSectorId !== 'all' && bookingSectorId !== cat.sector_id) {
+          setBookingSectorId(cat.sector_id);
+        }
+      }
+    }
+  };
+
+  const availableLabs = useMemo(() => {
     return labs.filter((l) => {
       if (!l.ativo && l.id !== labId) return false;
+      if (bookingSectorId === 'all') return true;
       const cat = categoryById.get(l.category_id);
       return cat?.sector_id === bookingSectorId;
     });
   }, [labs, categoryById, bookingSectorId, labId]);
 
+  const labsBySector = useMemo(() => {
+    const list: { sector: Sector; labs: Lab[] }[] = [];
+    const secMap = new Map<string, { sector: Sector; labs: Lab[] }>();
+    for (const sec of sectors) {
+      const entry = { sector: sec, labs: [] as Lab[] };
+      secMap.set(sec.id, entry);
+      list.push(entry);
+    }
+    for (const lab of availableLabs) {
+      const cat = categoryById.get(lab.category_id);
+      const secId = cat?.sector_id;
+      if (secId && secMap.has(secId)) {
+        secMap.get(secId)!.labs.push(lab);
+      } else {
+        let uncategorized = secMap.get('outros');
+        if (!uncategorized) {
+          uncategorized = {
+            sector: { id: 'outros', nome: 'Outros Laboratórios', subtitulo: '', cor: 'gray', ordem: 999 },
+            labs: [],
+          };
+          secMap.set('outros', uncategorized);
+          list.push(uncategorized);
+        }
+        uncategorized.labs.push(lab);
+      }
+    }
+    return list.filter((g) => g.labs.length > 0);
+  }, [sectors, availableLabs, categoryById]);
+
   const selectedLab = useMemo(() => labs.find((l) => l.id === labId), [labs, labId]);
   const selectedCategory = selectedLab ? categoryById.get(selectedLab.category_id) : undefined;
-  const activeSectorId = selectedCategory?.sector_id || bookingSectorId;
+  const activeSectorId = selectedCategory?.sector_id || (bookingSectorId !== 'all' ? bookingSectorId : undefined);
+  const selectedSector = useMemo(() => {
+    if (activeSectorId) {
+      return sectorById.get(activeSectorId);
+    }
+    return undefined;
+  }, [activeSectorId, sectorById]);
 
   const getOptionsFor = (tipo: CatalogItemType) =>
     localCatalogItems
-      .filter((i) => i.tipo === tipo && (!i.sector_id || i.sector_id === bookingSectorId))
+      .filter((i) => {
+        if (i.tipo !== tipo) return false;
+        if (!activeSectorId) return true;
+        return !i.sector_id || i.sector_id === activeSectorId;
+      })
       .map((i) => i.valor);
 
   const professorOptions = useMemo(() => {
     return professors
-      .filter((p) => !p.sector_ids || p.sector_ids.length === 0 || p.sector_ids.includes(bookingSectorId))
+      .filter((p) => {
+        if (!activeSectorId) return true;
+        return !p.sector_ids || p.sector_ids.length === 0 || p.sector_ids.includes(activeSectorId);
+      })
       .map((p) => p.name)
       .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-  }, [professors, bookingSectorId]);
+  }, [professors, activeSectorId]);
 
   const disciplineOptions = useMemo(() => {
     return disciplines
-      .filter((d) => !d.sector_ids || d.sector_ids.length === 0 || d.sector_ids.includes(bookingSectorId))
+      .filter((d) => {
+        if (!activeSectorId) return true;
+        return !d.sector_ids || d.sector_ids.length === 0 || d.sector_ids.includes(activeSectorId);
+      })
       .map((d) => d.name)
       .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-  }, [disciplines, bookingSectorId]);
-  const courseOptions = useMemo(() => getOptionsFor('curso'), [localCatalogItems, bookingSectorId]);
-  const turmaOptions = useMemo(() => getOptionsFor('turma'), [localCatalogItems, bookingSectorId]);
-  const themeOptions = useMemo(() => getOptionsFor('conteudo'), [localCatalogItems, bookingSectorId]);
-  const materialOptions = useMemo(() => getOptionsFor('material'), [localCatalogItems, bookingSectorId]);
+  }, [disciplines, activeSectorId]);
+  const courseOptions = useMemo(() => getOptionsFor('curso'), [localCatalogItems, activeSectorId]);
+  const turmaOptions = useMemo(() => getOptionsFor('turma'), [localCatalogItems, activeSectorId]);
+  const themeOptions = useMemo(() => getOptionsFor('conteudo'), [localCatalogItems, activeSectorId]);
+  const materialOptions = useMemo(() => getOptionsFor('material'), [localCatalogItems, activeSectorId]);
 
   const submitWithLab = async (targetLabId: string) => {
     const targetLab = labs.find((l) => l.id === targetLabId);
@@ -455,15 +522,36 @@ export function BookingModal({
       <div className="flex max-h-[85vh] supports-[max-height:85dvh]:max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
         <div className="shrink-0 flex items-start justify-between gap-3 border-b border-slate-100 bg-white px-5 py-4 sm:px-6">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              {isEditing
-                ? 'Editar Agendamento'
-                : isDuplicateMode
-                  ? 'Duplicar Agendamento'
-                  : 'Novo Agendamento'}
-            </p>
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                {isEditing
+                  ? 'Editar Agendamento'
+                  : isDuplicateMode
+                    ? 'Duplicar Agendamento'
+                    : 'Novo Agendamento'}
+              </p>
+              {selectedSector && (
+                <span
+                  className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border ${
+                    selectedSector.id === 'anatomia'
+                      ? 'bg-orange-50 text-orange-700 border-orange-200'
+                      : selectedSector.id === 'biociencias'
+                      ? 'bg-teal-50 text-teal-700 border-teal-200'
+                      : selectedSector.id === 'odonto'
+                      ? 'bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200'
+                      : selectedSector.id === 'edfisica'
+                      ? 'bg-lime-50 text-lime-800 border-lime-300'
+                      : 'bg-slate-100 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  {selectedSector.nome}
+                </span>
+              )}
+            </div>
             <h2 className="mt-0.5 text-lg font-bold text-slate-900">
-              {selectedLab ? selectedLab.nome : 'Selecione o laboratório'}
+              {selectedLab
+                ? `${selectedLab.nome}${selectedCategory ? ` · ${selectedCategory.nome}` : ''}`
+                : 'Selecione o laboratório'}
             </h2>
           </div>
 
@@ -516,7 +604,7 @@ export function BookingModal({
             )}
           </div>
         )}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700">Data</label>
               <input
@@ -545,22 +633,54 @@ export function BookingModal({
               </select>
             </div>
             <div>
+              <label className="block text-xs font-semibold text-slate-700">Setor</label>
+              <select
+                disabled={!canEdit}
+                value={bookingSectorId}
+                onChange={(e) => handleSectorChange(e.target.value)}
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50 font-medium"
+              >
+                <option value="all">Todos os Setores (Todos os Labs)</option>
+                {sectors.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.nome}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
               <label className="block text-xs font-semibold text-slate-700">Laboratório</label>
               <select
                 required
                 disabled={!canEdit}
                 value={labId}
-                onChange={(e) => setLabId(e.target.value)}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+                onChange={(e) => handleLabChange(e.target.value)}
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50 font-medium"
               >
-                {sectorLabs.length === 0 ? (
-                  <option value="">Nenhum laboratório neste setor</option>
+                <option value="">Selecione o laboratório...</option>
+                {bookingSectorId === 'all' ? (
+                  labsBySector.map((group) => (
+                    <optgroup key={group.sector.id} label={`Setor: ${group.sector.nome}`}>
+                      {group.labs.map((lab) => {
+                        const cat = categoryById.get(lab.category_id);
+                        return (
+                          <option key={lab.id} value={lab.id}>
+                            {lab.nome} {cat?.nome ? `(${cat.nome})` : ''}
+                          </option>
+                        );
+                      })}
+                    </optgroup>
+                  ))
+                ) : availableLabs.length === 0 ? (
+                  <option value="" disabled>
+                    Nenhum laboratório cadastrado neste setor
+                  </option>
                 ) : (
-                  sectorLabs.map((lab) => {
+                  availableLabs.map((lab) => {
                     const cat = categoryById.get(lab.category_id);
                     return (
                       <option key={lab.id} value={lab.id}>
-                        {lab.nome} ({cat?.nome || ''})
+                        {lab.nome} {cat?.nome ? `(${cat.nome})` : ''}
                       </option>
                     );
                   })

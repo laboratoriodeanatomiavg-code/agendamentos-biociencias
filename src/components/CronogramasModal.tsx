@@ -1,12 +1,16 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowDownAZ,
   CalendarPlus,
   Download,
   ExternalLink,
   FileSpreadsheet,
   FileUp,
   Loader2,
+  Pencil,
   Plus,
+  Save,
+  Search,
   Trash2,
   X,
 } from 'lucide-react';
@@ -56,6 +60,7 @@ export function CronogramasModal({
 }: CronogramasModalProps) {
   const { showToast } = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const editFileInputRef = useRef<HTMLInputElement>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(initialCronogramaId || null);
   const [showNewForm, setShowNewForm] = useState(false);
@@ -72,25 +77,89 @@ export function CronogramasModal({
   const [file, setFile] = useState<File | null>(null);
   const [uploading, setUploading] = useState(false);
 
+  // Modo de edição de cronograma existente
+  const [isEditing, setIsEditing] = useState(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editTitulo, setEditTitulo] = useState('');
+  const [editSectorId, setEditSectorId] = useState(sectors[0]?.id || 'anatomia');
+  const [editDisciplina, setEditDisciplina] = useState('');
+  const [editCurso, setEditCurso] = useState('');
+  const [editProfessor, setEditProfessor] = useState('');
+  const [editTurma, setEditTurma] = useState('');
+  const [editPeriodoAcademico, setEditPeriodoAcademico] = useState('');
+  const [editDescricao, setEditDescricao] = useState('');
+  const [editFile, setEditFile] = useState<File | null>(null);
+  const [editRemoveFile, setEditRemoveFile] = useState(false);
+  const [syncLinkedBookings, setSyncLinkedBookings] = useState(true);
+
+  // Edição / criação de aula individual do cronograma
+  const [lessonModal, setLessonModal] = useState<{
+    open: boolean;
+    isNew: boolean;
+    lessonId?: string;
+    ordem: number;
+    tema: string;
+    data: string;
+    slot_id: string;
+    lab_id: string;
+    professor: string;
+    turma: string;
+    disciplina: string;
+    observacoes: string;
+  } | null>(null);
+  const [savingLesson, setSavingLesson] = useState(false);
+  const [deleteLessonTarget, setDeleteLessonTarget] = useState<CronogramaLesson | null>(null);
+
   // Exclusão com opção de manter ou excluir agendamentos vinculados
   const [deleteTarget, setDeleteTarget] = useState<Cronograma | null>(null);
   const [deleteLinkedBookings, setDeleteLinkedBookings] = useState(false);
   const [openingFileId, setOpeningFileId] = useState<string | null>(null);
+
+  // Busca / filtro na lista
+  const [filterText, setFilterText] = useState('');
+
+  // Ordenação alfabética pelo título ou nome do arquivo (A-Z)
+  const sortedCronogramas = useMemo(() => {
+    return [...cronogramas].sort((a, b) => {
+      const nameA = (a.titulo || a.arquivo_nome || '').trim();
+      const nameB = (b.titulo || b.arquivo_nome || '').trim();
+      const cmp = nameA.localeCompare(nameB, 'pt-BR', { sensitivity: 'base', numeric: true });
+      if (cmp !== 0) return cmp;
+      return (a.arquivo_nome || '').trim().localeCompare((b.arquivo_nome || '').trim(), 'pt-BR', {
+        sensitivity: 'base',
+        numeric: true,
+      });
+    });
+  }, [cronogramas]);
+
+  const filteredCronogramas = useMemo(() => {
+    if (!filterText.trim()) return sortedCronogramas;
+    const q = filterText.toLowerCase().trim();
+    return sortedCronogramas.filter((c) => {
+      const matchTitulo = c.titulo?.toLowerCase().includes(q);
+      const matchArquivo = c.arquivo_nome?.toLowerCase().includes(q);
+      const matchDisciplina = c.disciplina?.toLowerCase().includes(q);
+      const matchProfessor = c.professor?.toLowerCase().includes(q);
+      const matchTurma = c.turma?.toLowerCase().includes(q);
+      return matchTitulo || matchArquivo || matchDisciplina || matchProfessor || matchTurma;
+    });
+  }, [sortedCronogramas, filterText]);
 
   React.useEffect(() => {
     if (open) {
       if (initialCronogramaId) {
         setSelectedId(initialCronogramaId);
         setShowNewForm(false);
-      } else if (!selectedId && cronogramas[0]) {
-        setSelectedId(cronogramas[0].id);
+        setIsEditing(false);
+      } else if (!selectedId && sortedCronogramas[0]) {
+        setSelectedId(sortedCronogramas[0].id);
       }
     }
-  }, [open, initialCronogramaId, cronogramas, selectedId]);
+  }, [open, initialCronogramaId, sortedCronogramas, selectedId]);
 
   const activeCronograma = useMemo(
-    () => cronogramas.find((c) => c.id === selectedId) || null,
-    [cronogramas, selectedId]
+    () => sortedCronogramas.find((c) => c.id === selectedId) || null,
+    [sortedCronogramas, selectedId]
   );
 
   const activeLessons = useMemo(
@@ -119,6 +188,18 @@ export function CronogramasModal({
     if (!titulo.trim()) {
       setTitulo(f.name.replace(/\.[^.]+$/, ''));
     }
+  };
+
+  const handleEditFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    if (f.size > MAX_UPLOAD_BYTES) {
+      showToast('error', 'Arquivo muito grande', 'O tamanho máximo permitido é 10 MB.');
+      e.target.value = '';
+      return;
+    }
+    setEditFile(f);
+    setEditRemoveFile(false);
   };
 
   const getContentType = (f: File) => {
@@ -189,6 +270,7 @@ export function CronogramasModal({
       setDescricao('');
       setFile(null);
       setShowNewForm(false);
+      setIsEditing(false);
       await onRefreshAll();
       setSelectedId((inserted as Cronograma).id);
       showToast('success', 'Cronograma salvo no banco');
@@ -196,6 +278,247 @@ export function CronogramasModal({
       showToast('error', 'Erro ao enviar cronograma', err instanceof Error ? err.message : '');
     } finally {
       setUploading(false);
+    }
+  };
+
+  const handleStartEdit = (crono: Cronograma) => {
+    setEditTitulo(crono.titulo || '');
+    setEditSectorId(crono.sector_id || sectors[0]?.id || 'anatomia');
+    setEditDisciplina(crono.disciplina || '');
+    setEditCurso(crono.curso || '');
+    setEditProfessor(crono.professor || '');
+    setEditTurma(crono.turma || '');
+    setEditPeriodoAcademico(crono.periodo_academico || '');
+    setEditDescricao(crono.descricao || '');
+    setEditFile(null);
+    setEditRemoveFile(false);
+    setSyncLinkedBookings(true);
+    if (editFileInputRef.current) {
+      editFileInputRef.current.value = '';
+    }
+    setIsEditing(true);
+    setShowNewForm(false);
+  };
+
+  const handleUpdateCronograma = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !canEdit || !activeCronograma || !editTitulo.trim()) return;
+
+    setSavingEdit(true);
+    let uploadedPath: string | null = null;
+    try {
+      if (editFile) {
+        const safeName = editFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        uploadedPath = `${editSectorId}/${Date.now()}_${safeName}`;
+        const { error: uploadErr } = await supabase.storage
+          .from('cronogramas')
+          .upload(uploadedPath, editFile, {
+            contentType: getContentType(editFile),
+            upsert: false,
+          });
+        if (uploadErr) throw new Error(uploadErr.message);
+
+        // Se já existia arquivo anterior no Storage, remove
+        if (activeCronograma.arquivo_path) {
+          try {
+            await supabase.storage.from('cronogramas').remove([activeCronograma.arquivo_path]);
+          } catch {
+            // ignore
+          }
+        }
+      } else if (editRemoveFile && activeCronograma.arquivo_path) {
+        try {
+          await supabase.storage.from('cronogramas').remove([activeCronograma.arquivo_path]);
+        } catch {
+          // ignore
+        }
+      }
+
+      const updatePayload: Record<string, unknown> = {
+        titulo: editTitulo.trim(),
+        sector_id: editSectorId,
+        disciplina: editDisciplina.trim(),
+        curso: editCurso.trim(),
+        professor: editProfessor.trim(),
+        turma: editTurma.trim(),
+        periodo_academico: editPeriodoAcademico.trim(),
+        descricao: editDescricao.trim(),
+        updated_by: actorName,
+        updated_at: new Date().toISOString(),
+      };
+
+      if (editFile && uploadedPath) {
+        updatePayload.arquivo_path = uploadedPath;
+        updatePayload.arquivo_nome = editFile.name;
+        updatePayload.arquivo_tipo = getContentType(editFile);
+        updatePayload.arquivo_tamanho = editFile.size;
+      } else if (editRemoveFile) {
+        updatePayload.arquivo_path = null;
+        updatePayload.arquivo_nome = null;
+        updatePayload.arquivo_tipo = null;
+        updatePayload.arquivo_tamanho = null;
+      }
+
+      const { error: updateErr } = await supabase
+        .from('cronogramas')
+        .update(updatePayload)
+        .eq('id', activeCronograma.id);
+
+      if (updateErr) throw new Error(updateErr.message);
+
+      // Sincroniza agendamentos da grade vinculados a este cronograma
+      if (syncLinkedBookings) {
+        const bookingUpdates: Record<string, unknown> = {
+          updated_by: actorName,
+          updated_at: new Date().toISOString(),
+        };
+        if (editDisciplina.trim()) bookingUpdates.disciplina = editDisciplina.trim();
+        if (editProfessor.trim()) bookingUpdates.professor = editProfessor.trim();
+        if (editCurso.trim()) bookingUpdates.curso = editCurso.trim();
+        if (editTurma.trim()) bookingUpdates.turma = editTurma.trim();
+        if (editPeriodoAcademico.trim()) bookingUpdates.periodo_academico = editPeriodoAcademico.trim();
+        if (editSectorId) bookingUpdates.sector_id = editSectorId;
+
+        await supabase
+          .from('bookings')
+          .update(bookingUpdates)
+          .eq('cronograma_id', activeCronograma.id);
+
+        const lessonUpdates: Record<string, unknown> = {
+          updated_by: actorName,
+          updated_at: new Date().toISOString(),
+        };
+        if (editDisciplina.trim()) lessonUpdates.disciplina = editDisciplina.trim();
+        if (editProfessor.trim()) lessonUpdates.professor = editProfessor.trim();
+        if (editTurma.trim()) lessonUpdates.turma = editTurma.trim();
+
+        await supabase
+          .from('cronograma_lessons')
+          .update(lessonUpdates)
+          .eq('cronograma_id', activeCronograma.id);
+      }
+
+      setIsEditing(false);
+      setEditFile(null);
+      setEditRemoveFile(false);
+      await onRefreshAll();
+      showToast('success', 'Cronograma atualizado', 'As alterações foram salvas com sucesso.');
+    } catch (err) {
+      if (uploadedPath) {
+        try {
+          await supabase.storage.from('cronogramas').remove([uploadedPath]);
+        } catch {
+          // ignore
+        }
+      }
+      showToast('error', 'Erro ao atualizar cronograma', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const handleStartEditLesson = (lesson: CronogramaLesson) => {
+    setLessonModal({
+      open: true,
+      isNew: false,
+      lessonId: lesson.id,
+      ordem: lesson.ordem || 1,
+      tema: lesson.tema || '',
+      data: lesson.data || '',
+      slot_id: lesson.slot_id || timeSlots[0]?.id || '',
+      lab_id: lesson.lab_id || labs[0]?.id || '',
+      professor: lesson.professor || activeCronograma?.professor || '',
+      turma: lesson.turma || activeCronograma?.turma || '',
+      disciplina: lesson.disciplina || activeCronograma?.disciplina || '',
+      observacoes: lesson.observacoes || '',
+    });
+  };
+
+  const handleStartAddLesson = () => {
+    const nextOrdem =
+      activeLessons.length > 0
+        ? Math.max(...activeLessons.map((l) => l.ordem || 0)) + 1
+        : 1;
+    setLessonModal({
+      open: true,
+      isNew: true,
+      ordem: nextOrdem,
+      tema: '',
+      data: '',
+      slot_id: timeSlots[0]?.id || '',
+      lab_id: labs[0]?.id || '',
+      professor: activeCronograma?.professor || '',
+      turma: activeCronograma?.turma || '',
+      disciplina: activeCronograma?.disciplina || '',
+      observacoes: '',
+    });
+  };
+
+  const handleSaveLesson = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!supabase || !canEdit || !lessonModal || !activeCronograma) return;
+    setSavingLesson(true);
+    try {
+      if (lessonModal.isNew) {
+        const { error } = await supabase.from('cronograma_lessons').insert({
+          cronograma_id: activeCronograma.id,
+          ordem: lessonModal.ordem,
+          tema: lessonModal.tema.trim(),
+          data: lessonModal.data || null,
+          slot_id: lessonModal.slot_id || null,
+          lab_id: lessonModal.lab_id || null,
+          professor: lessonModal.professor.trim(),
+          turma: lessonModal.turma.trim(),
+          disciplina: lessonModal.disciplina.trim(),
+          observacoes: lessonModal.observacoes.trim(),
+          materiais: [],
+          booking_id: null,
+          updated_by: actorName,
+        });
+        if (error) throw new Error(error.message);
+        showToast('success', 'Aula adicionada ao cronograma');
+      } else if (lessonModal.lessonId) {
+        const { error } = await supabase
+          .from('cronograma_lessons')
+          .update({
+            ordem: lessonModal.ordem,
+            tema: lessonModal.tema.trim(),
+            data: lessonModal.data || null,
+            slot_id: lessonModal.slot_id || null,
+            lab_id: lessonModal.lab_id || null,
+            professor: lessonModal.professor.trim(),
+            turma: lessonModal.turma.trim(),
+            disciplina: lessonModal.disciplina.trim(),
+            observacoes: lessonModal.observacoes.trim(),
+            updated_by: actorName,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', lessonModal.lessonId);
+        if (error) throw new Error(error.message);
+        showToast('success', 'Aula do cronograma atualizada');
+      }
+      setLessonModal(null);
+      await onRefreshAll();
+    } catch (err) {
+      showToast('error', 'Erro ao salvar aula', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingLesson(false);
+    }
+  };
+
+  const handleConfirmDeleteLesson = async () => {
+    if (!supabase || !canEdit || !deleteLessonTarget) return;
+    try {
+      const { error } = await supabase
+        .from('cronograma_lessons')
+        .delete()
+        .eq('id', deleteLessonTarget.id);
+      if (error) throw new Error(error.message);
+      setDeleteLessonTarget(null);
+      await onRefreshAll();
+      showToast('success', 'Aula removida do cronograma');
+    } catch (err) {
+      showToast('error', 'Erro ao excluir aula', err instanceof Error ? err.message : '');
     }
   };
 
@@ -221,12 +544,13 @@ export function CronogramasModal({
       if (result?.arquivo_path) {
         try {
           await supabase.storage.from('cronogramas').remove([result.arquivo_path]);
-        } catch (e) {
+        } catch {
           // ignore if already deleted
         }
       }
 
       setSelectedId(null);
+      setIsEditing(false);
       await onRefreshAll();
       showToast(
         'success',
@@ -246,15 +570,15 @@ export function CronogramasModal({
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden">
+      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xl">
+        {/* Cabeçalho do Modal */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-2.5">
-            <FileSpreadsheet className="h-5 w-5 text-slate-800" />
+            <FileSpreadsheet className="h-5 w-5 text-slate-800 shrink-0" />
             <div>
               <h2 className="text-lg font-bold text-slate-900">Banco de Cronogramas</h2>
               <p className="text-xs text-slate-500">
-                Arquivos armazenados no Supabase Storage (até 10 MB) com abertura por link
-                assinado.
+                Arquivos armazenados no Supabase Storage (até 10 MB) com visualização e edição integrada.
               </p>
             </div>
           </div>
@@ -262,18 +586,21 @@ export function CronogramasModal({
             {canEdit && (
               <button
                 type="button"
-                onClick={() => setShowNewForm((v) => !v)}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                onClick={() => {
+                  setIsEditing(false);
+                  setShowNewForm((v) => !v);
+                }}
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <Plus className="h-4 w-4" />
-                {showNewForm ? 'Ver lista' : 'Enviar arquivo'}
+                {showNewForm ? 'Ver lista' : 'Enviar novo arquivo'}
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
               aria-label="Fechar"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+              className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
@@ -283,12 +610,41 @@ export function CronogramasModal({
         <div className="flex-1 overflow-hidden grid grid-cols-1 md:grid-cols-12">
           {/* Lista lateral */}
           <aside className="md:col-span-4 border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto bg-slate-50/70 p-3 space-y-2 max-h-60 md:max-h-none">
+            {/* Indicador de Ordem Alfabética A-Z */}
+            <div className="flex items-center justify-between px-1 pb-1 text-[11px] font-semibold text-slate-600 border-b border-slate-200/80">
+              <span className="inline-flex items-center gap-1.5 text-slate-700">
+                <ArrowDownAZ className="h-3.5 w-3.5 text-blue-700 shrink-0" />
+                <span>Ordem Alfabética (A–Z)</span>
+              </span>
+              <span className="text-[10px] text-slate-400 tabular-nums font-normal">
+                {filteredCronogramas.length} {filteredCronogramas.length === 1 ? 'item' : 'itens'}
+              </span>
+            </div>
+
+            {/* Campo de Busca Rápida */}
+            {cronogramas.length > 2 && (
+              <div className="relative mb-2">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="search"
+                  value={filterText}
+                  onChange={(e) => setFilterText(e.target.value)}
+                  placeholder="Filtrar por nome ou arquivo..."
+                  className="w-full rounded-lg border border-slate-200 bg-white pl-8 pr-2.5 py-1.5 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#003B6D] focus:outline-none"
+                />
+              </div>
+            )}
+
             {cronogramas.length === 0 ? (
               <div className="p-4 text-center text-xs text-slate-500">
                 Nenhum cronograma salvo ainda.
               </div>
+            ) : filteredCronogramas.length === 0 ? (
+              <div className="p-4 text-center text-xs text-slate-500">
+                Nenhum cronograma encontrado para &quot;{filterText}&quot;.
+              </div>
             ) : (
-              cronogramas.map((c) => {
+              filteredCronogramas.map((c) => {
                 const isSelected = c.id === activeCronograma?.id && !showNewForm;
                 return (
                   <button
@@ -296,15 +652,18 @@ export function CronogramasModal({
                     type="button"
                     onClick={() => {
                       setShowNewForm(false);
+                      setIsEditing(false);
                       setSelectedId(c.id);
                     }}
-                    className={`w-full rounded-lg border p-3 text-left transition-colors ${
+                    className={`w-full rounded-lg border p-3 text-left transition-colors cursor-pointer ${
                       isSelected
-                        ? 'border-slate-900 bg-white'
+                        ? 'border-slate-900 bg-white shadow-xs'
                         : 'border-slate-200 bg-white/70 hover:bg-white'
                     }`}
                   >
-                    <p className="text-xs font-bold text-slate-900 line-clamp-2">{c.titulo}</p>
+                    <div className="flex items-start justify-between gap-1">
+                      <p className="text-xs font-bold text-slate-900 line-clamp-2">{c.titulo}</p>
+                    </div>
                     <p className="mt-1 text-[11px] text-slate-500">
                       {sectorMap.get(c.sector_id) || c.sector_id}
                       {c.turma ? ` · ${c.turma}` : ''}
@@ -323,21 +682,27 @@ export function CronogramasModal({
           {/* Conteúdo principal */}
           <div className="md:col-span-8 overflow-y-auto p-5">
             {showNewForm ? (
+              /* Formulário de Novo Cronograma */
               <form onSubmit={handleCreateCronograma} className="space-y-4">
-                <h3 className="text-base font-bold text-slate-900">
-                  Novo Cronograma no Banco (Storage + PostgreSQL)
-                </h3>
+                <div className="border-b border-slate-100 pb-3">
+                  <h3 className="text-base font-bold text-slate-900">
+                    Novo Cronograma no Banco (Storage + PostgreSQL)
+                  </h3>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Envie um novo arquivo com metadados para salvar no banco.
+                  </p>
+                </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Título</label>
+                    <label className="block text-xs font-semibold text-slate-700">Título *</label>
                     <input
                       type="text"
                       required
                       value={titulo}
                       onChange={(e) => setTitulo(e.target.value)}
                       placeholder="Ex.: Anatomia Humana I - MED 1A"
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
                     />
                   </div>
                   <div>
@@ -345,7 +710,7 @@ export function CronogramasModal({
                     <select
                       value={sectorId}
                       onChange={(e) => setSectorId(e.target.value)}
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-[#003B6D] focus:outline-none"
                     >
                       {sectors.map((s) => (
                         <option key={s.id} value={s.id}>
@@ -357,51 +722,69 @@ export function CronogramasModal({
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Disciplina</label>
+                    <input
+                      type="text"
+                      value={disciplina}
+                      onChange={(e) => setDisciplina(e.target.value)}
+                      placeholder="Disciplina"
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Professor(a)</label>
+                    <input
+                      type="text"
+                      value={professor}
+                      onChange={(e) => setProfessor(e.target.value)}
+                      placeholder="Professor(a)"
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Curso</label>
+                    <input
+                      type="text"
+                      value={curso}
+                      onChange={(e) => setCurso(e.target.value)}
+                      placeholder="Curso"
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Turma</label>
+                    <input
+                      type="text"
+                      value={turma}
+                      onChange={(e) => setTurma(e.target.value)}
+                      placeholder="Turma"
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Período acadêmico</label>
                   <input
                     type="text"
-                    value={disciplina}
-                    onChange={(e) => setDisciplina(e.target.value)}
-                    placeholder="Disciplina"
-                    className="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
-                  />
-                  <input
-                    type="text"
-                    value={professor}
-                    onChange={(e) => setProfessor(e.target.value)}
-                    placeholder="Professor(a)"
-                    className="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
-                  />
-                  <input
-                    type="text"
-                    value={curso}
-                    onChange={(e) => setCurso(e.target.value)}
-                    placeholder="Curso"
-                    className="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
-                  />
-                  <input
-                    type="text"
-                    value={turma}
-                    onChange={(e) => setTurma(e.target.value)}
-                    placeholder="Turma"
-                    className="min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
+                    value={periodoAcademico}
+                    onChange={(e) => setPeriodoAcademico(e.target.value)}
+                    placeholder="Período acadêmico (ex.: 2026.2)"
+                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
                   />
                 </div>
 
-                <input
-                  type="text"
-                  value={periodoAcademico}
-                  onChange={(e) => setPeriodoAcademico(e.target.value)}
-                  placeholder="Período acadêmico (ex.: 2026.2)"
-                  className="w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
-                />
-
-                <textarea
-                  rows={2}
-                  value={descricao}
-                  onChange={(e) => setDescricao(e.target.value)}
-                  placeholder="Descrição ou observações do cronograma"
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
-                />
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Descrição ou observações</label>
+                  <textarea
+                    rows={2}
+                    value={descricao}
+                    onChange={(e) => setDescricao(e.target.value)}
+                    placeholder="Descrição ou observações do cronograma"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#003B6D] focus:outline-none"
+                  />
+                </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
@@ -421,18 +804,18 @@ export function CronogramasModal({
                   )}
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2">
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                   <button
                     type="button"
                     onClick={() => setShowNewForm(false)}
-                    className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700"
+                    className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
                     Cancelar
                   </button>
                   <button
                     type="submit"
                     disabled={uploading}
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white disabled:opacity-60"
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
                   >
                     {uploading ? (
                       <>
@@ -448,7 +831,244 @@ export function CronogramasModal({
                   </button>
                 </div>
               </form>
+            ) : isEditing && activeCronograma ? (
+              /* Formulário de Edição de Cronograma Existente */
+              <form onSubmit={handleUpdateCronograma} className="space-y-4">
+                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
+                      <Pencil className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900">Editar Cronograma</h3>
+                      <p className="text-xs text-slate-500">
+                        Atualize os metadados, setor ou substitua o arquivo anexo no Storage.
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    className="text-xs font-semibold text-slate-500 hover:text-slate-800 px-2 py-1 rounded hover:bg-slate-100 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Título do Cronograma *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editTitulo}
+                      onChange={(e) => setEditTitulo(e.target.value)}
+                      placeholder="Ex.: Anatomia Humana I - MED 1A"
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Setor</label>
+                    <select
+                      value={editSectorId}
+                      onChange={(e) => setEditSectorId(e.target.value)}
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none"
+                    >
+                      {sectors.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.nome}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Disciplina</label>
+                    <input
+                      type="text"
+                      value={editDisciplina}
+                      onChange={(e) => setEditDisciplina(e.target.value)}
+                      placeholder="Disciplina"
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Professor(a)</label>
+                    <input
+                      type="text"
+                      value={editProfessor}
+                      onChange={(e) => setEditProfessor(e.target.value)}
+                      placeholder="Professor(a)"
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Curso</label>
+                    <input
+                      type="text"
+                      value={editCurso}
+                      onChange={(e) => setEditCurso(e.target.value)}
+                      placeholder="Curso"
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-700">Turma</label>
+                    <input
+                      type="text"
+                      value={editTurma}
+                      onChange={(e) => setEditTurma(e.target.value)}
+                      placeholder="Turma"
+                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Período Acadêmico</label>
+                  <input
+                    type="text"
+                    value={editPeriodoAcademico}
+                    onChange={(e) => setEditPeriodoAcademico(e.target.value)}
+                    placeholder="Período acadêmico (ex.: 2026.2)"
+                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Descrição / Observações</label>
+                  <textarea
+                    rows={2}
+                    value={editDescricao}
+                    onChange={(e) => setEditDescricao(e.target.value)}
+                    placeholder="Descrição ou observações do cronograma"
+                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+
+                {/* Gerenciamento do Arquivo Anexo */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                  <label className="block text-xs font-bold text-slate-800">
+                    Arquivo Anexo no Storage
+                  </label>
+
+                  {activeCronograma.arquivo_nome && !editRemoveFile ? (
+                    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileSpreadsheet className="h-4 w-4 text-slate-500 shrink-0" />
+                        <div className="min-w-0">
+                          <p className="font-semibold text-slate-800 truncate">
+                            {activeCronograma.arquivo_nome}
+                          </p>
+                          <p className="text-[10px] text-slate-500 font-mono">
+                            {formatBytes(activeCronograma.arquivo_tamanho)} · Anexo atual
+                          </p>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setEditRemoveFile(true)}
+                        className="text-xs font-semibold text-rose-600 hover:text-rose-800 px-2 py-1 rounded hover:bg-rose-50 cursor-pointer shrink-0"
+                        title="Remover anexo do cronograma"
+                      >
+                        Remover anexo
+                      </button>
+                    </div>
+                  ) : editRemoveFile ? (
+                    <div className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
+                      <span>O arquivo anexo será removido ao salvar.</span>
+                      <button
+                        type="button"
+                        onClick={() => setEditRemoveFile(false)}
+                        className="text-xs font-semibold text-slate-700 hover:underline cursor-pointer"
+                      >
+                        Desfazer
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="text-xs text-slate-500">Nenhum arquivo anexado atualmente.</p>
+                  )}
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      {activeCronograma.arquivo_nome && !editRemoveFile
+                        ? 'Substituir por outro arquivo (PDF, Word, Excel, CSV — máx. 10 MB):'
+                        : 'Anexar novo arquivo (PDF, Word, Excel, CSV — máx. 10 MB):'}
+                    </label>
+                    <input
+                      ref={editFileInputRef}
+                      type="file"
+                      accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
+                      onChange={handleEditFileChange}
+                      className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-100"
+                    />
+                    {editFile && (
+                      <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-md">
+                        <span className="truncate">
+                          Novo arquivo selecionado: <strong>{editFile.name}</strong> ({formatBytes(editFile.size)})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditFile(null);
+                            if (editFileInputRef.current) editFileInputRef.current.value = '';
+                          }}
+                          className="text-slate-500 hover:text-slate-700 text-xs font-semibold cursor-pointer shrink-0"
+                        >
+                          Cancelar
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Sincronização inteligente com a grade */}
+                <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-3">
+                  <label className="flex items-start gap-2.5 text-xs text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={syncLinkedBookings}
+                      onChange={(e) => setSyncLinkedBookings(e.target.checked)}
+                      className="mt-0.5 rounded text-blue-600 focus:ring-blue-500"
+                    />
+                    <span>
+                      <strong>Sincronizar com a grade:</strong> atualizar também disciplina, professor, curso e turma nas aulas já agendadas na grade vinculadas a este cronograma.
+                    </span>
+                  </label>
+                </div>
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    disabled={savingEdit}
+                    className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEdit}
+                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 transition-colors shadow-xs cursor-pointer"
+                  >
+                    {savingEdit ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Salvando...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-4 w-4" />
+                        Salvar Alterações
+                      </>
+                    )}
+                  </button>
+                </div>
+              </form>
             ) : activeCronograma ? (
+              /* Visualização do Cronograma Selecionado */
               <div className="space-y-5">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
                   <div>
@@ -472,13 +1092,25 @@ export function CronogramasModal({
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2">
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(activeCronograma)}
+                        className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors cursor-pointer shadow-2xs"
+                        title="Editar metadados e arquivo deste cronograma"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Editar
+                      </button>
+                    )}
+
                     {activeCronograma.arquivo_path && (
                       <>
                         <button
                           type="button"
                           disabled={openingFileId === activeCronograma.id}
                           onClick={() => void handleOpenSignedFile(activeCronograma, false)}
-                          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800"
+                          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
                         >
                           <ExternalLink className="h-3.5 w-3.5" />
                           Abrir arquivo
@@ -487,13 +1119,14 @@ export function CronogramasModal({
                           type="button"
                           disabled={openingFileId === activeCronograma.id}
                           onClick={() => void handleOpenSignedFile(activeCronograma, true)}
-                          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                         >
                           <Download className="h-3.5 w-3.5" />
                           Baixar
                         </button>
                       </>
                     )}
+
                     {canEdit && (
                       <button
                         type="button"
@@ -501,7 +1134,7 @@ export function CronogramasModal({
                           setDeleteLinkedBookings(false);
                           setDeleteTarget(activeCronograma);
                         }}
-                        className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                        className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Excluir
@@ -523,21 +1156,34 @@ export function CronogramasModal({
                   </p>
                 )}
 
+                {/* Lista de Aulas Estruturadas do Cronograma */}
                 <div>
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                    Aulas registradas no cronograma ({activeLessons.length})
-                  </h4>
+                  <div className="flex items-center justify-between mb-2">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Aulas registradas no cronograma ({activeLessons.length})
+                    </h4>
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={handleStartAddLesson}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 cursor-pointer"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Nova Aula
+                      </button>
+                    )}
+                  </div>
+
                   {activeLessons.length === 0 ? (
                     <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">
-                      Nenhuma aula estruturada vinculada a este arquivo. Utilize a Importação
-                      Inteligente com Gemini para extrair e agendar aulas em lote.
+                      Nenhuma aula estruturada vinculada a este cronograma. Clique em &quot;Nova Aula&quot; acima para cadastrar ou utilize a Importação com IA para extrair aulas em lote.
                     </p>
                   ) : (
-                    <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200">
+                    <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
                       {activeLessons.map((lesson) => (
                         <div
                           key={lesson.id}
-                          className="flex flex-wrap items-center justify-between gap-3 p-3 text-xs"
+                          className="flex flex-wrap items-center justify-between gap-3 p-3 text-xs hover:bg-slate-50/60 transition-colors"
                         >
                           <div className="min-w-0 flex-1">
                             <p className="font-bold text-slate-900">
@@ -550,16 +1196,39 @@ export function CronogramasModal({
                               {lesson.professor ? ` · ${lesson.professor}` : ''}
                             </p>
                           </div>
-                          {canEdit && (
-                            <button
-                              type="button"
-                              onClick={() => onScheduleLesson(lesson, activeCronograma)}
-                              className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                            >
-                              <CalendarPlus className="h-3.5 w-3.5" />
-                              {lesson.booking_id ? 'Ver na grade' : 'Agendar'}
-                            </button>
-                          )}
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {canEdit && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleStartEditLesson(lesson)}
+                                  className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                  title="Editar tema, data ou professor desta aula"
+                                >
+                                  <Pencil className="h-3 w-3 text-slate-500" />
+                                  <span>Editar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeleteLessonTarget(lesson)}
+                                  className="min-h-[34px] inline-flex items-center justify-center rounded-lg border border-rose-100 bg-rose-50/60 p-2 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                                  title="Remover aula deste cronograma"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              </>
+                            )}
+                            {canEdit && (
+                              <button
+                                type="button"
+                                onClick={() => onScheduleLesson(lesson, activeCronograma)}
+                                className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                              >
+                                <CalendarPlus className="h-3.5 w-3.5" />
+                                {lesson.booking_id ? 'Ver na grade' : 'Agendar'}
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ))}
                     </div>
@@ -575,13 +1244,14 @@ export function CronogramasModal({
         </div>
       </div>
 
+      {/* Modal de exclusão de cronograma */}
       {deleteTarget && (
         <div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6">
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-2xl">
             <h3 className="text-base font-bold text-slate-900">Excluir cronograma?</h3>
             <p className="mt-1 text-sm text-slate-600">
               Você está prestes a excluir <strong>{deleteTarget.titulo}</strong> e seu arquivo no
@@ -603,7 +1273,7 @@ export function CronogramasModal({
               <button
                 type="button"
                 onClick={() => setDeleteTarget(null)}
-                className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700"
+                className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 cursor-pointer hover:bg-slate-50"
               >
                 Cancelar
               </button>
@@ -613,11 +1283,226 @@ export function CronogramasModal({
                   await handleConfirmDelete();
                   setDeleteTarget(null);
                 }}
-                className="min-h-[44px] rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700"
+                className="min-h-[44px] rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 cursor-pointer"
               >
                 Excluir cronograma
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de confirmação para exclusão de aula individual */}
+      {deleteLessonTarget && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl">
+            <h3 className="text-base font-bold text-slate-900">Excluir aula do cronograma?</h3>
+            <p className="mt-1 text-xs text-slate-600">
+              Você está excluindo a <strong>Aula {deleteLessonTarget.ordem} ({deleteLessonTarget.tema || 'Sem tema'})</strong> deste cronograma.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setDeleteLessonTarget(null)}
+                className="min-h-[40px] rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleConfirmDeleteLesson()}
+                className="min-h-[40px] rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer"
+              >
+                Excluir aula
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de criação / edição de aula do cronograma */}
+      {lessonModal && lessonModal.open && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 max-h-[90vh] overflow-y-auto shadow-2xl">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <h3 className="text-sm font-bold text-slate-900">
+                {lessonModal.isNew ? 'Adicionar Aula ao Cronograma' : `Editar Aula ${lessonModal.ordem}`}
+              </h3>
+              <button
+                type="button"
+                onClick={() => setLessonModal(null)}
+                className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveLesson} className="mt-3 space-y-3 text-xs">
+              <div className="grid grid-cols-3 gap-2">
+                <div>
+                  <label className="block font-semibold text-slate-700">Nº da Aula</label>
+                  <input
+                    type="number"
+                    min={1}
+                    required
+                    value={lessonModal.ordem}
+                    onChange={(e) =>
+                      setLessonModal((prev) =>
+                        prev ? { ...prev, ordem: parseInt(e.target.value, 10) || 1 } : null
+                      )
+                    }
+                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="block font-semibold text-slate-700">Data (opcional)</label>
+                  <input
+                    type="date"
+                    value={lessonModal.data}
+                    onChange={(e) =>
+                      setLessonModal((prev) => (prev ? { ...prev, data: e.target.value } : null))
+                    }
+                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700">Tema do Conteúdo *</label>
+                <input
+                  type="text"
+                  required
+                  value={lessonModal.tema}
+                  onChange={(e) =>
+                    setLessonModal((prev) => (prev ? { ...prev, tema: e.target.value } : null))
+                  }
+                  placeholder="Ex.: Ossos do Crânio e Face"
+                  className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-semibold text-slate-700">Horário / Turno</label>
+                  <select
+                    value={lessonModal.slot_id}
+                    onChange={(e) =>
+                      setLessonModal((prev) => (prev ? { ...prev, slot_id: e.target.value } : null))
+                    }
+                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-xs focus:border-blue-600 focus:outline-none"
+                  >
+                    <option value="">Não definido</option>
+                    {timeSlots.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.rotulo} ({s.horario})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700">Laboratório</label>
+                  <select
+                    value={lessonModal.lab_id}
+                    onChange={(e) =>
+                      setLessonModal((prev) => (prev ? { ...prev, lab_id: e.target.value } : null))
+                    }
+                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-xs focus:border-blue-600 focus:outline-none"
+                  >
+                    <option value="">Não definido</option>
+                    {labs.map((l) => (
+                      <option key={l.id} value={l.id}>
+                        {l.nome}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block font-semibold text-slate-700">Professor(a)</label>
+                  <input
+                    type="text"
+                    value={lessonModal.professor}
+                    onChange={(e) =>
+                      setLessonModal((prev) => (prev ? { ...prev, professor: e.target.value } : null))
+                    }
+                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-slate-700">Turma</label>
+                  <input
+                    type="text"
+                    value={lessonModal.turma}
+                    onChange={(e) =>
+                      setLessonModal((prev) => (prev ? { ...prev, turma: e.target.value } : null))
+                    }
+                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700">Disciplina</label>
+                <input
+                  type="text"
+                  value={lessonModal.disciplina}
+                  onChange={(e) =>
+                    setLessonModal((prev) => (prev ? { ...prev, disciplina: e.target.value } : null))
+                  }
+                  className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700">Observações da Aula</label>
+                <textarea
+                  rows={2}
+                  value={lessonModal.observacoes}
+                  onChange={(e) =>
+                    setLessonModal((prev) => (prev ? { ...prev, observacoes: e.target.value } : null))
+                  }
+                  placeholder="Materiais ou observações..."
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-blue-600 focus:outline-none"
+                />
+              </div>
+
+              <div className="mt-4 flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setLessonModal(null)}
+                  className="min-h-[38px] rounded-lg border border-slate-200 px-3 font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingLesson}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 font-semibold text-white hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
+                >
+                  {savingLesson ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Salvando...
+                    </>
+                  ) : (
+                    <>
+                      <Save className="h-3.5 w-3.5" />
+                      Salvar Aula
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

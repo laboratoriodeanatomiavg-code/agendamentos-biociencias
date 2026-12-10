@@ -1,35 +1,25 @@
 import React, { useMemo, useState } from 'react';
 import {
   Calendar,
-  Check,
-  CheckCircle2,
   ChevronDown,
   ChevronRight,
   ChevronUp,
   Clock,
   Download,
   ExternalLink,
-  FileDown,
   FileSpreadsheet,
   FileText,
-  Filter,
-  Flame,
   FlaskConical,
   GraduationCap,
   Layers,
   LayoutGrid,
   Plus,
-  Printer,
-  Search,
   Sparkles,
-  TrendingUp,
-  Users,
   X,
-  XCircle,
 } from 'lucide-react';
 import type { Booking, BookingStatus, Cronograma, Lab, LabCategory, Sector, ShiftId, TimeSlot } from '../types';
-import { BOOKING_STATUS_OPTIONS, getColorTheme } from '../utils/colorPalette';
-import { formatDateLongPT, formatDateShortPT, getTodayISO } from '../utils/dateUtils';
+import { getColorTheme } from '../utils/colorPalette';
+import { addDaysISO, formatDateLongPT, formatDateShortPT, getTodayISO } from '../utils/dateUtils';
 import { exportCategoryOccupancyPDF } from '../utils/pdfExport';
 import { useToast } from './ToastProvider';
 import { CategoryReportModal } from './CategoryReportModal';
@@ -47,13 +37,13 @@ interface DashboardViewProps {
   isAdmin?: boolean;
   onEditBooking: (booking: Booking) => void;
   onCreateBooking: (date?: string, slotId?: string, labId?: string) => void;
-  onQuickStatusChange: (bookingId: string, status: BookingStatus) => void;
-  onUpdatePresence: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
+  onQuickStatusChange?: (bookingId: string, status: BookingStatus) => void;
+  onUpdatePresence?: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
   onOpenGrid: (sectorId?: string, date?: string) => void;
   onOpenCadastros?: () => void;
   onOpenImport: () => void;
   onOpenExport: () => void;
-  onOpenCronogramas: () => void;
+  onOpenCronogramas: (initialId?: string) => void;
   onOpenByProfessor: () => void;
   userName?: string;
 }
@@ -82,16 +72,31 @@ export function DashboardView({
   userName,
 }: DashboardViewProps) {
   const { showToast } = useToast();
-  const [filterSectorId, setFilterSectorId] = useState<string>('all');
-  const [filterStatus, setFilterStatus] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [labPeriodFilter, setLabPeriodFilter] = useState<'semester' | 'month' | 'all'>('semester');
   const [expandedCategoryIds, setExpandedCategoryIds] = useState<Set<string>>(new Set());
+  const [isTopCronogramasOpen, setIsTopCronogramasOpen] = useState(false);
 
   // Estados do Modal e Menu de Relatórios PDF de Categoria
   const [categoryReportModalOpen, setCategoryReportModalOpen] = useState(false);
   const [reportTargetCategoryId, setReportTargetCategoryId] = useState<string>('all');
   const [quickPdfMenuOpen, setQuickPdfMenuOpen] = useState(false);
+
+  const todayISO = useMemo(() => getTodayISO(), []);
+  const tomorrowISO = useMemo(() => addDaysISO(todayISO, 1), [todayISO]);
+
+  // Lista ordenada alfabeticamente A-Z para o preview do Banco de Cronogramas
+  const sortedCronogramas = useMemo(() => {
+    return [...cronogramas].sort((a, b) => {
+      const nameA = (a.titulo || a.arquivo_nome || '').trim();
+      const nameB = (b.titulo || b.arquivo_nome || '').trim();
+      const cmp = nameA.localeCompare(nameB, 'pt-BR', { sensitivity: 'base', numeric: true });
+      if (cmp !== 0) return cmp;
+      return (a.arquivo_nome || '').trim().localeCompare((b.arquivo_nome || '').trim(), 'pt-BR', {
+        sensitivity: 'base',
+        numeric: true,
+      });
+    });
+  }, [cronogramas]);
 
   const handleOpenCategoryReport = (categoryId: string = 'all') => {
     setReportTargetCategoryId(categoryId);
@@ -164,18 +169,189 @@ export function DashboardView({
     });
   };
 
-  const scrollToCategoryOccupancy = () => {
-    const el = document.getElementById('secao-ocupacao-categoria');
-    if (el) {
-      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-  };
-
   // Mapeamentos rápidos
   const sectorById = useMemo(() => new Map(sectors.map((s) => [s.id, s])), [sectors]);
   const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
   const labById = useMemo(() => new Map(labs.map((l) => [l.id, l])), [labs]);
   const slotById = useMemo(() => new Map(timeSlots.map((t) => [t.id, t])), [timeSlots]);
+
+  // Aulas ativas do dia selecionado
+  const dayBookings = useMemo(() => {
+    return bookings.filter((b) => b.data === selectedDate && b.status !== 'cancelada');
+  }, [bookings, selectedDate]);
+
+  // Próximas Aulas de Amanhã
+  const proximasAulasAmanha = useMemo(() => {
+    const activeTomorrow = bookings.filter((b) => b.data === tomorrowISO && b.status !== 'cancelada');
+
+    const parsed = activeTomorrow.map((b) => {
+      const slot = slotById.get(b.time_slot_id);
+      let slotMinutes = 0;
+      if (slot?.horario) {
+        const match = slot.horario.match(/(\d{1,2}):(\d{2})/);
+        if (match) {
+          slotMinutes = parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+        } else {
+          const matchHour = slot.horario.match(/(\d{1,2})/);
+          if (matchHour) {
+            slotMinutes = parseInt(matchHour[1], 10) * 60;
+          }
+        }
+      } else if (b.periodo) {
+        const match = b.periodo.match(/(\d{1,2}):(\d{2})/);
+        if (match) {
+          slotMinutes = parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
+        }
+      }
+      return { booking: b, slot, slotMinutes };
+    });
+
+    parsed.sort((a, b) => a.slotMinutes - b.slotMinutes);
+    return parsed.slice(0, 3);
+  }, [bookings, tomorrowISO, slotById]);
+
+  // Contagem de aulas do dia agrupadas por setor (status !== cancelada) para navegação rápida
+  const sectorBookingsStats = useMemo(() => {
+    const sectorConfigs = [
+      {
+        key: 'anatomia',
+        name: 'Anatomia',
+        matchKeys: ['anatomia', 'anat'],
+        colorClasses: 'bg-orange-500 text-white hover:bg-orange-600',
+      },
+      {
+        key: 'biociencias',
+        name: 'Biociências',
+        matchKeys: ['biociencias', 'bioc'],
+        colorClasses: 'bg-teal-500 text-white hover:bg-teal-600',
+      },
+      {
+        key: 'odonto',
+        name: 'Odontologia',
+        matchKeys: ['odonto', 'odontologia', 'odont'],
+        colorClasses: 'bg-fuchsia-600 text-white hover:bg-fuchsia-700',
+      },
+      {
+        key: 'edfisica',
+        name: 'Educação Física',
+        matchKeys: ['edfisica', 'ed_fisica', 'educacao_fisica', 'educacao fisica', 'educação física', 'ed.fisica', 'ed fis'],
+        colorClasses: 'bg-lime-600 text-white hover:bg-lime-700',
+      },
+    ];
+
+    return sectorConfigs.map((cfg) => {
+      const matchedSector = sectors.find((s) => {
+        const sId = (s.id || '').toLowerCase();
+        const sNome = (s.nome || '')
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '');
+        return (
+          sId === cfg.key ||
+          cfg.matchKeys.some((k) => {
+            const normKey = k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            return sId.includes(normKey) || sNome.includes(normKey);
+          })
+        );
+      });
+
+      const targetSectorId = matchedSector?.id || cfg.key;
+
+      let count = 0;
+      for (const b of dayBookings) {
+        if (b.status === 'cancelada') continue;
+
+        let matched = false;
+
+        if (b.sector_id) {
+          if (b.sector_id === targetSectorId || b.sector_id === cfg.key) {
+            matched = true;
+          } else {
+            const bSec = b.sector_id.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+            if (cfg.matchKeys.some((k) => bSec.includes(k.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))) {
+              matched = true;
+            }
+          }
+        }
+
+        if (!matched && b.categoria) {
+          const cat = categoryById.get(b.categoria);
+          if (cat) {
+            if (cat.sector_id === targetSectorId || cat.sector_id === cfg.key) {
+              matched = true;
+            } else {
+              const catSec = (cat.sector_id || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+              if (cfg.matchKeys.some((k) => catSec.includes(k.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))) {
+                matched = true;
+              }
+            }
+          }
+        }
+
+        if (!matched && b.lab_id) {
+          const lab = labById.get(b.lab_id);
+          if (lab?.category_id) {
+            const labCat = categoryById.get(lab.category_id);
+            if (labCat) {
+              if (labCat.sector_id === targetSectorId || labCat.sector_id === cfg.key) {
+                matched = true;
+              } else {
+                const labSec = (labCat.sector_id || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+                if (cfg.matchKeys.some((k) => labSec.includes(k.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))) {
+                  matched = true;
+                }
+              }
+            }
+          }
+        }
+
+        if (matched) {
+          count++;
+        }
+      }
+
+      return {
+        id: targetSectorId,
+        key: cfg.key,
+        name: cfg.name,
+        count,
+        colorClasses: cfg.colorClasses,
+      };
+    });
+  }, [sectors, dayBookings, categoryById, labById]);
+
+  // Ocupação consolidada por Turno (Manhã, Tarde, Noite) no dia selecionado
+  const shiftGroupStats = useMemo(() => {
+    const shifts: { id: ShiftId; label: string; period: string }[] = [
+      { id: 'manha', label: 'Manhã', period: '08:00 – 11:40' },
+      { id: 'tarde', label: 'Tarde', period: '13:30 – 17:10' },
+      { id: 'noite', label: 'Noite', period: '18:50 – 22:00' },
+    ];
+
+    const activeLabsCount = labs.filter((l) => l.ativo).length;
+
+    return shifts.map((sh) => {
+      const matchingBookings = dayBookings.filter((b) => {
+        if (b.shift === sh.id) return true;
+        const slot = slotById.get(b.time_slot_id);
+        return slot?.shift === sh.id;
+      });
+
+      const uniqueOccupiedLabs = new Set(
+        matchingBookings.map((b) => b.lab_id || b.lab_nome).filter(Boolean)
+      );
+      const occupiedCount = uniqueOccupiedLabs.size;
+      const percent = activeLabsCount > 0 ? Math.round((occupiedCount / activeLabsCount) * 100) : 0;
+
+      return {
+        ...sh,
+        count: occupiedCount,
+        total: activeLabsCount,
+        percent,
+        totalClasses: matchingBookings.length,
+      };
+    });
+  }, [labs, dayBookings, slotById]);
 
   // Contagem total de aulas agrupada por Categoria de Laboratório no período selecionado (excluindo canceladas)
   const categoryOccupancyStats = useMemo(() => {
@@ -202,7 +378,6 @@ export function DashboardView({
       return true; // 'all'
     });
 
-    // Mapeamento de contagem por lab
     const countMap = new Map<string, number>();
     const categoryDirectCountMap = new Map<string, number>();
 
@@ -227,7 +402,6 @@ export function DashboardView({
       }
     }
 
-    // Monta dados por categoria
     const categoryStatsList = categories.map((cat) => {
       const sec = sectors.find((s) => s.id === cat.sector_id);
       const catLabs = labs.filter((l) => l.category_id === cat.id);
@@ -287,263 +461,10 @@ export function DashboardView({
     return categoryStatsList;
   }, [bookings, labs, sectors, categories, labPeriodFilter]);
 
-  // Data específica da secção de Aulas Agendadas (independente ou sincronizada com selectedDate)
-  const [sectionDate, setSectionDate] = useState<string>(selectedDate);
-  React.useEffect(() => {
-    setSectionDate(selectedDate);
-  }, [selectedDate]);
-
-  // Aulas do dia selecionado na secção
-  const dayBookings = useMemo(() => {
-    return bookings.filter((b) => b.data === sectionDate && b.status !== 'cancelada');
-  }, [bookings, sectionDate]);
-
-  // Próximas Aulas do dia (filtrando por data = hoje e horário > hora atual)
-  const proximasAulas = useMemo(() => {
-    const todayISO = getTodayISO();
-    if (sectionDate !== todayISO) return [];
-
-    const now = new Date();
-    const currentMinutes = now.getHours() * 60 + now.getMinutes();
-
-    const activeToday = bookings.filter((b) => b.data === todayISO && b.status !== 'cancelada');
-
-    const parsed = activeToday.map((b) => {
-      const slot = slotById.get(b.time_slot_id);
-      let slotMinutes = 0;
-      if (slot?.horario) {
-        const match = slot.horario.match(/(\d{1,2}):(\d{2})/);
-        if (match) {
-          slotMinutes = parseInt(match[1], 10) * 60 + parseInt(match[2], 10);
-        } else {
-          const matchHour = slot.horario.match(/(\d{1,2})/);
-          if (matchHour) {
-            slotMinutes = parseInt(matchHour[1], 10) * 60;
-          }
-        }
-      }
-      return { booking: b, slot, slotMinutes };
-    });
-
-    const future = parsed.filter((item) => item.slotMinutes > currentMinutes);
-    future.sort((a, b) => a.slotMinutes - b.slotMinutes);
-    return future.slice(0, 3);
-  }, [bookings, sectionDate, slotById]);
-
-  // Contagem de aulas do dia agrupadas por setor (status !== cancelada) para navegação rápida
-  const sectorBookingsStats = useMemo(() => {
-    const sectorConfigs = [
-      {
-        key: 'anatomia',
-        name: 'Anatomia',
-        matchKeys: ['anatomia', 'anat'],
-        colorClasses: 'bg-orange-500 text-white hover:bg-orange-600',
-      },
-      {
-        key: 'biociencias',
-        name: 'Biociências',
-        matchKeys: ['biociencias', 'bioc'],
-        colorClasses: 'bg-teal-500 text-white hover:bg-teal-600',
-      },
-      {
-        key: 'odonto',
-        name: 'Odontologia',
-        matchKeys: ['odonto', 'odontologia', 'odont'],
-        colorClasses: 'bg-fuchsia-600 text-white hover:bg-fuchsia-700',
-      },
-      {
-        key: 'edfisica',
-        name: 'Educação Física',
-        matchKeys: ['edfisica', 'ed_fisica', 'educacao_fisica', 'educacao fisica', 'educação física', 'ed.fisica', 'ed fis'],
-        colorClasses: 'bg-lime-600 text-white hover:bg-lime-700',
-      },
-    ];
-
-    return sectorConfigs.map((cfg) => {
-      // 1. Identificar o setor correspondente na lista de sectors da aplicação
-      const matchedSector = sectors.find((s) => {
-        const sId = (s.id || '').toLowerCase();
-        const sNome = (s.nome || '')
-          .toLowerCase()
-          .normalize('NFD')
-          .replace(/[\u0300-\u036f]/g, '');
-        return (
-          sId === cfg.key ||
-          cfg.matchKeys.some((k) => {
-            const normKey = k.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            return sId.includes(normKey) || sNome.includes(normKey);
-          })
-        );
-      });
-
-      const targetSectorId = matchedSector?.id || cfg.key;
-
-      // 2. Contar reservas com status diferente de 'cancelada' para a data selecionada
-      let count = 0;
-      for (const b of dayBookings) {
-        if (b.status === 'cancelada') continue;
-
-        let matched = false;
-
-        // Correspondência direta por sector_id
-        if (b.sector_id) {
-          if (b.sector_id === targetSectorId || b.sector_id === cfg.key) {
-            matched = true;
-          } else {
-            const bSec = b.sector_id.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-            if (cfg.matchKeys.some((k) => bSec.includes(k.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))) {
-              matched = true;
-            }
-          }
-        }
-
-        // Fallback por categoria da reserva
-        if (!matched && b.categoria) {
-          const cat = categoryById.get(b.categoria);
-          if (cat) {
-            if (cat.sector_id === targetSectorId || cat.sector_id === cfg.key) {
-              matched = true;
-            } else {
-              const catSec = (cat.sector_id || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-              if (cfg.matchKeys.some((k) => catSec.includes(k.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))) {
-                matched = true;
-              }
-            }
-          }
-        }
-
-        // Fallback por laboratório da reserva
-        if (!matched && b.lab_id) {
-          const lab = labById.get(b.lab_id);
-          if (lab?.category_id) {
-            const labCat = categoryById.get(lab.category_id);
-            if (labCat) {
-              if (labCat.sector_id === targetSectorId || labCat.sector_id === cfg.key) {
-                matched = true;
-              } else {
-                const labSec = (labCat.sector_id || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-                if (cfg.matchKeys.some((k) => labSec.includes(k.normalize('NFD').replace(/[\u0300-\u036f]/g, '')))) {
-                  matched = true;
-                }
-              }
-            }
-          }
-        }
-
-        if (matched) {
-          count++;
-        }
-      }
-
-      return {
-        id: targetSectorId,
-        key: cfg.key,
-        name: cfg.name,
-        count,
-        colorClasses: cfg.colorClasses,
-      };
-    });
-  }, [sectors, dayBookings, categoryById, labById]);
-
-  // Total de alunos atendidos no dia
-  const totalAlunosHoje = useMemo(() => {
-    return dayBookings.reduce((acc, curr) => acc + (curr.qtd_alunos || 0), 0);
-  }, [dayBookings]);
-
-  // Total de slots possíveis no dia (labs ativos * slots de horário)
-  const totalCapacidadeSlots = useMemo(() => {
-    const activeLabsCount = labs.filter((l) => l.ativo).length;
-    return activeLabsCount * (timeSlots.length || 1);
-  }, [labs, timeSlots]);
-
-  // Taxa de ocupação geral no dia
-  const taxaOcupacaoGeral = useMemo(() => {
-    if (!totalCapacidadeSlots) return 0;
-    const taxa = Math.round((dayBookings.length / totalCapacidadeSlots) * 100);
-    return Math.min(100, Math.max(0, taxa));
-  }, [dayBookings.length, totalCapacidadeSlots]);
-
-  // Ocupação consolidada por Turno (Manhã, Tarde, Noite) no dia selecionado
-  const shiftGroupStats = useMemo(() => {
-    const shifts: { id: ShiftId; label: string; period: string }[] = [
-      { id: 'manha', label: 'Manhã', period: '08:00 – 11:40' },
-      { id: 'tarde', label: 'Tarde', period: '13:30 – 17:10' },
-      { id: 'noite', label: 'Noite', period: '18:50 – 22:00' },
-    ];
-
-    const activeLabsCount = labs.filter((l) => l.ativo).length;
-
-    return shifts.map((sh) => {
-      const matchingBookings = dayBookings.filter((b) => {
-        if (b.shift === sh.id) return true;
-        const slot = slotById.get(b.time_slot_id);
-        return slot?.shift === sh.id;
-      });
-
-      const uniqueOccupiedLabs = new Set(
-        matchingBookings.map((b) => b.lab_id || b.lab_nome).filter(Boolean)
-      );
-      const occupiedCount = uniqueOccupiedLabs.size;
-      const percent = activeLabsCount > 0 ? Math.round((occupiedCount / activeLabsCount) * 100) : 0;
-
-      return {
-        ...sh,
-        count: occupiedCount,
-        total: activeLabsCount,
-        percent,
-        totalClasses: matchingBookings.length,
-      };
-    });
-  }, [labs, dayBookings, slotById]);
-
-  // Helper para normalizar texto (remover acentos e minúsculas para busca case-insensitive e accent-insensitive)
-  const normalizeText = (str: string): string => {
-    if (!str) return '';
-    return str
-      .toLowerCase()
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '');
-  };
-
-  // Aulas do dia filtradas pela busca global (varredura completa: Professor, Disciplina, Curso, Turma, Tema, Lab) / setor / status
-  const filteredDayBookings = useMemo(() => {
-    return dayBookings.filter((b) => {
-      if (filterSectorId !== 'all' && b.sector_id !== filterSectorId) return false;
-      if (filterStatus !== 'all' && b.status !== filterStatus) return false;
-      if (searchQuery.trim()) {
-        const q = normalizeText(searchQuery);
-        const match =
-          normalizeText(b.professor).includes(q) ||
-          normalizeText(b.disciplina).includes(q) ||
-          normalizeText(b.curso).includes(q) ||
-          normalizeText(b.turma).includes(q) ||
-          normalizeText(b.tema).includes(q) ||
-          normalizeText(b.aula).includes(q) ||
-          normalizeText(b.lab_nome).includes(q);
-        if (!match) return false;
-      }
-      return true;
-    });
-  }, [dayBookings, filterSectorId, filterStatus, searchQuery]);
-
-  // Top 5 Professores com mais aulas no sistema
-  const topProfessores = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const b of bookings) {
-      if (b.status === 'cancelada') continue;
-      const p = b.professor.trim();
-      if (!p) continue;
-      map.set(p, (map.get(p) || 0) + 1);
-    }
-    return Array.from(map.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 5);
-  }, [bookings]);
-
   return (
-    <div className="space-y-8 bg-slate-50 p-4 sm:p-6 lg:p-7 rounded-2xl border border-slate-200/60">
+    <div className="space-y-6 sm:space-y-8 bg-[#F1F5F9] p-2.5 sm:p-5 lg:p-6 rounded-2xl border border-gray-200/60">
       {/* 1. Barra de boas-vindas e ações rápidas no topo */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
         <div>
           <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
             <span>Visão Executiva</span>
@@ -563,17 +484,119 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onCreateBooking(selectedDate)}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg bg-[#003B6D] px-3.5 text-xs font-semibold text-white hover:bg-[#004c8c] transition-colors whitespace-nowrap shadow-2xs"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#003B6D] px-4 text-xs font-bold text-white hover:bg-[#002e54] transition-all whitespace-nowrap shadow-sm hover:shadow active:scale-95 cursor-pointer animate-soft-pulse"
+              title="Criar novo agendamento de aula"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 text-white" />
               <span>Nova Aula</span>
             </button>
           )}
 
+          {/* Botão de Acesso Rápido ao Banco de Cronogramas em Vermelho UNINOVE com pulsação suave */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setIsTopCronogramasOpen((prev) => !prev)}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#D9162A] animate-soft-pulse-red px-3.5 text-xs font-bold text-white hover:bg-[#b51222] transition-colors whitespace-nowrap shadow-sm cursor-pointer"
+              title="Acessar Banco de Cronogramas"
+            >
+              <FileSpreadsheet className="h-4 w-4 text-white" />
+              <span>Banco de Cronogramas ({cronogramas.length})</span>
+            </button>
+
+            {isTopCronogramasOpen && (
+              <div className="absolute right-0 sm:right-auto sm:left-0 top-full mt-2 w-80 sm:w-[420px] rounded-xl border border-red-200 bg-white shadow-2xl z-50 overflow-hidden text-left">
+                <div className="p-4 sm:p-5 flex items-center justify-between bg-[#D9162A] text-white">
+                  <div className="flex items-center gap-2.5 text-white">
+                    <FileSpreadsheet className="h-4 w-4 text-white shrink-0" />
+                    <h3 className="text-sm font-bold text-white">Banco de Cronogramas</h3>
+                  </div>
+
+                  <div className="flex items-center gap-2.5">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsTopCronogramasOpen(false);
+                        onOpenCronogramas();
+                      }}
+                      className="text-xs font-bold text-white bg-white/20 hover:bg-white/30 border border-white/40 inline-flex items-center gap-1 cursor-pointer transition-colors px-2.5 py-1 rounded-lg"
+                    >
+                      <span>Abrir banco completo</span>
+                      <ChevronRight className="h-3 w-3 text-white" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setIsTopCronogramasOpen(false)}
+                      className="text-white hover:text-white/80 p-1 cursor-pointer"
+                    >
+                      <X className="h-4 w-4 text-white" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="p-4 sm:p-5 max-h-96 overflow-y-auto">
+                  <div className="flex items-center justify-between pb-1.5 mb-2 border-b border-gray-100 text-[11px] text-slate-500">
+                    <span className="font-semibold text-slate-700">Lista em ordem alfabética (A–Z)</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsTopCronogramasOpen(false);
+                        onOpenCronogramas();
+                      }}
+                      className="font-semibold text-[#003B6D] hover:underline cursor-pointer"
+                    >
+                      Abrir banco completo →
+                    </button>
+                  </div>
+
+                  {sortedCronogramas.length === 0 ? (
+                    <p className="text-xs text-slate-500 py-3">Nenhum cronograma cadastrado ainda.</p>
+                  ) : (
+                    <ul className="divide-y divide-gray-100 text-xs">
+                      {sortedCronogramas.map((c) => {
+                        const sec = sectorById.get(c.sector_id);
+                        return (
+                          <li
+                            key={c.id}
+                            className="py-2.5 flex items-center justify-between hover:bg-slate-50/60 px-1 rounded-md transition-colors cursor-pointer"
+                            onClick={() => {
+                              setIsTopCronogramasOpen(false);
+                              onOpenCronogramas(c.id);
+                            }}
+                          >
+                            <div className="pr-2 min-w-0">
+                              <p className="font-semibold text-slate-800 truncate">{c.titulo}</p>
+                              <p className="text-[11px] text-slate-500 truncate">
+                                {c.disciplina} · {c.professor} · {sec?.nome || ''}
+                                {c.arquivo_nome ? ` · ${c.arquivo_nome}` : ''}
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setIsTopCronogramasOpen(false);
+                                onOpenCronogramas(c.id);
+                              }}
+                              className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer transition-colors shrink-0"
+                              title="Abrir detalhes do cronograma"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
-            onClick={onOpenGrid}
-            className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shadow-2xs"
+            onClick={() => onOpenGrid()}
+            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors whitespace-nowrap shadow-xs cursor-pointer"
           >
             <LayoutGrid className="h-4 w-4 text-slate-500" />
             <span>Ver na Grade</span>
@@ -583,7 +606,7 @@ export function DashboardView({
             <button
               type="button"
               onClick={onOpenImport}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors whitespace-nowrap shadow-2xs"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-amber-200 bg-amber-50 px-3.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 transition-colors whitespace-nowrap shadow-xs cursor-pointer"
             >
               <Sparkles className="h-4 w-4 text-amber-600" />
               <span>Importar com IA</span>
@@ -592,522 +615,143 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* KPI Metric Strip */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* KPI 1: Aulas Hoje com Navegação Rápida por Setor */}
-        <div
-          onClick={() => onOpenGrid('all', sectionDate)}
-          className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-2xs transition-all duration-200 hover:shadow-md hover:border-slate-300 flex flex-col justify-between cursor-pointer"
-          title="Clique no card para ver todas as aulas na Grade, ou selecione um setor abaixo para filtrar"
-        >
-          <div>
-            <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-              <span className="flex items-center gap-1.5">
-                <Calendar className="h-4 w-4 text-slate-400" />
-                <span>Aulas Hoje</span>
-              </span>
-              <span className="text-[11px] font-medium text-slate-400">
-                {formatDateShortPT(sectionDate)}
-              </span>
-            </div>
-
-            <div className="mt-2 flex items-baseline justify-between">
-              <div className="flex items-baseline gap-2">
-                <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
-                  {dayBookings.length}
+      {/* Bloco de Aulas Hoje e Aulas de Amanhã com Botão de Agendamento */}
+      <div className="space-y-3 sm:space-y-4">
+        {/* KPI Metric Strip: 1 coluna no mobile e tablet, 2 colunas lado a lado no desktop (lg) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
+          {/* Card 1: Aulas de Hoje com Navegação Rápida por Setor */}
+          <div
+            onClick={() => onOpenGrid('all', selectedDate)}
+            className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5 shadow-sm transition-all duration-200 hover:shadow-md hover:border-gray-300 flex flex-col justify-between cursor-pointer"
+            title="Clique no card para ver todas as aulas na Grade, ou selecione um setor abaixo para filtrar"
+          >
+            <div>
+              <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+                <span className="flex items-center gap-1.5">
+                  <Calendar className="h-4 w-4 text-slate-400" />
+                  <span>Aulas de Hoje</span>
                 </span>
-                <span className="text-xs font-medium text-slate-500">
-                  {dayBookings.length === 1 ? 'aula agendada' : 'aulas agendadas'}
+                <span className="text-[11px] font-medium text-slate-400">
+                  {formatDateShortPT(selectedDate)}
                 </span>
               </div>
-              <div className="text-[11px] text-slate-400 hidden sm:block">
-                <span>Total no mês: </span>
-                <span className="font-semibold text-slate-600 tabular-nums">{bookings.length}</span>
-              </div>
-            </div>
-          </div>
 
-          {/* Navegação Rápida por Setor com Botões Clicáveis */}
-          <div className="mt-3.5 pt-3 border-t border-slate-100">
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                Aulas por setor (Navegação rápida):
-              </span>
-              <span className="text-[10px] text-slate-400 font-medium">
-                Filtrar Grade →
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 gap-1.5">
-              {sectorBookingsStats.map((sec) => (
-                <button
-                  key={sec.key}
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onOpenGrid(sec.id, sectionDate);
-                  }}
-                  className={`inline-flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold shadow-sm transition-all hover:shadow hover:brightness-105 active:scale-95 cursor-pointer text-left ${sec.colorClasses}`}
-                  title={`Ver grade de ${sec.name} (${sec.count} ${sec.count === 1 ? 'aula' : 'aulas'}) para ${formatDateShortPT(sectionDate)}`}
-                >
-                  <div className="flex items-center gap-1 min-w-0">
-                    <span className="truncate">{sec.name}</span>
-                    <span className="shrink-0 font-bold tabular-nums">({sec.count})</span>
-                  </div>
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-80" />
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        {/* KPI 2: Próximas Aulas (occupies md:col-span-2) */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-4 sm:p-5 shadow-2xs md:col-span-2 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
-              <span className="flex items-center gap-1.5">
-                <Clock className="h-4 w-4 text-slate-400" />
-                <span>Próximas Aulas de Hoje</span>
-              </span>
-              <span className="text-[11px] font-medium text-slate-400">
-                {formatDateShortPT(selectedDate)}
-              </span>
-            </div>
-
-            {proximasAulas.length === 0 ? (
-              <div className="mt-3 py-4 text-center">
-                <p className="text-xs font-semibold text-slate-700">Não há mais aulas programadas para hoje.</p>
-                <p className="mt-0.5 text-[11px] text-slate-400">Todas as aulas do dia já ocorreram ou não há registros futuros.</p>
-              </div>
-            ) : (
-              <div className="mt-3 space-y-2">
-                {proximasAulas.map(({ booking, slot }) => {
-                  const sec = sectorById.get(booking.sector_id);
-                  return (
-                    <div
-                      key={booking.id}
-                      onClick={() => onEditBooking(booking)}
-                      className="flex items-center justify-between gap-3 p-2 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer text-xs"
-                    >
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="inline-flex items-center gap-1 rounded bg-white border border-slate-200 px-2 py-0.5 font-bold text-slate-800 tabular-nums shrink-0">
-                          <Clock className="h-3 w-3 text-slate-500" />
-                          {slot?.rotulo || booking.periodo}
-                        </span>
-                        <div className="min-w-0">
-                          <p className="font-bold text-slate-900 truncate">{booking.lab_nome}</p>
-                          <p className="text-[11px] text-slate-500 truncate">{booking.tema || booking.disciplina || 'Sem tema'}</p>
-                        </div>
-                      </div>
-                      <div className="text-right shrink-0">
-                        <span className="text-[10px] font-semibold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded">
-                          {sec?.nome || booking.curso || 'Geral'}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-          <div className="mt-3 pt-2.5 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
-            <span className="text-slate-400">Listando próximas 3 aulas do dia</span>
-            <button
-              type="button"
-              onClick={() => onOpenGrid('all', selectedDate)}
-              className="text-blue-700 hover:text-blue-900 font-semibold inline-flex items-center gap-1"
-            >
-              <span>Ver Grade Completa</span>
-              <ChevronRight className="h-3 w-3" />
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. Em primeiro: Aulas Agendadas (após os botões/KPIs) */}
-      <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-4">
-        {(() => {
-          const isToday = sectionDate === getTodayISO();
-          const dateFormatted = formatDateShortPT(sectionDate);
-          const sectionTitle = isToday
-            ? `Aulas Agendadas para Hoje - ${dateFormatted}`
-            : `Aulas Agendadas para ${dateFormatted}`;
-          return (
-            <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h3 className="text-base font-bold text-slate-800">
-                    {sectionTitle}
-                  </h3>
-                  <div className="relative inline-flex items-center">
-                    <input
-                      type="date"
-                      value={sectionDate}
-                      onChange={(e) => {
-                        if (e.target.value) {
-                          setSectionDate(e.target.value);
-                          onSelectDate(e.target.value);
-                        }
-                      }}
-                      className="absolute inset-0 opacity-0 cursor-pointer w-full h-full z-10"
-                      title="Escolher outra data"
-                    />
-                    <button
-                      type="button"
-                      className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 hover:border-slate-300 transition-colors shadow-2xs"
-                      title="Escolher data no calendário"
-                    >
-                      <Calendar className="h-4 w-4 text-slate-600" />
-                    </button>
-                  </div>
+              <div className="mt-2 flex items-baseline justify-between">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
+                    {dayBookings.length}
+                  </span>
+                  <span className="text-xs font-medium text-slate-500">
+                    {dayBookings.length === 1 ? 'aula agendada' : 'aulas agendadas'}
+                  </span>
                 </div>
-                <p className="text-xs text-slate-500 mt-0.5">
-                  {filteredDayBookings.length} {filteredDayBookings.length === 1 ? 'aula encontrada' : 'aulas encontradas'}
-                </p>
-              </div>
-
-              {/* Filtros em linha */}
-              <div className="flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar prof, disciplina, curso, turma, lab..."
-                    className="min-h-[34px] w-52 sm:w-64 rounded-lg border border-slate-200 bg-white pl-8 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
-                  />
+                <div className="text-[11px] text-slate-400 hidden sm:block">
+                  <span>Total no mês: </span>
+                  <span className="font-semibold text-slate-600 tabular-nums">{bookings.length}</span>
                 </div>
-
-                <select
-                  aria-label="Filtrar setor"
-                  value={filterSectorId}
-                  onChange={(e) => setFilterSectorId(e.target.value)}
-                  className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700"
-                >
-                  <option value="all">Todos os setores</option>
-                  {sectors.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.nome}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label="Filtrar status"
-                  value={filterStatus}
-                  onChange={(e) => setFilterStatus(e.target.value)}
-                  className="min-h-[34px] rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-700"
-                >
-                  <option value="all">Todos os status</option>
-                  {BOOKING_STATUS_OPTIONS.map((st) => (
-                    <option key={st.id} value={st.id}>
-                      {st.label}
-                    </option>
-                  ))}
-                </select>
               </div>
             </div>
-          );
-        })()}
 
-        {/* Lista de Aulas: Mobile Cards & Desktop Table */}
-        {filteredDayBookings.length === 0 ? (
-          <div className="rounded-lg border border-dashed border-slate-200 p-8 text-center">
-            <p className="text-sm font-semibold text-slate-700">Nenhuma aula agendada para os filtros selecionados</p>
-            <p className="mt-1 text-xs text-slate-500">
-              {canEdit ? 'Clique em "Nova Aula" para agendar uma atividade neste dia.' : 'Não há registros para esta data.'}
-            </p>
-            {canEdit && (
-              <button
-                type="button"
-                onClick={() => onCreateBooking(sectionDate)}
-                className="mt-3 inline-flex min-h-[36px] items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 text-xs font-semibold text-white hover:bg-slate-800"
-              >
-                <Plus className="h-4 w-4" />
-                Agendar Primeira Aula
-              </button>
-            )}
-          </div>
-        ) : (
-          <>
-            {/* 1. Layout de Cards Verticais no Telemóvel (Mobile) */}
-            <div className="block md:hidden space-y-3">
-              {filteredDayBookings.map((b) => {
-                const sec = sectorById.get(b.sector_id);
-                const theme = getColorTheme(sec?.cor || 'slate');
-                const slot = slotById.get(b.time_slot_id);
+            {/* Navegação Rápida por Setor: 2 colunas no mobile, 4 colunas no tablet (md) */}
+            <div className="mt-3.5 pt-3 border-t border-gray-100">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Aulas por setor (Navegação rápida):
+                </span>
+                <span className="text-[10px] text-slate-400 font-medium">
+                  Filtrar Grade →
+                </span>
+              </div>
 
-                return (
-                  <div
-                    key={b.id}
-                    onClick={() => onEditBooking(b)}
-                    className="rounded-xl border border-slate-200 bg-white p-4 shadow-2xs space-y-3 cursor-pointer hover:border-slate-300 transition-colors"
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-1.5 sm:gap-2">
+                {sectorBookingsStats.map((sec) => (
+                  <button
+                    key={sec.key}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onOpenGrid(sec.id, selectedDate);
+                    }}
+                    className={`inline-flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-all hover:shadow hover:brightness-105 active:scale-95 cursor-pointer text-left ${sec.colorClasses}`}
+                    title={`Ver grade de ${sec.name} (${sec.count} ${sec.count === 1 ? 'aula' : 'aulas'}) para ${formatDateShortPT(selectedDate)}`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="inline-flex items-center gap-1 rounded bg-slate-100 px-2 py-1 text-xs font-bold text-slate-800 tabular-nums">
-                          <Clock className="h-3 w-3 text-slate-500" />
-                          {slot?.rotulo || b.periodo}
-                        </span>
-                        <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-600">
-                          <span className={`h-2 w-2 rounded-full ${theme.dot}`} />
-                          {sec?.nome || 'Geral'}
-                        </span>
-                      </div>
-
-                      <div onClick={(e) => e.stopPropagation()}>
-                        {canEdit ? (
-                          <select
-                            aria-label="Alterar status"
-                            value={b.status}
-                            onChange={(e) => onQuickStatusChange(b.id, e.target.value as BookingStatus)}
-                            className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
-                          >
-                            {BOOKING_STATUS_OPTIONS.map((st) => (
-                              <option key={st.id} value={st.id}>
-                                {st.label}
-                              </option>
-                            ))}
-                          </select>
-                        ) : (
-                          <span className="text-[11px] font-semibold text-slate-700 capitalize px-2 py-0.5 bg-slate-100 rounded">
-                            {b.status}
-                          </span>
-                        )}
-                      </div>
+                    <div className="flex items-center gap-1 min-w-0">
+                      <span className="truncate">{sec.name}</span>
+                      <span className="shrink-0 font-bold tabular-nums">({sec.count})</span>
                     </div>
-
-                    <div>
-                      <h4 className="text-sm font-bold text-slate-900">{b.lab_nome}</h4>
-                    </div>
-
-                    <div className="bg-slate-50 rounded-lg p-2.5 space-y-1">
-                      <div className="text-xs font-bold text-slate-900">{b.disciplina}</div>
-                      <div className="text-xs text-slate-600 font-medium">{b.tema || b.aula || 'Sem tema especificado'}</div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 text-xs text-slate-700">
-                      <div>
-                        <span className="text-slate-400 block text-[10px] uppercase font-semibold">Professor</span>
-                        <span className="font-semibold text-slate-900">{b.professor || 'A definir'}</span>
-                      </div>
-                      <div>
-                        <span className="text-slate-400 block text-[10px] uppercase font-semibold">Turma / Curso</span>
-                        <span className="font-semibold text-slate-900">{b.turma || b.curso || '—'}</span>
-                      </div>
-                    </div>
-
-                    <div className="flex items-center justify-between pt-2 border-t border-slate-100 text-xs">
-                      <div className="text-slate-600">
-                        <span className="font-semibold text-slate-900">{b.qtd_alunos > 0 ? `${b.qtd_alunos} alunos` : 'Nenhum aluno inf.'}</span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
-                        {b.status_presenca === 'presente' ? (
-                          <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-1 rounded text-[11px] font-semibold">
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Presente
-                          </span>
-                        ) : b.status_presenca === 'falta' ? (
-                          <span className="inline-flex items-center gap-1 text-rose-700 bg-rose-50 px-2 py-1 rounded text-[11px] font-semibold">
-                            <XCircle className="h-3.5 w-3.5 text-rose-600" /> Falta
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 text-slate-600 bg-slate-100 px-2 py-1 rounded text-[11px] font-medium">
-                            <Clock className="h-3.5 w-3.5 text-slate-400" /> Pendente
-                          </span>
-                        )}
-                      </div>
-                    </div>
-
-                    {canEdit && (
-                      <div className="flex items-center justify-between pt-2 border-t border-slate-100" onClick={(e) => e.stopPropagation()}>
-                        <div className="flex items-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onUpdatePresence(b.id, 'presente')}
-                            className={`px-2.5 py-1 rounded text-[11px] font-semibold ${
-                              b.status_presenca === 'presente'
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                            }`}
-                          >
-                            Presença
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onUpdatePresence(b.id, 'falta')}
-                            className={`px-2.5 py-1 rounded text-[11px] font-semibold ${
-                              b.status_presenca === 'falta'
-                                ? 'bg-rose-600 text-white'
-                                : 'bg-rose-50 text-rose-800 border border-rose-200'
-                            }`}
-                          >
-                            Falta
-                          </button>
-                        </div>
-
-                        <button
-                          type="button"
-                          onClick={() => onEditBooking(b)}
-                          className="text-xs font-semibold text-[#003B6D] hover:underline"
-                        >
-                          Editar Aula
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                  </button>
+                ))}
+              </div>
             </div>
+          </div>
 
-            {/* 2. Tabela de Colunas Alinhadas no Computador (Desktop) */}
-            <div className="hidden md:block overflow-x-auto rounded-lg border border-slate-200">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold uppercase tracking-wider text-[11px]">
-                  <tr>
-                    <th className="py-2.5 px-3">Horário</th>
-                    <th className="py-2.5 px-3">Laboratório / Setor</th>
-                    <th className="py-2.5 px-3">Disciplina / Tema</th>
-                    <th className="py-2.5 px-3">Professor / Turma</th>
-                    <th className="py-2.5 px-3">Alunos</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3">Presença (Check-in)</th>
-                    {canEdit && <th className="py-2.5 px-3 text-right">Ação</th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100">
-                  {filteredDayBookings.map((b) => {
-                    const sec = sectorById.get(b.sector_id);
-                    const theme = getColorTheme(sec?.cor || 'slate');
-                    const slot = slotById.get(b.time_slot_id);
+          {/* Card 2: Aulas de Amanhã */}
+          <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+                <span className="flex items-center gap-1.5">
+                  <Clock className="h-4 w-4 text-slate-400" />
+                  <span>Aulas de Amanhã</span>
+                </span>
+                <span className="text-[11px] font-medium text-slate-400">
+                  {formatDateShortPT(tomorrowISO)}
+                </span>
+              </div>
 
+              {proximasAulasAmanha.length === 0 ? (
+                <div className="mt-3 py-4 text-center">
+                  <p className="text-xs font-semibold text-slate-700">Não há aulas programadas para amanhã.</p>
+                  <p className="mt-0.5 text-[11px] text-slate-400">Não há registros futuros para o dia de amanhã.</p>
+                </div>
+              ) : (
+                <div className="mt-3 space-y-2">
+                  {proximasAulasAmanha.map(({ booking, slot }) => {
+                    const sec = sectorById.get(booking.sector_id);
                     return (
-                      <tr
-                        key={b.id}
-                        className="hover:bg-slate-50/70 transition-colors cursor-pointer"
-                        onClick={() => onEditBooking(b)}
+                      <div
+                        key={booking.id}
+                        onClick={() => onEditBooking(booking)}
+                        className="flex items-center justify-between gap-3 p-2 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer text-xs"
                       >
-                        <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-900 tabular-nums">
-                          {slot?.rotulo || b.periodo}
-                        </td>
-
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <div className="font-semibold text-slate-900">{b.lab_nome}</div>
-                          <div className="text-[11px] text-slate-500 flex items-center gap-1">
-                            <span className={`h-1.5 w-1.5 rounded-full ${theme.dot}`} />
-                            <span>{sec?.nome || 'Geral'}</span>
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="inline-flex items-center gap-1 rounded bg-white border border-slate-200 px-2 py-0.5 font-bold text-slate-800 tabular-nums shrink-0">
+                            <Clock className="h-3 w-3 text-slate-500" />
+                            {slot?.rotulo || booking.periodo}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 truncate">{booking.lab_nome}</p>
+                            <p className="text-[11px] text-slate-500 truncate">{booking.tema || booking.disciplina || 'Sem tema'}</p>
                           </div>
-                        </td>
-
-                        <td className="py-2.5 px-3">
-                          <div className="font-medium text-slate-900 line-clamp-1">{b.disciplina}</div>
-                          <div className="text-[11px] text-slate-500 line-clamp-1">{b.tema || b.aula || 'Sem tema'}</div>
-                        </td>
-
-                        <td className="py-2.5 px-3 whitespace-nowrap">
-                          <div className="font-medium text-slate-800">{b.professor || 'A definir'}</div>
-                          <div className="text-[11px] text-slate-500">{b.turma || b.curso || 'Turma geral'}</div>
-                        </td>
-
-                        <td className="py-2.5 px-3 whitespace-nowrap tabular-nums text-slate-700">
-                          {b.qtd_alunos > 0 ? `${b.qtd_alunos} alunos` : '—'}
-                        </td>
-
-                        <td className="py-2.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          {canEdit ? (
-                            <select
-                              aria-label="Alterar status"
-                              value={b.status}
-                              onChange={(e) => onQuickStatusChange(b.id, e.target.value as BookingStatus)}
-                              className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-semibold text-slate-700"
-                            >
-                              {BOOKING_STATUS_OPTIONS.map((st) => (
-                                <option key={st.id} value={st.id}>
-                                  {st.label}
-                                </option>
-                              ))}
-                            </select>
-                          ) : (
-                            <span className="text-[11px] font-semibold text-slate-700 capitalize">
-                              {b.status}
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="py-2.5 px-3 whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                          <div className="flex items-center gap-2">
-                            {b.status_presenca === 'presente' ? (
-                              <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-[11px] font-semibold" title="Presente">
-                                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" /> Presente
-                              </span>
-                            ) : b.status_presenca === 'falta' ? (
-                              <span className="inline-flex items-center gap-1 text-rose-700 bg-rose-50 px-2 py-0.5 rounded text-[11px] font-semibold" title="Falta">
-                                <XCircle className="h-3.5 w-3.5 text-rose-600" /> Falta
-                              </span>
-                            ) : (
-                              <span className="inline-flex items-center gap-1 text-slate-600 bg-slate-100 px-2 py-0.5 rounded text-[11px] font-medium" title="Pendente">
-                                <Clock className="h-3.5 w-3.5 text-slate-400" /> Pendente
-                              </span>
-                            )}
-
-                            {canEdit && (
-                              <div className="flex items-center gap-1.5 no-print">
-                                <button
-                                  type="button"
-                                  title="Confirmar Presença"
-                                  onClick={() => onUpdatePresence(b.id, 'presente')}
-                                  className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                                    b.status_presenca === 'presente'
-                                      ? 'bg-emerald-600 text-white shadow-2xs'
-                                      : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100 border border-emerald-200'
-                                  }`}
-                                >
-                                  <Check className="h-3 w-3" />
-                                  <span>Confirmar Presença</span>
-                                </button>
-
-                                <button
-                                  type="button"
-                                  title="Marcar Falta"
-                                  onClick={() => onUpdatePresence(b.id, 'falta')}
-                                  className={`inline-flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold transition-colors ${
-                                    b.status_presenca === 'falta'
-                                      ? 'bg-rose-600 text-white shadow-2xs'
-                                      : 'bg-rose-50 text-rose-800 hover:bg-rose-100 border border-rose-200'
-                                  }`}
-                                >
-                                  <X className="h-3 w-3" />
-                                  <span>Marcar Falta</span>
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        </td>
-
-                        {canEdit && (
-                          <td className="py-2.5 px-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
-                            <button
-                              type="button"
-                              onClick={() => onEditBooking(b)}
-                              className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
-                            >
-                              Editar
-                            </button>
-                          </td>
-                        )}
-                      </tr>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="text-[10px] font-semibold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded">
+                            {sec?.nome || booking.curso || 'Geral'}
+                          </span>
+                        </div>
+                      </div>
                     );
                   })}
-                </tbody>
-              </table>
+                </div>
+              )}
             </div>
-          </>
-        )}
+            <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px] text-slate-500">
+              <span className="text-slate-400">Listando próximas aulas de amanhã</span>
+              <button
+                type="button"
+                onClick={() => onOpenGrid('all', tomorrowISO)}
+                className="text-[#003B6D] hover:text-[#002e54] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>Ver Grade Completa</span>
+                <ChevronRight className="h-3 w-3" />
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* 3. Logo depois das aulas agendadas: Demanda por Turno */}
-      <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs flex flex-col justify-between space-y-3">
+      {/* 2. Demanda por Turno */}
+      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm flex flex-col justify-between space-y-3">
         <div>
           <div className="flex items-center justify-between">
             <div>
@@ -1154,11 +798,11 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-xs font-semibold">
+        <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs font-semibold">
           <button
             type="button"
             onClick={onOpenByProfessor}
-            className="text-blue-700 hover:text-blue-900 inline-flex items-center gap-1 transition-colors"
+            className="text-[#003B6D] hover:text-[#002e54] inline-flex items-center gap-1 transition-colors cursor-pointer"
           >
             <GraduationCap className="h-3.5 w-3.5" />
             <span>Visão por Professor</span>
@@ -1168,7 +812,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={onOpenExport}
-            className="text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 transition-colors text-xs font-semibold"
+            className="text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 transition-colors text-xs font-semibold cursor-pointer"
             title="Salvar e baixar relatório em PDF diretamente"
           >
             <Download className="h-3.5 w-3.5 text-[#003B6D]" />
@@ -1177,96 +821,12 @@ export function DashboardView({
         </div>
       </div>
 
-      {/* 4. Seguinte: Banco de Cronogramas e Professores Ativos */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {/* Cronogramas Recentes */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <FileSpreadsheet className="h-4 w-4 text-slate-500" />
-              <h3 className="text-sm font-bold text-slate-800">Banco de Cronogramas</h3>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenCronogramas}
-              className="text-xs font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1"
-            >
-              <span>Ver todos ({cronogramas.length})</span>
-              <ChevronRight className="h-3 w-3" />
-            </button>
-          </div>
 
-          {cronogramas.length === 0 ? (
-            <p className="text-xs text-slate-500 py-3">Nenhum cronograma cadastrado ainda.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100 text-xs">
-              {cronogramas.slice(0, 4).map((c) => {
-                const sec = sectorById.get(c.sector_id);
-                return (
-                  <li key={c.id} className="py-2.5 flex items-center justify-between">
-                    <div>
-                      <p className="font-semibold text-slate-800">{c.titulo}</p>
-                      <p className="text-[11px] text-slate-500">
-                        {c.disciplina} · {c.professor} · {sec?.nome || ''}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={onOpenCronogramas}
-                      className="text-slate-400 hover:text-slate-700 p-1"
-                    >
-                      <ExternalLink className="h-3.5 w-3.5" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-        </div>
 
-        {/* Professores com Maior Frequência */}
-        <div className="rounded-xl border border-slate-200/80 bg-white p-5 shadow-2xs space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <GraduationCap className="h-4 w-4 text-slate-500" />
-              <h3 className="text-sm font-bold text-slate-800">Docentes com Mais Aulas</h3>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenByProfessor}
-              className="text-xs font-semibold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1"
-            >
-              <span>Ver grade por professor</span>
-              <ChevronRight className="h-3 w-3" />
-            </button>
-          </div>
-
-          {topProfessores.length === 0 ? (
-            <p className="text-xs text-slate-500 py-3">Nenhum professor com aulas agendadas.</p>
-          ) : (
-            <ul className="divide-y divide-slate-100 text-xs">
-              {topProfessores.map(([prof, count], idx) => (
-                <li key={prof} className="py-2.5 flex items-center justify-between">
-                  <div className="flex items-center gap-2.5">
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-slate-100 font-bold text-[10px] text-slate-700 tabular-nums">
-                      {idx + 1}
-                    </span>
-                    <span className="font-semibold text-slate-800">{prof}</span>
-                  </div>
-                  <span className="text-[11px] font-semibold text-slate-600 tabular-nums">
-                    {count} {count === 1 ? 'aula' : 'aulas'}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      </div>
-
-      {/* 5. Por último na tela: Ocupação por Categoria de Laboratório */}
+      {/* 4. Ocupação por Categoria de Laboratório */}
       <div
         id="secao-ocupacao-categoria"
-        className="rounded-xl border border-slate-200/80 bg-white p-3.5 sm:p-5 shadow-2xs space-y-4 scroll-mt-28"
+        className="rounded-xl border border-gray-200 bg-white p-3.5 sm:p-5 shadow-sm space-y-4 scroll-mt-28"
       >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
@@ -1285,7 +845,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => setLabPeriodFilter('semester')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   labPeriodFilter === 'semester'
                     ? 'bg-white text-slate-800 shadow-2xs font-bold'
                     : 'text-slate-600 hover:text-slate-800'
@@ -1296,7 +856,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => setLabPeriodFilter('month')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   labPeriodFilter === 'month'
                     ? 'bg-white text-slate-800 shadow-2xs font-bold'
                     : 'text-slate-600 hover:text-slate-800'
@@ -1307,7 +867,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => setLabPeriodFilter('all')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap ${
+                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   labPeriodFilter === 'all'
                     ? 'bg-white text-slate-800 shadow-2xs font-bold'
                     : 'text-slate-600 hover:text-slate-800'
@@ -1347,7 +907,7 @@ export function DashboardView({
                       setQuickPdfMenuOpen(false);
                       handleQuickDirectExport('summary');
                     }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#003B6D]"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#003B6D] cursor-pointer"
                   >
                     <Download className="h-4 w-4 text-[#003B6D] shrink-0" />
                     <div>
@@ -1361,7 +921,7 @@ export function DashboardView({
                       setQuickPdfMenuOpen(false);
                       handleQuickDirectExport('detailed');
                     }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#003B6D]"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-semibold text-slate-700 hover:bg-slate-50 hover:text-[#003B6D] cursor-pointer"
                   >
                     <FileText className="h-4 w-4 text-[#003B6D] shrink-0" />
                     <div>
@@ -1376,7 +936,7 @@ export function DashboardView({
                       setQuickPdfMenuOpen(false);
                       handleOpenCategoryReport('all');
                     }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-bold text-[#003B6D] hover:bg-blue-50"
+                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left font-bold text-[#003B6D] hover:bg-blue-50 cursor-pointer"
                   >
                     <Layers className="h-4 w-4 text-[#003B6D] shrink-0" />
                     <span>Personalizar Filtros e Detalhes...</span>
@@ -1391,97 +951,84 @@ export function DashboardView({
           <p className="text-xs text-slate-500 py-6 text-center">Nenhuma categoria de laboratório cadastrada.</p>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {categoryOccupancyStats.map(({ category, sector, labs: catLabs, total }, idx) => {
+            {categoryOccupancyStats.map(({ category, sector, labs: catLabs, total }) => {
               const theme = getColorTheme(category.cor || sector?.cor || 'slate', category.id, sector?.id);
               const maxTotal = categoryOccupancyStats[0]?.total || 1;
               const percent = maxTotal > 0 ? Math.round((total / maxTotal) * 100) : 0;
               const isExpanded = expandedCategoryIds.has(category.id);
-              const labNames = catLabs.map((item) => item.lab.nome).join(', ');
 
               return (
                 <div
                   key={category.id}
-                  className={`rounded-xl border transition-all duration-200 ${theme.softBg} hover:bg-white hover:border-slate-400 p-4 flex flex-col justify-between shadow-2xs ${
+                  className={`rounded-xl border transition-all duration-200 ${theme.softBg} hover:bg-white hover:border-slate-400 p-3 flex flex-col justify-between shadow-2xs ${
                     isExpanded
                       ? `${theme.border} ring-1 ring-slate-300`
                       : 'border-slate-300/80'
                   }`}
                 >
-                  <div className="space-y-3">
-                    {/* Topo: Indicador de setor, Nome da Categoria, Botão PDF e Destaque do Total de Aulas */}
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <span className={`h-2.5 w-2.5 rounded-full ${theme.dot} shrink-0`} />
-                          <h4 className="text-sm font-bold text-slate-800 truncate" title={category.nome}>
-                            {category.nome}
-                          </h4>
-                        </div>
-                        <p className="mt-0.5 text-[11px] text-slate-500 font-medium">
-                          {sector?.nome || 'Setor Geral'} · {catLabs.length} {catLabs.length === 1 ? 'lab' : 'labs'}
-                        </p>
+                  <div className="space-y-2">
+                    {/* Topo: Nome da Categoria, Botão PDF e Contagem de Aulas na mesma linha */}
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1 flex items-center gap-1.5">
+                        <span className={`h-2 w-2 rounded-full ${theme.dot} shrink-0`} />
+                        <h4 className="text-xs sm:text-sm font-bold text-slate-800 truncate" title={category.nome}>
+                          {category.nome}
+                        </h4>
                       </div>
 
                       <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           onClick={(e) => handleQuickCategoryExport(category.id, e)}
-                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md text-[10px] font-semibold text-slate-600 hover:text-[#003B6D] hover:bg-white transition-colors border border-slate-200/80 bg-white/70 shadow-2xs"
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold text-slate-600 hover:text-[#003B6D] hover:bg-white transition-colors border border-slate-200/80 bg-white/70 shadow-2xs cursor-pointer"
                           title={`Gerar relatório PDF da categoria ${category.nome}`}
                         >
-                          <Download className="h-3 w-3 text-[#003B6D]" />
+                          <Download className="h-2.5 w-2.5 text-[#003B6D]" />
                           <span>PDF</span>
                         </button>
 
-                        {/* Destaque do número de aulas em negrito */}
                         <div className="text-right">
-                          <span className="text-2xl font-bold tracking-tight text-slate-800 tabular-nums">
+                          <span className="text-xl sm:text-2xl font-bold tracking-tight text-slate-800 tabular-nums">
                             {total}
                           </span>
-                          <span className="text-[11px] font-medium text-slate-500 ml-1">aulas</span>
+                          <span className="text-[10px] font-medium text-slate-500 ml-0.5">aulas</span>
                         </div>
                       </div>
                     </div>
 
-                    {/* Barra de progresso destacada relativa ao valor máximo */}
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-[11px] text-slate-500">
+                    {/* Barra de progresso */}
+                    <div className="space-y-0.5 pt-0.5">
+                      <div className="flex items-center justify-between text-[10px] text-slate-500">
                         <span>Ocupação relativa</span>
                         <span className="tabular-nums font-semibold text-slate-700">{percent}%</span>
                       </div>
-                      <div className="w-full bg-slate-200/70 rounded-full h-2 overflow-hidden">
+                      <div className="w-full bg-slate-200/70 rounded-full h-1.5 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-500 ${theme.dot}`}
                           style={{ width: `${Math.max(percent, 4)}%` }}
                         />
                       </div>
                     </div>
-
-                    {/* Texto com laboratórios que compõem a categoria */}
-                    <div className="text-xs text-slate-500 truncate" title={labNames}>
-                      <span className="font-medium text-slate-600">Salas: </span>
-                      {labNames || 'Nenhum laboratório cadastrado nesta categoria'}
-                    </div>
                   </div>
 
                   {/* Rodapé / Botão para expandir e ver detalhe de cada laboratório */}
                   {catLabs.length > 0 && (
-                    <div className="mt-3 pt-2.5 border-t border-slate-200/60">
+                    <div className="mt-2 pt-2 border-t border-slate-200/60">
                       <button
                         type="button"
                         onClick={() => toggleCategoryExpanded(category.id)}
-                        className="w-full flex items-center justify-between text-[11px] font-medium text-slate-500 hover:text-slate-800 transition-colors"
+                        className="w-full flex items-center justify-between text-[10px] font-semibold text-slate-500 hover:text-slate-800 transition-colors py-0.5 cursor-pointer"
                       >
-                        <span className="inline-flex items-center gap-1.5">
-                          <FlaskConical className="h-3.5 w-3.5 text-slate-400" />
+                        <span className="inline-flex items-center gap-1">
+                          <FlaskConical className="h-3 w-3 text-slate-400" />
                           <span>
                             {isExpanded ? 'Ocultar salas' : `Ver detalhe das salas (${catLabs.length})`}
                           </span>
                         </span>
                         {isExpanded ? (
-                          <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+                          <ChevronUp className="h-3 w-3 text-slate-500" />
                         ) : (
-                          <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                          <ChevronDown className="h-3 w-3 text-slate-400" />
                         )}
                       </button>
 

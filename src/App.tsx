@@ -417,7 +417,7 @@ function LabSchedulerWorkspace() {
   if (!sessionUser) return null;
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col w-full max-w-full overflow-x-hidden">
+    <div className="min-h-screen bg-[#F1F5F9] flex flex-col w-full max-w-full overflow-x-hidden">
       <OfflineBanner />
 
 
@@ -712,6 +712,24 @@ function LabSchedulerWorkspace() {
 
               {actionsMenuOpen && (
                 <div className="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg text-xs text-slate-800">
+                  {canEdit && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsMenuOpen(false);
+                        setBookingModalState({
+                          open: true,
+                          booking: null,
+                          defaultDate: selectedDate,
+                        });
+                      }}
+                      className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-[#003B6D] hover:bg-blue-50"
+                    >
+                      <Plus className="h-4 w-4 text-[#003B6D]" />
+                      Cadastrar Nova Aula
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => {
@@ -1150,7 +1168,7 @@ function LabSchedulerWorkspace() {
             }}
             onOpenImport={() => setImportOpen(true)}
             onOpenExport={() => handleExportPDF('periodo')}
-            onOpenCronogramas={() => setCronogramasState({ open: true, initialId: null })}
+            onOpenCronogramas={(initialId?: string) => setCronogramasState({ open: true, initialId: initialId || null })}
             onOpenByProfessor={() => setByProfessorOpen(true)}
             userName={sessionUser?.nome}
           />
