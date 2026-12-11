@@ -115,6 +115,22 @@ export interface AppUserRecord extends AppUserSummary {
   updated_by?: string | null;
 }
 
+export interface Course {
+  id: string;
+  name: string;
+  created_at?: string;
+  updated_at?: string;
+  updated_by?: string | null;
+}
+
+export interface PeriodItem {
+  id: string;
+  name: string;
+  created_at?: string;
+  updated_at?: string;
+  updated_by?: string | null;
+}
+
 export interface Cronograma {
   id: string;
   titulo: string;

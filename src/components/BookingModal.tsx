@@ -21,6 +21,9 @@ import type {
   TimeSlot,
   Professor,
   Discipline,
+  Course,
+  PeriodItem,
+  Turma,
 } from '../types';
 import { BOOKING_STATUS_OPTIONS } from '../utils/colorPalette';
 import { ConfirmDialog } from './ConfirmDialog';
@@ -87,6 +90,9 @@ interface BookingModalProps {
   catalogItems: CatalogItem[];
   professors: Professor[];
   disciplines: Discipline[];
+  turmas?: Turma[];
+  courses?: Course[];
+  periods?: PeriodItem[];
   cronogramas: Cronograma[];
   autoReallocate: boolean;
   findFreeLabsForSlot: (
@@ -121,6 +127,9 @@ export function BookingModal({
   catalogItems,
   professors,
   disciplines,
+  turmas = [],
+  courses = [],
+  periods = [],
   cronogramas,
   autoReallocate,
   findFreeLabsForSlot,
@@ -407,9 +416,60 @@ export function BookingModal({
       .map((d) => d.name)
       .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
   }, [disciplines, activeSectorId]);
-  const courseOptions = useMemo(() => getOptionsFor('curso'), [localCatalogItems, activeSectorId]);
-  const turmaOptions = useMemo(() => getOptionsFor('turma'), [localCatalogItems, activeSectorId]);
-  const themeOptions = useMemo(() => getOptionsFor('conteudo'), [localCatalogItems, activeSectorId]);
+  const courseOptions = useMemo(() => {
+    const set = new Set<string>();
+    courses.forEach((c) => set.add(c.name));
+    getOptionsFor('curso').forEach((v) => set.add(v));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+  }, [courses, localCatalogItems, activeSectorId]);
+
+  const turmaOptions = useMemo(() => {
+    const set = new Set<string>();
+    turmas
+      .filter(
+        (t) =>
+          !activeSectorId ||
+          !t.sector_ids ||
+          t.sector_ids.length === 0 ||
+          t.sector_ids.includes(activeSectorId)
+      )
+      .forEach((t) => set.add(t.name));
+    getOptionsFor('turma').forEach((v) => set.add(v));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+  }, [turmas, localCatalogItems, activeSectorId]);
+
+  const themeOptions = useMemo(() => {
+    const set = new Set<string>();
+    localCatalogItems
+      .filter(
+        (i) =>
+          (i.tipo === 'conteudo' || i.tipo === 'tema') &&
+          (!activeSectorId || !i.sector_id || i.sector_id === activeSectorId)
+      )
+      .forEach((i) => set.add(i.valor));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
+  }, [localCatalogItems, activeSectorId]);
+
+  const periodOptions = useMemo(() => {
+    const set = new Set<string>();
+    periods.forEach((p) => set.add(p.name));
+    [
+      '1º Período',
+      '2º Período',
+      '3º Período',
+      '4º Período',
+      '5º Período',
+      '6º Período',
+      '7º Período',
+      '8º Período',
+      '9º Período',
+      '10º Período',
+      '11º Período',
+      '12º Período',
+    ].forEach((def) => set.add(def));
+    return Array.from(set);
+  }, [periods]);
+
   const materialOptions = useMemo(() => getOptionsFor('material'), [localCatalogItems, activeSectorId]);
 
   const submitWithLab = async (targetLabId: string) => {
@@ -632,6 +692,9 @@ export function BookingModal({
                 ))}
               </select>
             </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700">Setor</label>
               <select
@@ -720,6 +783,36 @@ export function BookingModal({
 
             <div>
               <div className="flex items-center justify-between">
+                <label className="block text-xs font-semibold text-slate-700">Curso</label>
+                {canEdit && curso.trim() && !courseOptions.includes(curso.trim()) && (
+                  <button
+                    type="button"
+                    onClick={() => void handleQuickAdd('curso', curso)}
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                  >
+                    <Plus className="h-3 w-3" /> Salvar curso
+                  </button>
+                )}
+              </div>
+              <select
+                disabled={!canEdit}
+                value={curso}
+                onChange={(e) => setCurso(e.target.value)}
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+              >
+                <option value="">Selecione o curso...</option>
+                {courseOptions.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <div className="flex items-center justify-between">
                 <label className="block text-xs font-semibold text-slate-700">Disciplina</label>
                 {canEdit && disciplina.trim() && !disciplineOptions.includes(disciplina.trim()) && (
                   <button
@@ -745,9 +838,7 @@ export function BookingModal({
                 ))}
               </select>
             </div>
-          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-semibold text-slate-700">Turma</label>
@@ -775,7 +866,9 @@ export function BookingModal({
                 ))}
               </select>
             </div>
+          </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <div className="flex items-center justify-between">
                 <label className="block text-xs font-semibold text-slate-700">
@@ -805,44 +898,29 @@ export function BookingModal({
                 ))}
               </select>
             </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Período / Módulo
+              </label>
+              <input
+                type="text"
+                list="booking-periodos-datalist"
+                disabled={!canEdit}
+                value={periodoAcademico}
+                onChange={(e) => setPeriodoAcademico(e.target.value)}
+                placeholder="Selecione ou digite (ex.: 2º Período)"
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50 bg-white"
+              />
+              <datalist id="booking-periodos-datalist">
+                {periodOptions.map((opt) => (
+                  <option key={opt} value={opt} />
+                ))}
+              </datalist>
+            </div>
           </div>
 
-            <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
-                  <div className="flex items-center justify-between">
-                    <label className="block text-xs font-semibold text-slate-700">Curso</label>
-                  </div>
-                  <select
-                    disabled={!canEdit}
-                    value={curso}
-                    onChange={(e) => setCurso(e.target.value)}
-                    className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-                  >
-                    <option value="">Selecione o curso...</option>
-                    {courseOptions.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Período / Módulo
-                  </label>
-                  <input
-                    type="text"
-                    disabled={!canEdit}
-                    value={periodoAcademico}
-                    onChange={(e) => setPeriodoAcademico(e.target.value)}
-                    placeholder="Ex.: 2º Período"
-                    className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50 bg-white"
-                  />
-                </div>
-              </div>
-
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">Status</label>

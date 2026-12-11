@@ -25,7 +25,7 @@ interface ScheduleGridProps {
   selectedSectorId: string;
   selectedCategoryId: string;
   statusFilter: string;
-  searchQuery: string;
+  isLoading?: boolean;
   onCellCreate: (dateISO: string, timeSlotId: string, labId: string) => void;
   onEditBooking: (booking: Booking) => void;
   onDuplicateBooking: (booking: Booking) => void;
@@ -49,7 +49,7 @@ export function ScheduleGrid({
   selectedSectorId,
   selectedCategoryId,
   statusFilter,
-  searchQuery,
+  isLoading,
   onCellCreate,
   onEditBooking,
   onDuplicateBooking,
@@ -98,27 +98,12 @@ export function ScheduleGrid({
   const visibleLabIds = useMemo(() => new Set(visibleLabs.map((l) => l.id)), [visibleLabs]);
 
   const filteredBookings = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return bookings.filter((b) => {
       if (!visibleLabIds.has(b.lab_id)) return false;
       if (statusFilter !== 'all' && b.status !== statusFilter) return false;
-      if (q) {
-        const hay = [
-          b.professor,
-          b.disciplina,
-          b.curso,
-          b.turma,
-          b.tema,
-          b.aula,
-          b.lab_nome,
-        ]
-          .join(' ')
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
       return true;
     });
-  }, [bookings, visibleLabIds, statusFilter, searchQuery]);
+  }, [bookings, visibleLabIds, statusFilter]);
 
   const dayBookingsCount = useMemo(
     () => filteredBookings.filter((b) => b.data === selectedDate).length,
@@ -152,6 +137,17 @@ export function ScheduleGrid({
     setDraggedBooking(null);
     onMoveBooking(moving, targetDate, targetSlotId, targetLabId);
   };
+
+  if (isLoading) {
+    return (
+      <div className="rounded-xl border border-slate-200 bg-white p-16 text-center">
+        <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-[#003B6D] border-t-transparent mb-3" />
+        <p className="text-xs font-semibold text-slate-600">A carregar resultados da pesquisa...</p>
+      </div>
+    );
+  }
+
+
 
   if (visibleLabs.length === 0) {
     return (

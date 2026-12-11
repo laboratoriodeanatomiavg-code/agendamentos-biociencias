@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -24,6 +24,7 @@ import {
   Printer,
   RefreshCw,
   Search,
+  Shield,
   Sparkles,
   Terminal,
   Trash2,
@@ -35,7 +36,7 @@ import {
 import { AuditLogModal } from './components/AuditLogModal';
 import { BookingModal } from './components/BookingModal';
 import { ByProfessorModal } from './components/ByProfessorModal';
-import { CadastrosEstruturaView } from './components/CadastrosEstruturaView';
+import { CadastrosEstruturaView, type SectionKey } from './components/CadastrosEstruturaView';
 import { CalendarPopover } from './components/CalendarPopover';
 import { ClearDataModal } from './components/ClearDataModal';
 import { CronogramasModal } from './components/CronogramasModal';
@@ -80,6 +81,8 @@ function LabSchedulerWorkspace() {
     professors,
     disciplines,
     turmas,
+    courses,
+    periods,
     cronogramas,
     cronogramaLessons,
     bookings,
@@ -104,6 +107,10 @@ function LabSchedulerWorkspace() {
     deleteDiscipline,
     saveTurma,
     deleteTurma,
+    saveCourse,
+    deleteCourse,
+    savePeriod,
+    deletePeriod,
     addCatalogItem,
     deleteCatalogItem,
     toggleAutoReallocate,
@@ -142,17 +149,57 @@ function LabSchedulerWorkspace() {
 
   // Filtros
   const [selectedSectorId, setSelectedSectorId] = useState<string>('all');
+  const sectorButtonRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+
+  useEffect(() => {
+    const el = sectorButtonRefs.current[selectedSectorId];
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', inline: 'start', block: 'nearest' });
+    }
+  }, [selectedSectorId]);
+
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState<string>('');
   const [notificationPopoverOpen, setNotificationPopoverOpen] = useState(false);
   const [sqlModalOpen, setSqlModalOpen] = useState(false);
+
+  const labById = useMemo(() => new Map(labs.map((l) => [l.id, l])), [labs]);
+  const sectorById = useMemo(() => new Map(sectors.map((s) => [s.id, s])), [sectors]);
+
+
 
   // Menus & Modais
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [presencePopoverOpen, setPresencePopoverOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  const [cadastrosInitialSection, setCadastrosInitialSection] = useState<SectionKey>('sectors');
+
+  const actionsMenuRef = useRef<HTMLDivElement>(null);
+  const notificationRef = useRef<HTMLDivElement>(null);
+  const presenceRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent | TouchEvent) => {
+      const target = e.target as Node;
+      if (actionsMenuRef.current && !actionsMenuRef.current.contains(target)) {
+        setActionsMenuOpen(false);
+      }
+      if (notificationRef.current && !notificationRef.current.contains(target)) {
+        setNotificationPopoverOpen(false);
+      }
+      if (presenceRef.current && !presenceRef.current.contains(target)) {
+        setPresencePopoverOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('touchstart', handleClickOutside);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('touchstart', handleClickOutside);
+    };
+  }, []);
   const [printReportMode, setPrintReportMode] = useState<'periodo' | 'setor' | 'professor' | 'dia' | 'categoria'>('periodo');
+  const [customPrintBookings, setCustomPrintBookings] = useState<Booking[]>([]);
 
   const [bookingModalState, setBookingModalState] = useState<{
     open: boolean;
@@ -356,6 +403,8 @@ function LabSchedulerWorkspace() {
         ? bookings
         : bookings.filter((b) => b.sector_id === selectedSectorId);
 
+    setCustomPrintBookings(scopeBookings);
+
     if (action === 'download') {
       try {
         if (mode === 'categoria') {
@@ -391,11 +440,49 @@ function LabSchedulerWorkspace() {
       } catch (err) {
         console.error('Erro ao gerar PDF:', err);
         showToast('error', 'Erro ao gerar PDF', 'Tentando abrir janela de impressão do navegador.');
-        setTimeout(() => window.print(), 100);
+        console.log('handleExportPDF catch: calling window.print() directly');
+        window.print();
       }
     } else {
       showToast('info', 'Abrindo visualização para impressão...');
-      setTimeout(() => window.print(), 100);
+      console.log('handleExportPDF print: calling window.print() directly');
+      window.print();
+    }
+  };
+
+  const handleCustomExport = (
+    period: 'hoje' | 'semana' | 'mes' | 'todos',
+    sectorId: string,
+    actionType: 'visualizar' | 'baixar',
+    filteredBookings: Booking[]
+  ) => {
+    console.log('handleCustomExport called:', { period, sectorId, actionType, count: filteredBookings.length });
+    setSelectedSectorId(sectorId);
+    setPrintReportMode('setor');
+    setCustomPrintBookings(filteredBookings);
+
+    if (actionType === 'baixar') {
+      try {
+        exportBookingsToPDF({
+          mode: sectorId !== 'all' ? 'setor' : 'periodo',
+          bookings: filteredBookings,
+          sectors,
+          timeSlots,
+          selectedSectorId: sectorId,
+          selectedDate,
+          userName: sessionUser?.nome,
+        });
+        showToast('success', 'Baixar PDF / Salvar', `Relatório gerado com sucesso para ${filteredBookings.length} aulas.`);
+      } catch (err) {
+        console.error('Erro ao gerar PDF:', err);
+        showToast('error', 'Erro ao gerar PDF', 'Abrindo janela de impressão para salvar como PDF.');
+        console.log('handleCustomExport baixar catch: calling window.print() directly');
+        window.print();
+      }
+    } else {
+      showToast('info', 'Modo Visualizar', `Exibindo relatório com ${filteredBookings.length} aulas.`);
+      console.log('handleCustomExport visualizar: calling window.print() directly');
+      window.print();
     }
   };
 
@@ -417,7 +504,7 @@ function LabSchedulerWorkspace() {
   if (!sessionUser) return null;
 
   return (
-    <div className="min-h-screen bg-[#F1F5F9] flex flex-col w-full max-w-full overflow-x-hidden">
+    <div className="min-h-screen bg-slate-200 flex flex-col w-full max-w-full overflow-x-hidden">
       <OfflineBanner />
 
 
@@ -531,7 +618,7 @@ function LabSchedulerWorkspace() {
             </div>
 
             {/* Usuários Online e Status Realtime */}
-            <div className="relative">
+            <div ref={presenceRef} className="relative">
               <button
                 type="button"
                 onClick={() => setPresencePopoverOpen((v) => !v)}
@@ -580,8 +667,10 @@ function LabSchedulerWorkspace() {
               )}
             </div>
 
+
+
             {/* Ícone de Sino (Notificações) */}
-            <div className="relative">
+            <div ref={notificationRef} className="relative">
               <button
                 type="button"
                 onClick={() => setNotificationPopoverOpen((v) => !v)}
@@ -700,7 +789,7 @@ function LabSchedulerWorkspace() {
             <PWAInstallButton />
 
             {/* Menu de Ações */}
-            <div className="relative">
+            <div ref={actionsMenuRef} className="relative">
               <button
                 type="button"
                 onClick={() => setActionsMenuOpen((v) => !v)}
@@ -736,7 +825,7 @@ function LabSchedulerWorkspace() {
                       setActionsMenuOpen(false);
                       setByProfessorOpen(true);
                     }}
-                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-50"
+                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
                   >
                     <GraduationCap className="h-4 w-4 text-slate-500" />
                     Visão por Professor
@@ -748,11 +837,40 @@ function LabSchedulerWorkspace() {
                       setActionsMenuOpen(false);
                       setCronogramasState({ open: true, initialId: null });
                     }}
-                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-50"
+                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
                   >
                     <FileSpreadsheet className="h-4 w-4 text-slate-500" />
                     Banco de Cronogramas
                   </button>
+
+                  {isAdmin && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionsMenuOpen(false);
+                          setCadastrosInitialSection('users');
+                          setWorkspaceView('cadastros');
+                        }}
+                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
+                      >
+                        <Shield className="h-4 w-4 text-slate-600" />
+                        <span>Usuários e Permissões</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionsMenuOpen(false);
+                          setCadastrosInitialSection('sectors');
+                          setWorkspaceView('cadastros');
+                        }}
+                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
+                      >
+                        <FolderKanban className="h-4 w-4 text-slate-600" />
+                        <span>Cadastros e Estrutura</span>
+                      </button>
+                    </>
+                  )}
 
                   {canEdit && (
                     <>
@@ -762,22 +880,22 @@ function LabSchedulerWorkspace() {
                           setActionsMenuOpen(false);
                           setImportOpen(true);
                         }}
-                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-50"
+                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
                       >
                         <Sparkles className="h-4 w-4 text-amber-600" />
-                        Importar com Gemini (IA)
+                        <span>Importar com Gemini (IA)</span>
                       </button>
                     </>
                   )}
 
                   <div className="my-1 border-t border-slate-100" />
 
-                  <div className="rounded-lg hover:bg-slate-50 transition-colors">
+                  <div className="rounded-lg hover:bg-slate-100 transition-colors">
                     <div className="flex items-center justify-between">
                       <button
                         type="button"
                         onClick={() => handleExportPDF('periodo', 'download')}
-                        className="flex flex-1 min-h-[40px] items-center gap-2.5 px-3 text-left font-semibold text-slate-800"
+                        className="flex flex-1 min-h-[40px] items-center gap-2.5 px-3 text-left font-semibold text-slate-800 hover:text-[#003B6D] transition-colors"
                         title="Salvar e baixar relatório em PDF diretamente"
                       >
                         <Download className="h-4 w-4 text-[#003B6D]" />
@@ -790,7 +908,7 @@ function LabSchedulerWorkspace() {
                           setExportMenuOpen((v) => !v);
                         }}
                         aria-label="Opções de relatório"
-                        className="p-2.5 text-slate-400 hover:text-slate-700"
+                        className="p-2.5 text-slate-400 hover:text-slate-700 transition-colors"
                       >
                         <ChevronDown className={`h-3.5 w-3.5 transition-transform ${exportMenuOpen ? 'rotate-180' : ''}`} />
                       </button>
@@ -801,7 +919,7 @@ function LabSchedulerWorkspace() {
                         <button
                           type="button"
                           onClick={() => handleExportPDF('periodo', 'download')}
-                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D]"
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D] transition-colors"
                         >
                           <Download className="h-3 w-3 text-blue-600" />
                           Salvar PDF — Agenda Geral
@@ -809,7 +927,7 @@ function LabSchedulerWorkspace() {
                         <button
                           type="button"
                           onClick={() => handleExportPDF('dia', 'download')}
-                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D]"
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D] transition-colors"
                         >
                           <Download className="h-3 w-3 text-blue-600" />
                           Salvar PDF — Aulas do Dia
@@ -817,7 +935,7 @@ function LabSchedulerWorkspace() {
                         <button
                           type="button"
                           onClick={() => handleExportPDF('setor', 'download')}
-                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D]"
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D] transition-colors"
                         >
                           <Download className="h-3 w-3 text-blue-600" />
                           Salvar PDF — Por Setor
@@ -825,7 +943,7 @@ function LabSchedulerWorkspace() {
                         <button
                           type="button"
                           onClick={() => handleExportPDF('professor', 'download')}
-                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D]"
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D] transition-colors"
                         >
                           <Download className="h-3 w-3 text-blue-600" />
                           Salvar PDF — Por Professor
@@ -833,7 +951,7 @@ function LabSchedulerWorkspace() {
                         <button
                           type="button"
                           onClick={() => handleExportPDF('categoria', 'download')}
-                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D]"
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-700 hover:bg-blue-50 hover:text-[#003B6D] transition-colors"
                         >
                           <Layers className="h-3 w-3 text-blue-600" />
                           Salvar PDF — Ocupação por Categoria
@@ -841,7 +959,7 @@ function LabSchedulerWorkspace() {
                         <button
                           type="button"
                           onClick={() => handleExportPDF('periodo', 'print')}
-                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-500 hover:bg-slate-100 hover:text-slate-800 pt-1 border-t border-slate-100"
+                          className="flex w-full items-center gap-1.5 rounded px-2 py-1.5 text-left text-slate-500 hover:bg-slate-200 hover:text-slate-800 pt-1 border-t border-slate-100 transition-colors"
                         >
                           <Printer className="h-3 w-3" />
                           Imprimir no Navegador
@@ -859,10 +977,10 @@ function LabSchedulerWorkspace() {
                           setActionsMenuOpen(false);
                           setAuditOpen(true);
                         }}
-                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-50"
+                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
                       >
                         <History className="h-4 w-4 text-slate-500" />
-                        Auditoria (Admin)
+                        <span>Auditoria (Admin)</span>
                       </button>
                       <button
                         type="button"
@@ -870,10 +988,10 @@ function LabSchedulerWorkspace() {
                           setActionsMenuOpen(false);
                           setClearOpen(true);
                         }}
-                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-[#D9162A] hover:bg-rose-50"
+                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-[#D9162A] hover:bg-rose-50 transition-colors"
                       >
                         <Trash2 className="h-4 w-4" />
-                        Limpar Dados (Admin)
+                        <span>Limpar Dados (Admin)</span>
                       </button>
                     </>
                   )}
@@ -886,10 +1004,10 @@ function LabSchedulerWorkspace() {
                       await logout();
                       showToast('info', 'Sessão encerrada');
                     }}
-                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-700 hover:bg-slate-50"
+                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                   >
                     <LogOut className="h-4 w-4 text-slate-500" />
-                    Trocar usuário ({sessionUser.nome})
+                    <span>Trocar usuário ({sessionUser.nome})</span>
                   </button>
                 </div>
               )}
@@ -997,15 +1115,16 @@ function LabSchedulerWorkspace() {
             <div className="mx-auto flex max-w-[1600px] flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 min-w-0">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 w-full min-w-0">
                 <button
+                  ref={(el) => (sectorButtonRefs.current['all'] = el)}
                   type="button"
                   onClick={() => {
                     setSelectedSectorId('all');
                     setSelectedCategoryId('all');
                   }}
-                  className={`h-8 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                  className={`h-8 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors scroll-mx-3 ${
                     selectedSectorId === 'all'
-                      ? 'border-white bg-white text-[#003B6D]'
-                      : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
+                      ? 'border-white bg-white text-[#003B6D] animate-pulse shadow-md'
+                      : 'border-white/20 bg-transparent text-white hover:bg-white/10'
                   }`}
                 >
                   Todos os setores
@@ -1014,18 +1133,20 @@ function LabSchedulerWorkspace() {
                 {sectors.map((sector) => {
                   const active = selectedSectorId === sector.id;
                   const theme = getColorTheme(sector.cor, undefined, sector.id);
+                  const textClass = getSectorTextTheme(sector.cor || sector.id);
                   return (
                     <button
+                      ref={(el) => (sectorButtonRefs.current[sector.id] = el)}
                       key={sector.id}
                       type="button"
                       onClick={() => {
                         setSelectedSectorId(sector.id);
                         setSelectedCategoryId('all');
                       }}
-                      className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                      className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors scroll-mx-3 ${
                         active
-                          ? 'border-white bg-white text-[#003B6D]'
-                          : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
+                          ? `border-white bg-white ${textClass} animate-pulse shadow-md`
+                          : 'border-white/20 bg-transparent text-white hover:bg-white/10'
                       }`}
                     >
                       <span className={`h-2 w-2 rounded-full shrink-0 ${theme.dot}`} />
@@ -1066,16 +1187,7 @@ function LabSchedulerWorkspace() {
                   ))}
                 </select>
 
-                <div className="relative flex-1 min-w-0 lg:w-64">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/75" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Buscar professor, disciplina..."
-                    className="h-8 w-full min-w-0 rounded-lg border border-white/20 bg-white/10 pl-8 pr-3 text-xs text-white placeholder:text-white/60 focus:border-white focus:outline-none"
-                  />
-                </div>
+
               </div>
             </div>
           </div>
@@ -1086,7 +1198,9 @@ function LabSchedulerWorkspace() {
       <PrintableReport
         mode={printReportMode}
         bookings={
-          selectedSectorId === 'all'
+          customPrintBookings.length > 0
+            ? customPrintBookings
+            : selectedSectorId === 'all'
             ? bookings
             : bookings.filter((b) => b.sector_id === selectedSectorId)
         }
@@ -1168,6 +1282,7 @@ function LabSchedulerWorkspace() {
             }}
             onOpenImport={() => setImportOpen(true)}
             onOpenExport={() => handleExportPDF('periodo')}
+            onCustomExport={handleCustomExport}
             onOpenCronogramas={(initialId?: string) => setCronogramasState({ open: true, initialId: initialId || null })}
             onOpenByProfessor={() => setByProfessorOpen(true)}
             userName={sessionUser?.nome}
@@ -1177,11 +1292,14 @@ function LabSchedulerWorkspace() {
             sectors={sectors}
             categories={categories}
             labs={labs}
-            timeSlots={timeSlots}
             professors={professors}
             disciplines={disciplines}
             turmas={turmas}
+            courses={courses}
+            periods={periods}
+            catalogItems={catalogItems}
             actorName={sessionUser.nome}
+            isAdmin={isAdmin}
             onRefreshAll={() => refreshAll(true)}
             onSaveLab={saveLab}
             onDeleteLab={deleteLab}
@@ -1191,8 +1309,12 @@ function LabSchedulerWorkspace() {
             onDeleteDiscipline={deleteDiscipline}
             onSaveTurma={saveTurma}
             onDeleteTurma={deleteTurma}
-            onSaveTimeSlot={saveTimeSlot}
-            onDeleteTimeSlot={deleteTimeSlot}
+            onSaveCourse={saveCourse}
+            onDeleteCourse={deleteCourse}
+            onSavePeriod={savePeriod}
+            onDeletePeriod={deletePeriod}
+            onAddCatalogItem={addCatalogItem}
+            onDeleteCatalogItem={deleteCatalogItem}
           />
         ) : (
           <ScheduleGrid
@@ -1208,7 +1330,8 @@ function LabSchedulerWorkspace() {
             selectedSectorId={selectedSectorId}
             selectedCategoryId={selectedCategoryId}
             statusFilter={statusFilter}
-            searchQuery={searchQuery}
+
+            isLoading={loading}
             onCellCreate={(dateISO, slotId, labId) =>
               setBookingModalState({
                 open: true,
@@ -1514,6 +1637,15 @@ function formatFullDateTime(isoString?: string | null): string {
   } catch {
     return '—';
   }
+}
+
+function getSectorTextTheme(sectorIdOrColor?: string): string {
+  const norm = (sectorIdOrColor || '').toLowerCase().trim();
+  if (norm.includes('anat') || norm.includes('orange')) return 'text-orange-600';
+  if (norm.includes('bioc') || norm.includes('teal') || norm.includes('cyan')) return 'text-teal-600';
+  if (norm.includes('odon') || norm.includes('fuch') || norm.includes('pink') || norm.includes('purple')) return 'text-fuchsia-700';
+  if (norm.includes('edfis') || norm.includes('lime') || norm.includes('green')) return 'text-lime-700';
+  return 'text-orange-600';
 }
 
 export default function App() {

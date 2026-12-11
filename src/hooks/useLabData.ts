@@ -18,6 +18,8 @@ import type {
   Discipline,
   Turma,
   NotificationItem,
+  Course,
+  PeriodItem,
 } from '../types';
 
 const PAGE_SIZE = 500;
@@ -155,6 +157,8 @@ export function useLabData(sessionUser: AppUserSummary | null) {
   const [professors, setProfessors] = useState<Professor[]>([]);
   const [disciplines, setDisciplines] = useState<Discipline[]>([]);
   const [turmas, setTurmas] = useState<Turma[]>([]);
+  const [courses, setCourses] = useState<Course[]>([]);
+  const [periods, setPeriods] = useState<PeriodItem[]>([]);
   const [cronogramas, setCronogramas] = useState<Cronograma[]>([]);
   const [cronogramaLessons, setCronogramaLessons] = useState<CronogramaLesson[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -228,6 +232,8 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         profRes,
         discRes,
         turmaRes,
+        courseRes,
+        periodRes,
         profSecRes,
         discSecRes,
         turmaSecRes,
@@ -245,6 +251,8 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         supabase.from('professors').select('*').order('name', { ascending: true }),
         supabase.from('disciplines').select('*').order('name', { ascending: true }),
         supabase.from('turmas').select('*').order('name', { ascending: true }),
+        supabase.from('courses').select('*').order('name', { ascending: true }),
+        supabase.from('periods').select('*').order('name', { ascending: true }),
         supabase.from('professor_sectors').select('*'),
         supabase.from('discipline_sectors').select('*'),
         supabase.from('turma_sectors').select('*'),
@@ -394,6 +402,8 @@ export function useLabData(sessionUser: AppUserSummary | null) {
       setProfessors(fetchedProfessors);
       setDisciplines(fetchedDisciplines);
       setTurmas(fetchedTurmas);
+      setCourses((courseRes.data ?? []) as Course[]);
+      setPeriods((periodRes.data ?? []) as PeriodItem[]);
       setCronogramas((cronoRes.data ?? []) as Cronograma[]);
       setCronogramaLessons((lessonRes.data ?? []) as CronogramaLesson[]);
       setBookings((bookRes.data ?? []) as Booking[]);
@@ -984,6 +994,66 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     setTurmas((prev) => removeById(prev, id));
   }, []);
 
+  const saveCourse = useCallback(
+    async (input: { name: string }, existingId?: string): Promise<Course> => {
+      if (!supabase) throw new Error('Supabase não configurado.');
+      const cleanName = input.name.trim();
+      if (!cleanName) throw new Error('Nome do curso é obrigatório.');
+      const payload = { name: cleanName, updated_by: sessionUser?.nome || 'sistema' };
+      const { data, error } = existingId
+        ? await supabase.from('courses').update(payload).eq('id', existingId).select('*').single()
+        : await supabase.from('courses').insert(payload).select('*').single();
+      if (error) {
+        if (error.code === '23505') throw new Error('Já existe um curso com este nome.');
+        if (error.code === '42P01' || error.message.includes('relation') || error.message.includes('does not exist')) {
+          throw new Error('A tabela "courses" ainda não foi criada no Supabase.');
+        }
+        throw new Error(error.message);
+      }
+      const saved = data as Course;
+      setCourses((prev) => upsertById(prev, saved, (a, b) => a.name.localeCompare(b.name, 'pt-BR')));
+      return saved;
+    },
+    [sessionUser?.nome]
+  );
+
+  const deleteCourse = useCallback(async (id: string): Promise<void> => {
+    if (!supabase) throw new Error('Supabase não configurado.');
+    const { error } = await supabase.from('courses').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    setCourses((prev) => removeById(prev, id));
+  }, []);
+
+  const savePeriod = useCallback(
+    async (input: { name: string }, existingId?: string): Promise<PeriodItem> => {
+      if (!supabase) throw new Error('Supabase não configurado.');
+      const cleanName = input.name.trim();
+      if (!cleanName) throw new Error('Nome do período é obrigatório.');
+      const payload = { name: cleanName, updated_by: sessionUser?.nome || 'sistema' };
+      const { data, error } = existingId
+        ? await supabase.from('periods').update(payload).eq('id', existingId).select('*').single()
+        : await supabase.from('periods').insert(payload).select('*').single();
+      if (error) {
+        if (error.code === '23505') throw new Error('Já existe um período com este nome.');
+        if (error.code === '42P01' || error.message.includes('relation') || error.message.includes('does not exist')) {
+          throw new Error('A tabela "periods" ainda não foi criada no Supabase.');
+        }
+        throw new Error(error.message);
+      }
+      const saved = data as PeriodItem;
+      setPeriods((prev) => upsertById(prev, saved, (a, b) => a.name.localeCompare(b.name, 'pt-BR')));
+      return saved;
+    },
+    [sessionUser?.nome]
+  );
+
+  const deletePeriod = useCallback(async (id: string): Promise<void> => {
+    if (!supabase) throw new Error('Supabase não configurado.');
+    const { error } = await supabase.from('periods').delete().eq('id', id);
+    if (error) throw new Error(error.message);
+    setPeriods((prev) => removeById(prev, id));
+  }, []);
+
   const addCatalogItem = useCallback(
     async (tipo: CatalogItemType, sectorId: string | null, valor: string): Promise<CatalogItem> => {
       if (!supabase) throw new Error('Supabase não configurado.');
@@ -1045,6 +1115,8 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     professors,
     disciplines,
     turmas,
+    courses,
+    periods,
     cronogramas,
     cronogramaLessons,
     bookings,
@@ -1069,6 +1141,10 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     deleteDiscipline,
     saveTurma,
     deleteTurma,
+    saveCourse,
+    deleteCourse,
+    savePeriod,
+    deletePeriod,
     addCatalogItem,
     deleteCatalogItem,
     toggleAutoReallocate,
