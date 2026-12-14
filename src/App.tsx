@@ -46,6 +46,7 @@ import { DashboardView } from './components/DashboardView';
 import { ImportScheduleModal } from './components/ImportScheduleModal';
 import { LoginScreen } from './components/LoginScreen';
 import { MissingConfigScreen } from './components/MissingConfigScreen';
+import { SplashScreen } from './components/SplashScreen';
 import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
 import { PrintableReport } from './components/PrintableReport';
 import { ScheduleGrid } from './components/ScheduleGrid';
@@ -1633,6 +1634,7 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user_id_lida
 
 function AppGate() {
   const { loading, sessionUser } = useAuth();
+  const [showSplash, setShowSplash] = useState(true);
 
   if (!isSupabaseConfigured) {
     return <MissingConfigScreen />;
@@ -1652,6 +1654,9 @@ function AppGate() {
   }
 
   if (!sessionUser) {
+    if (showSplash) {
+      return <SplashScreen onEnter={() => setShowSplash(false)} />;
+    }
     return <LoginScreen />;
   }
 
