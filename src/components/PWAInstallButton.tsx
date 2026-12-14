@@ -13,6 +13,7 @@ interface PWAContextValue {
   updateServiceWorker: (reloadPage?: boolean) => Promise<void>;
   deferredPrompt: BeforeInstallPromptEvent | null;
   isInstalled: boolean;
+  isIOS: boolean;
   clearPrompt: () => void;
 }
 
@@ -22,6 +23,7 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
   const { showToast } = useToast();
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isInstalled, setIsInstalled] = useState(false);
+  const [isIOS, setIsIOS] = useState(false);
 
   const {
     needRefresh: [needRefresh],
@@ -41,7 +43,7 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
         installingWorker.addEventListener('statechange', () => {
           if (installingWorker.state === 'activated') {
             console.log(
-              '[PWA] Service Worker atualizado e ativado com sucesso (cache uninove-labsaude-v4).'
+              '[PWA] Service Worker atualizado e ativado com sucesso (cache uninove-labsaude-v5).'
             );
           }
         });
@@ -71,7 +73,7 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       const handleControllerChange = () => {
-        console.log('[PWA] Service Worker atualizado! Nova versão ativa (uninove-labsaude-v4).');
+        console.log('[PWA] Service Worker atualizado! Nova versão ativa (uninove-labsaude-v5).');
         showToast(
           'success',
           'Aplicativo atualizado',
@@ -91,6 +93,9 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
       window.matchMedia('(display-mode: standalone)').matches ||
       (window.navigator as { standalone?: boolean }).standalone === true;
     setIsInstalled(standalone);
+
+    const ua = window.navigator.userAgent.toLowerCase();
+    setIsIOS(/iphone|ipad|ipod/.test(ua));
 
     const handlePrompt = (e: Event) => {
       e.preventDefault();
@@ -116,6 +121,7 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
         updateServiceWorker,
         deferredPrompt,
         isInstalled,
+        isIOS,
         clearPrompt: () => setDeferredPrompt(null),
       }}
     >
@@ -126,9 +132,10 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
 
 export function PWAInstallButton() {
   const ctx = useContext(PWAContext);
+  const [showIOSGuide, setShowIOSGuide] = useState(false);
   if (!ctx) return null;
 
-  const { needRefresh, updateServiceWorker, deferredPrompt, isInstalled, clearPrompt } = ctx;
+  const { needRefresh, updateServiceWorker, deferredPrompt, isInstalled, isIOS, clearPrompt } = ctx;
 
   if (needRefresh) {
     return (
@@ -143,24 +150,63 @@ export function PWAInstallButton() {
     );
   }
 
-  if (isInstalled || !deferredPrompt) return null;
+  if (isInstalled) return null;
 
-  return (
-    <button
-      type="button"
-      onClick={async () => {
-        await deferredPrompt.prompt();
-        const choice = await deferredPrompt.userChoice;
-        if (choice.outcome === 'accepted') {
-          clearPrompt();
-        }
-      }}
-      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
-    >
-      <Download className="h-3.5 w-3.5" />
-      Instalar App
-    </button>
-  );
+  if (deferredPrompt) {
+    return (
+      <button
+        type="button"
+        onClick={async () => {
+          await deferredPrompt.prompt();
+          const choice = await deferredPrompt.userChoice;
+          if (choice.outcome === 'accepted') {
+            clearPrompt();
+          }
+        }}
+        className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 whitespace-nowrap shrink-0"
+      >
+        <Download className="h-3.5 w-3.5" />
+        Instalar App
+      </button>
+    );
+  }
+
+  if (isIOS) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={() => setShowIOSGuide(true)}
+          className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap shrink-0"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Instalar App
+        </button>
+
+        {showIOSGuide && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+            <div className="w-full max-w-sm rounded-xl bg-white p-6 text-slate-900 shadow-xl">
+              <h3 className="text-base font-bold text-slate-900">Instalar no iPhone / iPad</h3>
+              <p className="mt-2 text-sm text-slate-600 leading-relaxed">
+                1. Toque no botão <strong>Compartilhar</strong> na barra do Safari.
+                <br />
+                2. Role para baixo e toque em <strong>Adicionar à Tela de Início</strong>.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowIOSGuide(false)}
+                className="mt-4 w-full rounded-lg bg-[#003B6D] py-2 text-sm font-semibold text-white hover:bg-[#002d54]"
+              >
+                Fechar
+              </button>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  }
+
+  return null;
 }
 
 export function OfflineBanner() {
