@@ -562,6 +562,7 @@ export function BookingModal({
 
   const handleDelete = async () => {
     if (!initialBooking) return;
+    if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
     try {
       await onDelete(initialBooking.id);
       showToast('success', 'Agendamento excluído');

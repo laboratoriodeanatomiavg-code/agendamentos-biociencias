@@ -30,6 +30,7 @@ import { useToast } from './ToastProvider';
 interface CronogramasModalProps {
   open: boolean;
   canEdit: boolean;
+  isAdmin?: boolean;
   actorName: string;
   initialCronogramaId?: string | null;
   sectors: Sector[];
@@ -47,6 +48,7 @@ const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 export function CronogramasModal({
   open,
   canEdit,
+  isAdmin,
   actorName,
   initialCronogramaId,
   sectors,
@@ -114,6 +116,90 @@ export function CronogramasModal({
   const [deleteTarget, setDeleteTarget] = useState<Cronograma | null>(null);
   const [deleteLinkedBookings, setDeleteLinkedBookings] = useState(false);
   const [openingFileId, setOpeningFileId] = useState<string | null>(null);
+  const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
+  const [deletingAll, setDeletingAll] = useState(false);
+  const [selectedCronogramaIds, setSelectedCronogramaIds] = useState<string[]>([]);
+  const [showDeleteSelectedConfirm, setShowDeleteSelectedConfirm] = useState(false);
+  const [deletingSelected, setDeletingSelected] = useState(false);
+
+  const handleConfirmDeleteSelected = async () => {
+    if (!supabase || !isAdmin || selectedCronogramaIds.length === 0) return;
+    setDeletingSelected(true);
+    try {
+      const targetCronos = cronogramas.filter((c) => selectedCronogramaIds.includes(c.id));
+      for (const crono of targetCronos) {
+        try {
+          const { data, error } = await supabase.rpc('delete_cronograma_with_options', {
+            p_cronograma_id: crono.id,
+            p_delete_bookings: true,
+          });
+          if (error) throw error;
+          const result = data as { arquivo_path?: string | null } | null;
+          const storagePath = result?.arquivo_path || crono.arquivo_path;
+          if (storagePath) {
+            try {
+              await supabase.storage.from('cronogramas').remove([storagePath]);
+            } catch {}
+          }
+        } catch {
+          if (crono.arquivo_path) {
+            try {
+              await supabase.storage.from('cronogramas').remove([crono.arquivo_path]);
+            } catch {}
+          }
+          await supabase.from('cronogramas').delete().eq('id', crono.id);
+        }
+      }
+      setSelectedCronogramaIds([]);
+      setSelectedId(null);
+      setShowDeleteSelectedConfirm(false);
+      await onRefreshAll();
+      showToast('success', `${targetCronos.length} cronograma(s) excluído(s) com sucesso.`);
+    } catch (err) {
+      showToast('error', 'Erro ao excluir cronogramas selecionados', err instanceof Error ? err.message : '');
+    } finally {
+      setDeletingSelected(false);
+    }
+  };
+
+  const handleConfirmDeleteAll = async () => {
+    if (!supabase || !isAdmin) return;
+    setDeletingAll(true);
+    try {
+      for (const crono of cronogramas) {
+        try {
+          const { data, error } = await supabase.rpc('delete_cronograma_with_options', {
+            p_cronograma_id: crono.id,
+            p_delete_bookings: true,
+          });
+          if (error) throw error;
+          const result = data as { arquivo_path?: string | null } | null;
+          const storagePath = result?.arquivo_path || crono.arquivo_path;
+          if (storagePath) {
+            try {
+              await supabase.storage.from('cronogramas').remove([storagePath]);
+            } catch {}
+          }
+        } catch {
+          if (crono.arquivo_path) {
+            try {
+              await supabase.storage.from('cronogramas').remove([crono.arquivo_path]);
+            } catch {}
+          }
+          await supabase.from('cronogramas').delete().eq('id', crono.id);
+        }
+      }
+      setSelectedCronogramaIds([]);
+      setSelectedId(null);
+      setShowDeleteAllConfirm(false);
+      await onRefreshAll();
+      showToast('success', 'Todos os cronogramas foram excluídos com sucesso.');
+    } catch (err) {
+      showToast('error', 'Erro ao excluir todos os cronogramas', err instanceof Error ? err.message : '');
+    } finally {
+      setDeletingAll(false);
+    }
+  };
 
   // Busca / filtro na lista
   const [filterText, setFilterText] = useState('');
@@ -583,6 +669,29 @@ export function CronogramasModal({
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {isAdmin && cronogramas.length > 0 && (
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={selectedCronogramaIds.length === 0}
+                  onClick={() => setShowDeleteSelectedConfirm(true)}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
+                  title="Excluir cronogramas selecionados"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Excluir Selecionados {selectedCronogramaIds.length > 0 ? `(${selectedCronogramaIds.length})` : ''}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteAllConfirm(true)}
+                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-[#D9162A] px-3 text-xs font-semibold text-white hover:bg-[#b81223] transition-colors cursor-pointer shadow-xs"
+                  title="Excluir todos os cronogramas"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Excluir Todos
+                </button>
+              </div>
+            )}
             {canEdit && (
               <button
                 type="button"
@@ -610,13 +719,33 @@ export function CronogramasModal({
         <div className="flex-1 overflow-hidden grid grid-cols-1 md:grid-cols-12">
           {/* Lista lateral */}
           <aside className="md:col-span-4 border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto bg-slate-50/70 p-3 space-y-2 max-h-60 md:max-h-none">
-            {/* Indicador de Ordem Alfabética A-Z */}
+            {/* Indicador de Ordem Alfabética A-Z e Selecionar Todos */}
             <div className="flex items-center justify-between px-1 pb-1 text-[11px] font-semibold text-slate-600 border-b border-slate-200/80">
-              <span className="inline-flex items-center gap-1.5 text-slate-700">
-                <ArrowDownAZ className="h-3.5 w-3.5 text-blue-700 shrink-0" />
-                <span>Ordem Alfabética (A–Z)</span>
+              <span className="inline-flex items-center gap-2 text-slate-700">
+                {isAdmin && (
+                  <input
+                    type="checkbox"
+                    checked={filteredCronogramas.length > 0 && filteredCronogramas.every((c) => selectedCronogramaIds.includes(c.id))}
+                    onChange={(e) => {
+                      if (e.target.checked) {
+                        const allIds = filteredCronogramas.map((c) => c.id);
+                        setSelectedCronogramaIds(Array.from(new Set([...selectedCronogramaIds, ...allIds])));
+                      } else {
+                        const filteredIdsSet = new Set(filteredCronogramas.map((c) => c.id));
+                        setSelectedCronogramaIds(selectedCronogramaIds.filter((id) => !filteredIdsSet.has(id)));
+                      }
+                    }}
+                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    title="Selecionar todos os filtrados"
+                  />
+                )}
+                <span className="inline-flex items-center gap-1.5 text-slate-700">
+                  <ArrowDownAZ className="h-3.5 w-3.5 text-blue-700 shrink-0" />
+                  <span>Ordem Alfabética (A–Z)</span>
+                </span>
               </span>
               <span className="text-[10px] text-slate-400 tabular-nums font-normal">
+                {selectedCronogramaIds.length > 0 ? `${selectedCronogramaIds.length} sel. / ` : ''}
                 {filteredCronogramas.length} {filteredCronogramas.length === 1 ? 'item' : 'itens'}
               </span>
             </div>
@@ -646,34 +775,53 @@ export function CronogramasModal({
             ) : (
               filteredCronogramas.map((c) => {
                 const isSelected = c.id === activeCronograma?.id && !showNewForm;
+                const isChecked = selectedCronogramaIds.includes(c.id);
                 return (
-                  <button
+                  <div
                     key={c.id}
-                    type="button"
                     onClick={() => {
                       setShowNewForm(false);
                       setIsEditing(false);
                       setSelectedId(c.id);
                     }}
-                    className={`w-full rounded-lg border p-3 text-left transition-colors cursor-pointer ${
+                    className={`w-full rounded-lg border p-3 text-left transition-colors cursor-pointer flex items-start gap-2.5 ${
                       isSelected
                         ? 'border-slate-900 bg-white shadow-xs'
                         : 'border-slate-200 bg-white/70 hover:bg-white'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-1">
-                      <p className="text-xs font-bold text-slate-900 line-clamp-2">{c.titulo}</p>
-                    </div>
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      {sectorMap.get(c.sector_id) || c.sector_id}
-                      {c.turma ? ` · ${c.turma}` : ''}
-                    </p>
-                    {c.arquivo_nome && (
-                      <p className="mt-1 truncate font-mono text-[10px] text-blue-700">
-                        {c.arquivo_nome}
-                      </p>
+                    {isAdmin && (
+                      <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={(e) => {
+                          e.stopPropagation();
+                          if (e.target.checked) {
+                            setSelectedCronogramaIds([...selectedCronogramaIds, c.id]);
+                          } else {
+                            setSelectedCronogramaIds(selectedCronogramaIds.filter((id) => id !== c.id));
+                          }
+                        }}
+                        onClick={(e) => e.stopPropagation()}
+                        className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        title="Selecionar cronograma"
+                      />
                     )}
-                  </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-start justify-between gap-1">
+                        <p className="text-xs font-bold text-slate-900 line-clamp-2">{c.titulo}</p>
+                      </div>
+                      <p className="mt-1 text-[11px] text-slate-500">
+                        {sectorMap.get(c.sector_id) || c.sector_id}
+                        {c.turma ? ` · ${c.turma}` : ''}
+                      </p>
+                      {c.arquivo_nome && (
+                        <p className="mt-1 truncate font-mono text-[10px] text-blue-700">
+                          {c.arquivo_nome}
+                        </p>
+                      )}
+                    </div>
+                  </div>
                 );
               })
             )}
@@ -1254,6 +1402,9 @@ export function CronogramasModal({
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-2xl">
             <h3 className="text-base font-bold text-slate-900">Excluir cronograma?</h3>
             <p className="mt-1 text-sm text-slate-600">
+              Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.
+            </p>
+            <p className="mt-1 text-xs text-slate-500">
               Você está prestes a excluir <strong>{deleteTarget.titulo}</strong> e seu arquivo no
               Storage.
             </p>
@@ -1302,6 +1453,9 @@ export function CronogramasModal({
           <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl">
             <h3 className="text-base font-bold text-slate-900">Excluir aula do cronograma?</h3>
             <p className="mt-1 text-xs text-slate-600">
+              Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.
+            </p>
+            <p className="mt-1 text-[11px] text-slate-500">
               Você está excluindo a <strong>Aula {deleteLessonTarget.ordem} ({deleteLessonTarget.tema || 'Sem tema'})</strong> deste cronograma.
             </p>
             <div className="mt-4 flex justify-end gap-2">
@@ -1503,6 +1657,86 @@ export function CronogramasModal({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {showDeleteAllConfirm && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Excluir todos os cronogramas?</h3>
+            <p className="text-sm text-slate-600">
+              Tem certeza que deseja excluir TODOS os cronogramas? Esta ação não pode ser desfeita.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingAll}
+                onClick={() => setShowDeleteAllConfirm(false)}
+                className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deletingAll}
+                onClick={() => void handleConfirmDeleteAll()}
+                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#D9162A] px-4 text-sm font-semibold text-white hover:bg-[#b81223] disabled:opacity-60 cursor-pointer shadow-xs"
+              >
+                {deletingAll ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Excluindo...
+                  </>
+                ) : (
+                  'Excluir Todos'
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDeleteSelectedConfirm && (
+        <div
+          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4"
+          role="dialog"
+          aria-modal="true"
+        >
+          <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
+            <h3 className="text-base font-bold text-slate-900">Excluir cronogramas selecionados?</h3>
+            <p className="text-sm text-slate-600">
+              Tem certeza que deseja excluir os {selectedCronogramaIds.length} cronogramas selecionados? Esta ação não pode ser desfeita.
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingSelected}
+                onClick={() => setShowDeleteSelectedConfirm(false)}
+                className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deletingSelected}
+                onClick={() => void handleConfirmDeleteSelected()}
+                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#D9162A] px-4 text-sm font-semibold text-white hover:bg-[#b81223] disabled:opacity-60 cursor-pointer shadow-xs"
+              >
+                {deletingSelected ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Excluindo...
+                  </>
+                ) : (
+                  `Excluir ${selectedCronogramaIds.length} selecionados`
+                )}
+              </button>
+            </div>
           </div>
         </div>
       )}

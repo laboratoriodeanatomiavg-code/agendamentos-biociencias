@@ -37,22 +37,22 @@ export function SplashScreen({ onEnter }: SplashScreenProps) {
       {/* Center Logo, Title and Subtitle */}
       <div className="relative z-10 flex flex-col items-center justify-center text-center my-auto px-4">
         {/* Circular Logo with subtle slow spin halo + gentle pulse */}
-        <div className="relative mb-6 flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center">
+        <div className="relative mb-8 flex h-36 w-36 sm:h-44 sm:w-44 items-center justify-center">
           <div
             aria-hidden="true"
             className="animate-splash-spin-slow absolute inset-0 rounded-full border-2 border-dashed border-sky-300/45"
           />
-          <div className="animate-splash-pulse-slow relative h-20 w-20 sm:h-24 sm:w-24 rounded-full bg-white/10 backdrop-blur-md border border-white/25 p-1.5 shadow-2xl flex items-center justify-center overflow-hidden">
+          <div className="animate-splash-pulse-slow relative h-32 w-32 sm:h-40 sm:w-40 rounded-full bg-white/10 backdrop-blur-md border border-white/25 p-2 shadow-2xl flex items-center justify-center overflow-hidden">
             <img
               src="/human-body-with-cells-blue-tones.jpg"
-              alt="Laboratórios de Saúde"
+              alt="LABORATÓRIOS DE SAÚDE"
               className="h-full w-full object-cover rounded-full"
             />
           </div>
         </div>
 
-        <h1 className="animate-splash-fade-in text-3xl sm:text-5xl font-bold text-white tracking-tight drop-shadow-md">
-          Laboratórios de Saúde
+        <h1 className="animate-splash-fade-in text-4xl sm:text-5xl md:text-6xl font-bold text-white tracking-wider uppercase drop-shadow-md">
+          LABORATÓRIOS DE SAÚDE
         </h1>
         <p className="animate-splash-fade-in-delayed mt-3 text-xl sm:text-2xl font-light text-white/90 tracking-widest uppercase drop-shadow">
           UNINOVE

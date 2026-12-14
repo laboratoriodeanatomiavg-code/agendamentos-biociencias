@@ -239,6 +239,7 @@ export function CadastrosModal({
 
   const handleDeleteTimeSlot = async (slotId: string) => {
     if (!supabase) return;
+    if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
     const { error } = await supabase.from('time_slots').delete().eq('id', slotId);
     if (error) {
       showToast(
@@ -382,6 +383,7 @@ export function CadastrosModal({
                       <button
                         type="button"
                         onClick={async () => {
+                          if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
                           try {
                             await onDeleteCatalogItem(item.id);
                             showToast('success', 'Item removido');

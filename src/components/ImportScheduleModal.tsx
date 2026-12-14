@@ -1223,10 +1223,12 @@ export function ImportScheduleModal({
                           <td className="p-2 text-right">
                             <button
                               type="button"
-                              onClick={() =>
-                                setRows((prev) => prev.filter((item) => item.localId !== r.localId))
-                              }
+                              onClick={() => {
+                                if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
+                                setRows((prev) => prev.filter((item) => item.localId !== r.localId));
+                              }}
                               className="inline-flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                              title="Remover linha da importação"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>

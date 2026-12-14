@@ -93,6 +93,7 @@ export function CadastrosEstruturaView({
   // Categorias state
   const [categoryName, setCategoryName] = useState('');
   const [categorySectorId, setCategorySectorId] = useState<string>(sectors[0]?.id || '');
+  const [categoryColor, setCategoryColor] = useState('blue');
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [savingCategory, setSavingCategory] = useState(false);
 
@@ -146,6 +147,142 @@ export function CadastrosEstruturaView({
 
   const sectorMap = useMemo(() => new Map(sectors.map((s) => [s.id, s])), [sectors]);
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+
+  // --- SETORES ---
+  const handleSaveSectorSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!sectorName.trim()) return;
+    setSavingSector(true);
+    try {
+      const payload = { nome: sectorName.trim(), updated_by: actorName };
+      if (editingSectorId) {
+        const { error } = await supabase.from('sectors').update(payload).eq('id', editingSectorId);
+        if (error) throw new Error(error.message);
+        showToast('success', 'Setor atualizado');
+      } else {
+        const slug = sectorName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        const { error } = await supabase.from('sectors').insert({ id: slug, ...payload });
+        if (error) throw new Error(error.message);
+        showToast('success', 'Setor cadastrado');
+      }
+      setSectorName('');
+      setEditingSectorId(null);
+      await onRefreshAll();
+    } catch (err) {
+      showToast('error', 'Erro ao salvar setor', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingSector(false);
+    }
+  };
+
+  // --- CATEGORIAS ---
+  const handleSaveCategorySubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!categoryName.trim() || !categorySectorId) return;
+    setSavingCategory(true);
+    try {
+      const payload = { nome: categoryName.trim().toUpperCase(), sector_id: categorySectorId, cor: categoryColor, updated_by: actorName };
+      if (editingCategoryId) {
+        const { error } = await supabase.from('lab_categories').update(payload).eq('id', editingCategoryId);
+        if (error) throw new Error(error.message);
+        showToast('success', 'Categoria atualizada');
+      } else {
+        const slug = `cat-${categorySectorId}-${Date.now().toString(36)}`;
+        const { error } = await supabase.from('lab_categories').insert({ id: slug, ...payload, ordem: categories.length + 1 });
+        if (error) throw new Error(error.message);
+        showToast('success', 'Categoria cadastrada');
+      }
+      setCategoryName('');
+      setEditingCategoryId(null);
+      await onRefreshAll();
+    } catch (err) {
+      showToast('error', 'Erro ao salvar categoria', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingCategory(false);
+    }
+  };
+
+  // --- LABORATÓRIOS ---
+  const handleSaveLabSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!labName.trim() || !labCategoryId) return;
+    setSavingLab(true);
+    try {
+      await onSaveLab({
+        nome: labName.trim(),
+        andar: labAndar.trim(),
+        capacidade: Number(labCapacidade) || 30,
+        category_id: labCategoryId,
+      }, editingLabId || undefined);
+      showToast('success', editingLabId ? 'Laboratório atualizado' : 'Laboratório cadastrado');
+      setLabName('');
+      setLabAndar('');
+      setLabCapacidade(30);
+      setEditingLabId(null);
+      await onRefreshAll();
+    } catch (err) {
+      showToast('error', 'Erro ao salvar laboratório', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingLab(false);
+    }
+  };
+
+  // --- PROFESSORES ---
+  const handleSaveProfessorSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profName.trim()) return;
+    setSavingProf(true);
+    try {
+      await onSaveProfessor({ name: profName.trim(), sector_ids: profSectorIds }, editingProfId || undefined);
+      showToast('success', editingProfId ? 'Professor atualizado' : 'Professor cadastrado');
+      setProfName('');
+      setProfSectorIds([]);
+      setEditingProfId(null);
+      await onRefreshAll();
+    } catch (err) {
+      showToast('error', 'Erro ao salvar professor', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingProf(false);
+    }
+  };
+
+  // --- DISCIPLINAS ---
+  const handleSaveDisciplineSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!discName.trim()) return;
+    setSavingDisc(true);
+    try {
+      await onSaveDiscipline({ name: discName.trim(), sector_ids: discSectorIds }, editingDiscId || undefined);
+      showToast('success', editingDiscId ? 'Disciplina atualizada' : 'Disciplina cadastrada');
+      setDiscName('');
+      setDiscSectorIds([]);
+      setEditingDiscId(null);
+      await onRefreshAll();
+    } catch (err) {
+      showToast('error', 'Erro ao salvar disciplina', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingDisc(false);
+    }
+  };
+
+  // --- TURMAS ---
+  const handleSaveTurmaSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!turmaName.trim()) return;
+    setSavingTurma(true);
+    try {
+      await onSaveTurma({ name: turmaName.trim(), sector_ids: turmaSectorIds }, editingTurmaId || undefined);
+      showToast('success', editingTurmaId ? 'Turma atualizada' : 'Turma cadastrada');
+      setTurmaName('');
+      setTurmaSectorIds([]);
+      setEditingTurmaId(null);
+      await onRefreshAll();
+    } catch (err) {
+      showToast('error', 'Erro ao salvar turma', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingTurma(false);
+    }
+  };
 
   // --- CURSOS ---
   const handleSaveCourseSubmit = async (e: React.FormEvent) => {
@@ -391,6 +528,755 @@ export function CadastrosEstruturaView({
       </div>
 
       <div className="px-4 pt-6 pb-10 sm:px-6 sm:pt-6 space-y-6">
+        {/* SEÇÃO: SETORES */}
+        {activeSection === 'sectors' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                  <Building2 className="h-5 w-5 text-slate-800" />
+                  <h3 className="text-base font-bold text-slate-900">
+                    {editingSectorId ? 'Editar Setor' : 'Novo Setor'}
+                  </h3>
+                </div>
+                <form onSubmit={handleSaveSectorSubmit} className="mt-4 space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Nome do Setor <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={sectorName}
+                      onChange={(e) => setSectorName(e.target.value)}
+                      placeholder="Ex.: Anatomia Humana"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex items-center gap-2 pt-2">
+                    <button
+                      type="submit"
+                      disabled={savingSector}
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{editingSectorId ? 'Salvar' : 'Cadastrar Setor'}</span>
+                    </button>
+                    {editingSectorId && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditingSectorId(null); setSectorName(''); }}
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Setores Cadastrados</h3>
+                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">sectors</code> no Supabase</p>
+                  </div>
+                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                    {sectors.length}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {sectors.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">Nenhum setor cadastrado.</div>
+                  ) : (
+                    sectors.map((s) => (
+                      <div key={s.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
+                        <div>
+                          <h4 className="text-sm font-bold text-slate-900">{s.nome}</h4>
+                          <p className="text-xs text-slate-500 mt-0.5">ID: <code className="font-mono text-slate-600">{s.id}</code></p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => { setEditingSectorId(s.id); setSectorName(s.nome); }}
+                            className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" /> Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ type: 'sector', id: s.id, name: s.nome })}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SEÇÃO: CATEGORIAS */}
+        {activeSection === 'categories' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                  <Layers className="h-5 w-5 text-slate-800" />
+                  <h3 className="text-base font-bold text-slate-900">
+                    {editingCategoryId ? 'Editar Categoria' : 'Nova Categoria'}
+                  </h3>
+                </div>
+                <form onSubmit={handleSaveCategorySubmit} className="mt-4 space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Nome da Categoria <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={categoryName}
+                      onChange={(e) => setCategoryName(e.target.value)}
+                      placeholder="Ex.: Laboratório Prático"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Setor Vinculado <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={categorySectorId}
+                      onChange={(e) => setCategorySectorId(e.target.value)}
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    >
+                      {sectors.map((s) => (
+                        <option key={s.id} value={s.id}>{s.nome}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Cor do Tema
+                    </label>
+                    <select
+                      value={categoryColor}
+                      onChange={(e) => setCategoryColor(e.target.value)}
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    >
+                      <option value="blue">Azul (Blue)</option>
+                      <option value="amber">Âmbar (Amber)</option>
+                      <option value="emerald">Esmeralda (Emerald)</option>
+                      <option value="violet">Violeta (Violet)</option>
+                      <option value="rose">Rosa (Rose)</option>
+                      <option value="cyan">Ciano (Cyan)</option>
+                    </select>
+                  </div>
+                  <div className="flex items-center gap-2 pt-2">
+                    <button
+                      type="submit"
+                      disabled={savingCategory}
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{editingCategoryId ? 'Salvar' : 'Cadastrar Categoria'}</span>
+                    </button>
+                    {editingCategoryId && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditingCategoryId(null); setCategoryName(''); }}
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Categorias Cadastradas</h3>
+                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">lab_categories</code> no Supabase</p>
+                  </div>
+                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                    {categories.length}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {categories.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">Nenhuma categoria cadastrada.</div>
+                  ) : (
+                    categories.map((c) => {
+                      const sec = sectorMap.get(c.sector_id);
+                      return (
+                        <div key={c.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
+                          <div>
+                            <h4 className="text-sm font-bold text-slate-900">{c.nome}</h4>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {sec ? `Setor: ${sec.nome}` : ''} · Cor: {c.cor || 'default'} · ID: <code className="font-mono text-slate-600">{c.id}</code>
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCategoryId(c.id);
+                                setCategoryName(c.nome);
+                                setCategorySectorId(c.sector_id);
+                                setCategoryColor(c.cor || 'blue');
+                              }}
+                              className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" /> Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget({ type: 'category', id: c.id, name: c.nome })}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SEÇÃO: LABORATÓRIOS */}
+        {activeSection === 'labs' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                  <FlaskConical className="h-5 w-5 text-slate-800" />
+                  <h3 className="text-base font-bold text-slate-900">
+                    {editingLabId ? 'Editar Laboratório' : 'Novo Laboratório'}
+                  </h3>
+                </div>
+                <form onSubmit={handleSaveLabSubmit} className="mt-4 space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Nome do Laboratório <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={labName}
+                      onChange={(e) => setLabName(e.target.value)}
+                      placeholder="Ex.: Lab Anatomia 1"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Categoria <span className="text-rose-500">*</span>
+                    </label>
+                    <select
+                      value={labCategoryId}
+                      onChange={(e) => setLabCategoryId(e.target.value)}
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.id} value={c.id}>{c.nome}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                        Andar
+                      </label>
+                      <input
+                        type="text"
+                        value={labAndar}
+                        onChange={(e) => setLabAndar(e.target.value)}
+                        placeholder="Ex.: 2º Andar"
+                        className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                        Capacidade
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={labCapacidade}
+                        onChange={(e) => setLabCapacidade(Number(e.target.value))}
+                        className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none tabular-nums"
+                      />
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 pt-2">
+                    <button
+                      type="submit"
+                      disabled={savingLab}
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{editingLabId ? 'Salvar' : 'Cadastrar Laboratório'}</span>
+                    </button>
+                    {editingLabId && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditingLabId(null); setLabName(''); setLabAndar(''); }}
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Laboratórios Cadastrados</h3>
+                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">labs</code> no Supabase</p>
+                  </div>
+                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                    {labs.length}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {labs.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">Nenhum laboratório cadastrado.</div>
+                  ) : (
+                    labs.map((l) => {
+                      const cat = categoryMap.get(l.category_id);
+                      return (
+                        <div key={l.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
+                          <div>
+                            <h4 className="text-sm font-bold text-slate-900">{l.nome}</h4>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {cat ? `Categoria: ${cat.nome}` : ''} {l.andar ? `· ${l.andar}` : ''} · {l.capacidade} vagas
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingLabId(l.id);
+                                setLabName(l.nome);
+                                setLabAndar(l.andar || '');
+                                setLabCapacidade(l.capacidade || 30);
+                                setLabCategoryId(l.category_id);
+                              }}
+                              className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" /> Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget({ type: 'lab', id: l.id, name: l.nome })}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SEÇÃO: PROFESSORES */}
+        {activeSection === 'professors' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                  <GraduationCap className="h-5 w-5 text-slate-800" />
+                  <h3 className="text-base font-bold text-slate-900">
+                    {editingProfId ? 'Editar Professor' : 'Novo Professor'}
+                  </h3>
+                </div>
+                <form onSubmit={handleSaveProfessorSubmit} className="mt-4 space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Nome do Professor <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={profName}
+                      onChange={(e) => setProfName(e.target.value)}
+                      placeholder="Ex.: Prof. Dr. Silva"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                      Setores Vinculados
+                    </label>
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto border border-slate-200 rounded-xl p-2.5">
+                      {sectors.map((s) => {
+                        const checked = profSectorIds.includes(s.id);
+                        return (
+                          <label key={s.id} className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setProfSectorIds([...profSectorIds, s.id]);
+                                } else {
+                                  setProfSectorIds(profSectorIds.filter((id) => id !== s.id));
+                                }
+                              }}
+                              className="rounded text-slate-900 focus:ring-slate-900"
+                            />
+                            <span>{s.nome}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 pt-2">
+                    <button
+                      type="submit"
+                      disabled={savingProf}
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{editingProfId ? 'Salvar' : 'Cadastrar Professor'}</span>
+                    </button>
+                    {editingProfId && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditingProfId(null); setProfName(''); setProfSectorIds([]); }}
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Professores Cadastrados</h3>
+                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">professors</code> no Supabase</p>
+                  </div>
+                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                    {professors.length}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {professors.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">Nenhum professor cadastrado.</div>
+                  ) : (
+                    professors.map((p) => (
+                      <div key={p.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
+                        <div>
+                          <h4 className="text-sm font-bold text-slate-900">{p.name}</h4>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {p.sector_ids && p.sector_ids.length > 0
+                              ? `Setores: ${p.sector_ids.map((id) => sectorMap.get(id)?.nome).filter(Boolean).join(', ')}`
+                              : 'Sem setor restrito'}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingProfId(p.id);
+                              setProfName(p.name);
+                              setProfSectorIds(p.sector_ids || []);
+                            }}
+                            className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" /> Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ type: 'professor', id: p.id, name: p.name })}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SEÇÃO: DISCIPLINAS */}
+        {activeSection === 'disciplines' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                  <BookOpen className="h-5 w-5 text-slate-800" />
+                  <h3 className="text-base font-bold text-slate-900">
+                    {editingDiscId ? 'Editar Disciplina' : 'Nova Disciplina'}
+                  </h3>
+                </div>
+                <form onSubmit={handleSaveDisciplineSubmit} className="mt-4 space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Nome da Disciplina <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={discName}
+                      onChange={(e) => setDiscName(e.target.value)}
+                      placeholder="Ex.: Anatomia Humana I"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                      Setores Vinculados
+                    </label>
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto border border-slate-200 rounded-xl p-2.5">
+                      {sectors.map((s) => {
+                        const checked = discSectorIds.includes(s.id);
+                        return (
+                          <label key={s.id} className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setDiscSectorIds([...discSectorIds, s.id]);
+                                } else {
+                                  setDiscSectorIds(discSectorIds.filter((id) => id !== s.id));
+                                }
+                              }}
+                              className="rounded text-slate-900 focus:ring-slate-900"
+                            />
+                            <span>{s.nome}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 pt-2">
+                    <button
+                      type="submit"
+                      disabled={savingDisc}
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{editingDiscId ? 'Salvar' : 'Cadastrar Disciplina'}</span>
+                    </button>
+                    {editingDiscId && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditingDiscId(null); setDiscName(''); setDiscSectorIds([]); }}
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Disciplinas Cadastradas</h3>
+                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">disciplines</code> no Supabase</p>
+                  </div>
+                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                    {disciplines.length}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {disciplines.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">Nenhuma disciplina cadastrada.</div>
+                  ) : (
+                    disciplines.map((d) => (
+                      <div key={d.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
+                        <div>
+                          <h4 className="text-sm font-bold text-slate-900">{d.name}</h4>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {d.sector_ids && d.sector_ids.length > 0
+                              ? `Setores: ${d.sector_ids.map((id) => sectorMap.get(id)?.nome).filter(Boolean).join(', ')}`
+                              : 'Transversal'}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingDiscId(d.id);
+                              setDiscName(d.name);
+                              setDiscSectorIds(d.sector_ids || []);
+                            }}
+                            className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" /> Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ type: 'discipline', id: d.id, name: d.name })}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SEÇÃO: TURMAS */}
+        {activeSection === 'turmas' && (
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
+                  <Users className="h-5 w-5 text-slate-800" />
+                  <h3 className="text-base font-bold text-slate-900">
+                    {editingTurmaId ? 'Editar Turma' : 'Nova Turma'}
+                  </h3>
+                </div>
+                <form onSubmit={handleSaveTurmaSubmit} className="mt-4 space-y-4">
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Nome da Turma <span className="text-rose-500">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={turmaName}
+                      onChange={(e) => setTurmaName(e.target.value)}
+                      placeholder="Ex.: MED-1A"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
+                      Setores Vinculados
+                    </label>
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto border border-slate-200 rounded-xl p-2.5">
+                      {sectors.map((s) => {
+                        const checked = turmaSectorIds.includes(s.id);
+                        return (
+                          <label key={s.id} className="flex items-center gap-2 text-xs text-slate-800 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setTurmaSectorIds([...turmaSectorIds, s.id]);
+                                } else {
+                                  setTurmaSectorIds(turmaSectorIds.filter((id) => id !== s.id));
+                                }
+                              }}
+                              className="rounded text-slate-900 focus:ring-slate-900"
+                            />
+                            <span>{s.nome}</span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 pt-2">
+                    <button
+                      type="submit"
+                      disabled={savingTurma}
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
+                    >
+                      <Plus className="h-4 w-4" />
+                      <span>{editingTurmaId ? 'Salvar' : 'Cadastrar Turma'}</span>
+                    </button>
+                    {editingTurmaId && (
+                      <button
+                        type="button"
+                        onClick={() => { setEditingTurmaId(null); setTurmaName(''); setTurmaSectorIds([]); }}
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+                      >
+                        Cancelar
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">Turmas Cadastradas</h3>
+                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">turmas</code> no Supabase</p>
+                  </div>
+                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                    {turmas.length}
+                  </span>
+                </div>
+                <div className="divide-y divide-slate-100">
+                  {turmas.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">Nenhuma turma cadastrada.</div>
+                  ) : (
+                    turmas.map((t) => (
+                      <div key={t.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
+                        <div>
+                          <h4 className="text-sm font-bold text-slate-900">{t.name}</h4>
+                          <p className="text-xs text-slate-500 mt-0.5">
+                            {t.sector_ids && t.sector_ids.length > 0
+                              ? `Setores: ${t.sector_ids.map((id) => sectorMap.get(id)?.nome).filter(Boolean).join(', ')}`
+                              : 'Transversal'}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTurmaId(t.id);
+                              setTurmaName(t.name);
+                              setTurmaSectorIds(t.sector_ids || []);
+                            }}
+                            className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                          >
+                            <Edit2 className="h-3.5 w-3.5" /> Editar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget({ type: 'turma', id: t.id, name: t.name })}
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* SEÇÃO: CONTEÚDO DA AULA (TEMAS) */}
         {activeSection === 'temas' && (
           <div className="space-y-6">
@@ -670,78 +1556,7 @@ export function CadastrosEstruturaView({
           <UserManagementPanel />
         )}
 
-        {/* SCRIPT SQL PARA O SUPABASE */}
-        <div className="rounded-2xl border border-blue-200 bg-blue-50/60 p-6 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#003B6D] text-white">
-                <Terminal className="h-4 w-4" />
-              </div>
-              <div>
-                <h3 className="text-base font-bold text-slate-900">Script SQL para o Supabase (Cursos, Períodos & Temas)</h3>
-                <p className="text-xs text-slate-600">Execute este script no Editor SQL do Supabase para criar as tabelas <code className="font-mono text-slate-800">courses</code> e <code className="font-mono text-slate-800">periods</code>.</p>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                navigator.clipboard.writeText(`-- 1. Tabela de Cursos
-CREATE TABLE IF NOT EXISTS public.courses (
-  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
-  name text NOT NULL UNIQUE,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by text
-);
 
--- 2. Tabela de Períodos
-CREATE TABLE IF NOT EXISTS public.periods (
-  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
-  name text NOT NULL UNIQUE,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by text
-);
-
--- 3. Habilitar RLS e Políticas
-ALTER TABLE public.courses ENABLE ROW LEVEL SECURITY;
-ALTER TABLE public.periods ENABLE ROW LEVEL SECURITY;
-
-CREATE POLICY "Acesso leitura courses" ON public.courses FOR SELECT USING (true);
-CREATE POLICY "Acesso escrita courses" ON public.courses FOR ALL USING (true);
-
-CREATE POLICY "Acesso leitura periods" ON public.periods FOR SELECT USING (true);
-CREATE POLICY "Acesso escrita periods" ON public.periods FOR ALL USING (true);`);
-                showToast('success', 'Script SQL copiado para a área de transferência!');
-              }}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#003B6D] text-xs font-bold text-white hover:bg-[#002e54] shadow-xs transition-colors"
-            >
-              Copiar Script SQL
-            </button>
-          </div>
-          <textarea
-            readOnly
-            rows={10}
-            value={`-- 1. Tabela de Cursos
-CREATE TABLE IF NOT EXISTS public.courses (
-  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
-  name text NOT NULL UNIQUE,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by text
-);
-
--- 2. Tabela de Períodos
-CREATE TABLE IF NOT EXISTS public.periods (
-  id text PRIMARY KEY DEFAULT gen_random_uuid()::text,
-  name text NOT NULL UNIQUE,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  updated_by text
-);`}
-            className="w-full font-mono text-xs rounded-xl border border-blue-200 bg-white p-3 text-slate-800 focus:outline-none"
-          />
-        </div>
 
       </div>
 
@@ -750,7 +1565,7 @@ CREATE TABLE IF NOT EXISTS public.periods (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
           <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
             <h3 className="text-lg font-bold text-slate-900">Excluir "{deleteTarget.name}"?</h3>
-            <p className="text-xs text-slate-600">Esta ação é irreversível e removerá o registro permanentemente do banco Supabase.</p>
+            <p className="text-xs text-slate-600">Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.</p>
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { KeyRound, Loader2, Plus, RefreshCw, Shield, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, Loader2, Plus, RefreshCw, Shield, Trash2, UserCheck, UserX } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { AppRole, AppUserRecord } from '../types';
@@ -317,6 +317,35 @@ export function UserManagementPanel() {
                             Reativar
                           </>
                         )}
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={saving}
+                        onClick={async () => {
+                          if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
+                          setSaving(true);
+                          try {
+                            const token = await getToken();
+                            const res = await fetch(`/api/users?id=${encodeURIComponent(u.id)}`, {
+                              method: 'DELETE',
+                              headers: { Authorization: `Bearer ${token}` },
+                            });
+                            const data = await res.json();
+                            if (!res.ok) throw new Error(data.error || 'Erro ao excluir usuário.');
+                            showToast('success', 'Usuário excluído');
+                            await Promise.all([loadUsers(), refreshDirectory()]);
+                          } catch (err) {
+                            showToast('error', 'Falha ao excluir', err instanceof Error ? err.message : '');
+                          } finally {
+                            setSaving(false);
+                          }
+                        }}
+                        className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50/50 px-2.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
+                        title="Excluir usuário"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Excluir
                       </button>
                     </div>
                   </td>

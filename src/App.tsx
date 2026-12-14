@@ -774,7 +774,10 @@ function LabSchedulerWorkspace() {
                               )}
                               <button
                                 type="button"
-                                onClick={() => void deleteNotification(n.id)}
+                                onClick={() => {
+                                  if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
+                                  void deleteNotification(n.id);
+                                }}
                                 title="Excluir notificação"
                                 className="p-1 rounded text-slate-400 hover:text-[#D9162A] hover:bg-rose-50"
                               >
@@ -1485,6 +1488,7 @@ function LabSchedulerWorkspace() {
       <CronogramasModal
         open={cronogramasState.open}
         canEdit={canEdit}
+        isAdmin={isAdmin}
         actorName={sessionUser.nome}
         initialCronogramaId={cronogramasState.initialId}
         sectors={sectors}
