@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Sparkles } from 'lucide-react';
 
 interface SplashScreenProps {
@@ -6,10 +6,20 @@ interface SplashScreenProps {
 }
 
 export function SplashScreen({ onEnter }: SplashScreenProps) {
+  const [showPrompt, setShowPrompt] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setShowPrompt(true);
+    }, 2000);
+
+    return () => window.clearTimeout(timer);
+  }, []);
+
   return (
     <div
       onClick={onEnter}
-      className="relative min-h-screen w-full flex flex-col items-center justify-between p-6 sm:p-10 bg-cover bg-center cursor-pointer select-none overflow-hidden"
+      className="relative min-h-screen min-h-[100dvh] w-full flex flex-col items-center justify-between p-6 sm:p-10 bg-cover bg-center cursor-pointer select-none overflow-hidden"
       style={{ backgroundImage: `url('/human-body-with-cells-blue-tones.jpg')` }}
     >
       {/* Dark overlay for contrast */}
@@ -24,35 +34,45 @@ export function SplashScreen({ onEnter }: SplashScreenProps) {
         <span className="text-xs text-white/70 font-mono">UNINOVE</span>
       </div>
 
-      {/* Center Title and Subtitle */}
+      {/* Center Logo, Title and Subtitle */}
       <div className="relative z-10 flex flex-col items-center justify-center text-center my-auto px-4">
-        <div className="mb-6 h-20 w-20 sm:h-24 sm:w-24 rounded-2xl bg-white/10 backdrop-blur-md border border-white/20 p-2 shadow-2xl flex items-center justify-center">
-          <img
-            src="/human-body-with-cells-blue-tones.jpg"
-            alt="Laboratórios de Saúde"
-            className="h-full w-full object-cover rounded-xl"
+        {/* Circular Logo with subtle slow spin halo + gentle pulse */}
+        <div className="relative mb-6 flex h-24 w-24 sm:h-28 sm:w-28 items-center justify-center">
+          <div
+            aria-hidden="true"
+            className="animate-splash-spin-slow absolute inset-0 rounded-full border-2 border-dashed border-sky-300/45"
           />
+          <div className="animate-splash-pulse-slow relative h-20 w-20 sm:h-24 sm:w-24 rounded-full bg-white/10 backdrop-blur-md border border-white/25 p-1.5 shadow-2xl flex items-center justify-center overflow-hidden">
+            <img
+              src="/human-body-with-cells-blue-tones.jpg"
+              alt="Laboratórios de Saúde"
+              className="h-full w-full object-cover rounded-full"
+            />
+          </div>
         </div>
-        <h1 className="text-3xl sm:text-5xl font-bold text-white tracking-tight drop-shadow-md">
+
+        <h1 className="animate-splash-fade-in text-3xl sm:text-5xl font-bold text-white tracking-tight drop-shadow-md">
           Laboratórios de Saúde
         </h1>
-        <p className="mt-3 text-xl sm:text-2xl font-light text-white/90 tracking-widest uppercase drop-shadow">
+        <p className="animate-splash-fade-in-delayed mt-3 text-xl sm:text-2xl font-light text-white/90 tracking-widest uppercase drop-shadow">
           UNINOVE
         </p>
       </div>
 
-      {/* Bottom Pulsing Touch Prompt */}
-      <div className="relative z-10 pb-8 flex flex-col items-center">
-        <button
-          type="button"
-          onClick={(e) => {
-            e.stopPropagation();
-            onEnter();
-          }}
-          className="animate-pulse inline-flex items-center gap-2 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-6 py-3 text-sm sm:text-base font-semibold text-white shadow-xl transition-all"
-        >
-          <span>Toque para entrar</span>
-        </button>
+      {/* Bottom Touch Prompt appearing after 2 seconds */}
+      <div className="relative z-10 pb-8 min-h-[76px] flex flex-col items-center justify-center">
+        {showPrompt && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEnter();
+            }}
+            className="animate-splash-fade-in inline-flex items-center gap-2 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-6 py-3 text-sm sm:text-base font-semibold text-white shadow-xl transition-all"
+          >
+            <span className="animate-pulse">Toque para entrar</span>
+          </button>
+        )}
       </div>
     </div>
   );

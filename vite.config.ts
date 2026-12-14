@@ -123,10 +123,7 @@ export default defineConfig(() => {
       localVercelApiDevPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: [
-          'human-body-with-cells-blue-tones.jpg',
-          'favicon.ico',
-        ],
+        includeAssets: ['human-body-with-cells-blue-tones.jpg'],
         devOptions: {
           enabled: true,
           type: 'module',
@@ -171,7 +168,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'uninove-labsaude-v3',
+          cacheId: 'uninove-labsaude-v4',
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,
@@ -180,7 +177,7 @@ export default defineConfig(() => {
           navigateFallback: '/index.html',
           navigateFallbackDenylist: [/^\/api\//],
           additionalManifestEntries: [
-            { url: '/human-body-with-cells-blue-tones.jpg', revision: 'v3' },
+            { url: '/human-body-with-cells-blue-tones.jpg', revision: 'v4' },
           ],
         },
       }),

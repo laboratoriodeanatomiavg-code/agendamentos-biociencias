@@ -75,10 +75,64 @@
   animation: soft-pulse-red 2.6s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
+/* Animações da Splash Screen (compatíveis com PC, Chromebook e Celular) */
+@keyframes splash-fade-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes splash-spin-slow {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes splash-pulse-slow {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 1;
+  }
+}
+
+.animate-splash-fade-in {
+  animation: splash-fade-in 1.5s ease-out both;
+}
+
+.animate-splash-fade-in-delayed {
+  animation: splash-fade-in 1.5s ease-out 0.35s both;
+}
+
+.animate-splash-spin-slow {
+  animation: splash-spin-slow 24s linear infinite;
+}
+
+.animate-splash-pulse-slow {
+  animation: splash-pulse-slow 3.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-soft-pulse,
-  .animate-soft-pulse-red {
+  .animate-soft-pulse-red,
+  .animate-splash-fade-in,
+  .animate-splash-fade-in-delayed,
+  .animate-splash-spin-slow,
+  .animate-splash-pulse-slow {
     animation: none;
+    opacity: 1;
+    transform: none;
   }
 }
 

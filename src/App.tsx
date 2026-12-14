@@ -47,7 +47,7 @@ import { ImportScheduleModal } from './components/ImportScheduleModal';
 import { LoginScreen } from './components/LoginScreen';
 import { MissingConfigScreen } from './components/MissingConfigScreen';
 import { SplashScreen } from './components/SplashScreen';
-import { OfflineBanner, PWAInstallButton } from './components/PWAInstallButton';
+import { OfflineBanner, PWAInstallButton, PWAProvider } from './components/PWAInstallButton';
 import { PrintableReport } from './components/PrintableReport';
 import { ScheduleGrid } from './components/ScheduleGrid';
 import { ToastProvider, useToast } from './components/ToastProvider';
@@ -1688,9 +1688,11 @@ function getSectorTextTheme(sectorIdOrColor?: string): string {
 export default function App() {
   return (
     <ToastProvider>
-      <AuthProvider>
-        <AppGate />
-      </AuthProvider>
+      <PWAProvider>
+        <AuthProvider>
+          <AppGate />
+        </AuthProvider>
+      </PWAProvider>
     </ToastProvider>
   );
 }
