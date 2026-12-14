@@ -125,11 +125,14 @@ export default defineConfig(() => {
         registerType: 'autoUpdate',
         includeAssets: [
           'favicon.ico',
+          'favicon-16x16.png',
           'favicon-32x32.png',
           'apple-touch-icon.png',
           'pwa-192x192.png',
           'pwa-512x512.png',
+          'pwa-maskable-192x192.png',
           'pwa-maskable-512x512.png',
+          'human-body-with-cells-blue-tones.jpg',
         ],
         devOptions: {
           enabled: true,
@@ -161,6 +164,12 @@ export default defineConfig(() => {
               purpose: 'any',
             },
             {
+              src: '/pwa-maskable-192x192.png',
+              sizes: '192x192',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+            {
               src: '/pwa-maskable-512x512.png',
               sizes: '512x512',
               type: 'image/png',
@@ -169,7 +178,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'uninove-labsaude-v5',
+          cacheId: 'uninove-labsaude-v6',
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,

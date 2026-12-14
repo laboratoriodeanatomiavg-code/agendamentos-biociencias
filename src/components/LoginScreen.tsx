@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { FlaskConical, KeyRound, Loader2, ShieldCheck, UserCheck } from 'lucide-react';
+import { AlertCircle, KeyRound, Loader2, ShieldCheck, UserCheck } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from './ToastProvider';
 
@@ -18,6 +18,7 @@ export function LoginScreen() {
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [formErrorCode, setFormErrorCode] = useState<string | null>(null);
 
   const handleFirstAdminSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,6 +55,7 @@ export function LoginScreen() {
   const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError(null);
+    setFormErrorCode(null);
 
     const trimmedName = loginName.trim();
     if (!trimmedName) {
@@ -73,9 +75,14 @@ export function LoginScreen() {
       showToast('success', 'Sessão iniciada');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Não foi possível entrar.';
+      const code =
+        err && typeof err === 'object' && 'code' in err && typeof (err as { code?: unknown }).code === 'string'
+          ? (err as { code: string }).code
+          : null;
       setFormError(msg);
+      setFormErrorCode(code);
       setPin('');
-      showToast('error', 'Acesso negado', msg);
+      showToast('error', code === 'PIN_EXPIRADO' || code === 'PIN_RESET_PENDENTE' ? 'PIN bloqueado' : 'Acesso negado', msg);
     } finally {
       setSubmitting(false);
     }
@@ -261,6 +268,7 @@ export function LoginScreen() {
                     onChange={(e) => {
                       setLoginName(e.target.value);
                       setFormError(null);
+                      setFormErrorCode(null);
                     }}
                     placeholder="Digite seu nome de usuário"
                     className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
@@ -284,7 +292,13 @@ export function LoginScreen() {
                     required
                     autoComplete="current-password"
                     value={pin}
-                    onChange={(e) => setPin(e.target.value)}
+                    onChange={(e) => {
+                      setPin(e.target.value);
+                      if (formError) {
+                        setFormError(null);
+                        setFormErrorCode(null);
+                      }
+                    }}
                     placeholder="Digite seu PIN"
                     className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 font-mono text-sm tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
                   />
@@ -292,9 +306,24 @@ export function LoginScreen() {
               </div>
 
               {formError && (
-                <p role="alert" className="text-xs font-medium text-[#D9162A]">
-                  {formError}
-                </p>
+                formErrorCode === 'PIN_EXPIRADO' || formErrorCode === 'PIN_RESET_PENDENTE' ? (
+                  <div
+                    role="alert"
+                    className="flex items-start gap-2.5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+                  >
+                    <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+                    <div>
+                      <p className="font-bold">
+                        {formErrorCode === 'PIN_EXPIRADO' ? 'PIN Expirado' : 'Reset de PIN Pendente'}
+                      </p>
+                      <p className="mt-0.5 leading-relaxed">{formError}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <p role="alert" className="text-xs font-medium text-[#D9162A]">
+                    {formError}
+                  </p>
+                )
               )}
 
               <button

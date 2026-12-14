@@ -26,6 +26,7 @@ import {
   RefreshCw,
   Search,
   Shield,
+  Smartphone,
   Sparkles,
   Terminal,
   Trash2,
@@ -47,7 +48,7 @@ import { ImportScheduleModal } from './components/ImportScheduleModal';
 import { LoginScreen } from './components/LoginScreen';
 import { MissingConfigScreen } from './components/MissingConfigScreen';
 import { SplashScreen } from './components/SplashScreen';
-import { OfflineBanner, PWAInstallButton, PWAProvider } from './components/PWAInstallButton';
+import { OfflineBanner, PWAProvider, usePWA } from './components/PWAInstallButton';
 import { PrintableReport } from './components/PrintableReport';
 import { ScheduleGrid } from './components/ScheduleGrid';
 import { ToastProvider, useToast } from './components/ToastProvider';
@@ -74,6 +75,7 @@ const ROLE_LABELS: Record<string, string> = {
 function LabSchedulerWorkspace() {
   const { sessionUser, canEdit, isAdmin, logout } = useAuth();
   const { showToast } = useToast();
+  const pwa = usePWA();
 
   const {
     sectors,
@@ -804,8 +806,6 @@ function LabSchedulerWorkspace() {
               )}
             </div>
 
-            <PWAInstallButton />
-
             {/* Menu de Ações */}
             <div ref={actionsMenuRef} className="relative">
               <button
@@ -1015,6 +1015,22 @@ function LabSchedulerWorkspace() {
                   )}
 
                   <div className="my-1 border-t border-slate-100" />
+                  {pwa && !pwa.isInstalled && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionsMenuOpen(false);
+                          pwa.openInstallGuide();
+                        }}
+                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-[#003B6D] bg-blue-50/70 hover:bg-blue-100/80 transition-colors"
+                      >
+                        <Smartphone className="h-4 w-4 text-[#003B6D]" />
+                        <span>Instalar App no Celular</span>
+                      </button>
+                      <div className="my-1 border-t border-slate-100" />
+                    </>
+                  )}
                   <button
                     type="button"
                     onClick={() => {
@@ -1534,7 +1550,7 @@ function LabSchedulerWorkspace() {
 
       {isAdmin && (
         <>
-          <AuditLogModal open={auditOpen} onClose={() => setAuditOpen(false)} />
+          <AuditLogModal open={auditOpen} isAdmin={isAdmin} onClose={() => setAuditOpen(false)} />
           <ClearDataModal
             open={clearOpen}
             sectors={sectors}

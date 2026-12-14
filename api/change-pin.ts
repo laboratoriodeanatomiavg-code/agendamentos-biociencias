@@ -128,6 +128,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       .from('app_users')
       .update({
         pin_hash: newPinHash,
+        pin_reset_pendente: false,
+        pin_expira_em: null,
         updated_at: new Date().toISOString(),
         updated_by: appUser.nome,
       })

@@ -67,6 +67,8 @@ CREATE TABLE IF NOT EXISTS public.app_users (
   papel text NOT NULL CHECK (papel IN ('admin', 'coordenador', 'consulta')),
   pin_hash text NOT NULL,
   ativo boolean NOT NULL DEFAULT true,
+  pin_reset_pendente boolean DEFAULT false,
+  pin_expira_em timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   updated_by text

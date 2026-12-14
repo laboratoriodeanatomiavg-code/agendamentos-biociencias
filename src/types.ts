@@ -111,6 +111,8 @@ export interface AppUserSummary {
 
 export interface AppUserRecord extends AppUserSummary {
   ativo: boolean;
+  pin_reset_pendente?: boolean;
+  pin_expira_em?: string | null;
   created_at?: string;
   updated_at?: string;
   updated_by?: string | null;

@@ -26,6 +26,7 @@ interface LoginApiResponse {
     refresh_token: string;
   };
   user?: AppUserSummary;
+  code?: string;
   error?: string;
 }
 
@@ -269,7 +270,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
       const payload = await parseApiResponse(response);
       if (!response.ok) {
-        throw new Error(payload.error || 'Falha na autenticação.');
+        const err = new Error(payload.error || 'Falha na autenticação.') as Error & { code?: string };
+        if (payload.code) {
+          err.code = payload.code;
+        }
+        throw err;
       }
       await applyServerSession(payload);
     },

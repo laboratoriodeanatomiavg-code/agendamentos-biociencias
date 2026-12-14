@@ -199,7 +199,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON
   public.app_settings
 TO authenticated;
 
-GRANT SELECT (id, auth_user_id, nome, papel, ativo, created_at, updated_at, updated_by)
+GRANT SELECT (id, auth_user_id, nome, papel, ativo, pin_reset_pendente, pin_expira_em, created_at, updated_at, updated_by)
   ON public.app_users TO authenticated;
 GRANT INSERT, UPDATE, DELETE ON public.app_users TO authenticated;
 GRANT SELECT ON public.audit_log TO authenticated;

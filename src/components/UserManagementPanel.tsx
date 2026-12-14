@@ -1,5 +1,18 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { KeyRound, Loader2, Plus, RefreshCw, Shield, Trash2, UserCheck, UserX } from 'lucide-react';
+import {
+  Check,
+  Copy,
+  KeyRound,
+  Loader2,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Shield,
+  Trash2,
+  UserCheck,
+  UserX,
+  X,
+} from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { AppRole, AppUserRecord } from '../types';
@@ -27,6 +40,14 @@ export function UserManagementPanel() {
   const [resetTargetId, setResetTargetId] = useState<string | null>(null);
   const [resetPin, setResetPin] = useState('');
   const [changePinModalOpen, setChangePinModalOpen] = useState(false);
+
+  const [resettingUserId, setResettingUserId] = useState<string | null>(null);
+  const [generatedPinModal, setGeneratedPinModal] = useState<{
+    userId: string;
+    userName: string;
+    temporaryPin: string;
+  } | null>(null);
+  const [copiedPin, setCopiedPin] = useState(false);
 
   const getToken = useCallback(async () => {
     if (!supabase) return null;
@@ -117,6 +138,69 @@ export function UserManagementPanel() {
       setSaving(false);
     }
   };
+
+  const handleAdminResetPin = async (targetUser: AppUserRecord) => {
+    if (!supabase) {
+      showToast('error', 'Erro de configuração', 'Cliente Supabase não inicializado.');
+      return;
+    }
+
+    setResettingUserId(targetUser.id);
+    try {
+      const { data, error } = await supabase.rpc('admin_reset_user_pin', {
+        p_user_id: targetUser.id,
+      });
+
+      if (error) {
+        throw new Error(error.message || 'Não foi possível resetar o PIN do usuário.');
+      }
+
+      const temporaryPin = typeof data === 'string' ? data : String(data ?? '');
+      if (!temporaryPin) {
+        throw new Error('A função RPC não retornou o PIN temporário.');
+      }
+
+      setCopiedPin(false);
+      setGeneratedPinModal({
+        userId: targetUser.id,
+        userName: targetUser.nome,
+        temporaryPin,
+      });
+      showToast(
+        'success',
+        'PIN temporário gerado',
+        `PIN resetado para ${targetUser.nome}. Copie e entregue ao usuário.`
+      );
+      await loadUsers();
+    } catch (err) {
+      showToast('error', 'Erro ao resetar PIN', err instanceof Error ? err.message : '');
+    } finally {
+      setResettingUserId(null);
+    }
+  };
+
+  const handleCopyTemporaryPin = async () => {
+    if (!generatedPinModal) return;
+    try {
+      await navigator.clipboard.writeText(generatedPinModal.temporaryPin);
+      setCopiedPin(true);
+      showToast('success', 'PIN copiado', 'O PIN temporário foi copiado para a área de transferência.');
+      setTimeout(() => setCopiedPin(false), 2500);
+    } catch {
+      showToast('warning', 'Não foi possível copiar automaticamente', 'Selecione o PIN e copie manualmente.');
+    }
+  };
+
+  useEffect(() => {
+    if (!generatedPinModal) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setGeneratedPinModal(null);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [generatedPinModal]);
 
   if (!isAdmin) return null;
 
@@ -239,14 +323,48 @@ export function UserManagementPanel() {
                     </select>
                   </td>
                   <td className="py-3 pr-4 text-xs font-semibold">
-                    {u.ativo ? (
-                      <span className="text-emerald-700">Ativo</span>
-                    ) : (
-                      <span className="text-slate-400">Inativo</span>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {u.ativo ? (
+                        <span className="text-emerald-700">Ativo</span>
+                      ) : (
+                        <span className="text-slate-400">Inativo</span>
+                      )}
+                      {(() => {
+                        const expMs = u.pin_expira_em ? new Date(u.pin_expira_em).getTime() : NaN;
+                        const isExpired = Number.isFinite(expMs) && expMs < Date.now();
+                        if (isExpired) {
+                          return (
+                            <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-700">
+                              PIN expirado
+                            </span>
+                          );
+                        }
+                        if (u.pin_reset_pendente) {
+                          return (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                              Reset pendente
+                            </span>
+                          );
+                        }
+                        return null;
+                      })()}
+                    </div>
                   </td>
                   <td className="py-3 text-right">
                     <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        disabled={saving || resettingUserId === u.id}
+                        onClick={() => void handleAdminResetPin(u)}
+                        className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60 transition-colors"
+                      >
+                        {resettingUserId === u.id ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <RotateCcw className="h-3.5 w-3.5" />
+                        )}
+                        Resetar PIN
+                      </button>
                       {u.id === sessionUser?.id && (
                         <button
                           type="button"
@@ -362,6 +480,90 @@ export function UserManagementPanel() {
         userName={sessionUser?.nome}
         userRole="Administrador"
       />
+
+      {generatedPinModal && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setGeneratedPinModal(null);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="temp-pin-modal-title"
+            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl text-slate-800"
+          >
+            <div className="flex items-start justify-between border-b border-slate-100 pb-3.5">
+              <div className="flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
+                  <KeyRound className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 id="temp-pin-modal-title" className="text-base font-bold text-slate-900">
+                    PIN Temporário Gerado
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Usuário: <span className="font-semibold text-slate-700">{generatedPinModal.userName}</span>
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGeneratedPinModal(null)}
+                aria-label="Fechar"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                  PIN temporário de 6 dígitos
+                </p>
+                <div className="mt-2 font-mono text-3xl font-bold tracking-[0.35em] text-slate-900 select-all">
+                  {generatedPinModal.temporaryPin}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleCopyTemporaryPin()}
+                  className="mt-3 min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
+                >
+                  {copiedPin ? (
+                    <>
+                      <Check className="h-3.5 w-3.5 text-emerald-600" />
+                      Copiado!
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3.5 w-3.5" />
+                      Copiar PIN
+                    </>
+                  )}
+                </button>
+              </div>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 leading-relaxed">
+                Copie e entregue este PIN temporário ao usuário. Ele foi armazenado com hash bcrypt,
+                marcado com reset pendente (<code className="font-mono">pin_reset_pendente = true</code>) e possui
+                validade de <strong>7 dias</strong>.
+              </div>
+
+              <div className="flex justify-end pt-1">
+                <button
+                  type="button"
+                  onClick={() => setGeneratedPinModal(null)}
+                  className="min-h-[40px] rounded-xl bg-slate-900 px-5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors"
+                >
+                  Fechar
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }

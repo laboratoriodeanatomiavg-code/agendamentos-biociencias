@@ -239,8 +239,36 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(401).json({ error: 'Nome ou PIN incorretos.' });
     }
 
-    // Login com sucesso: apagar falhas daquele nome_chave
+    // Login com PIN válido: apagar falhas anteriores daquele nome_chave
     await admin.from('login_attempts').delete().eq('nome_chave', nomeChave);
+
+    // Consultar expiração e reset pendente do PIN após validação com bcrypt
+    const { data: pinStatus, error: pinStatusError } = await admin
+      .from('app_users')
+      .select('pin_expira_em, pin_reset_pendente')
+      .eq('id', selectedUser.id)
+      .single();
+
+    if (pinStatusError || !pinStatus) {
+      return res.status(500).json({ error: 'Erro ao verificar status do PIN do usuário.' });
+    }
+
+    if (pinStatus.pin_reset_pendente === true) {
+      return res.status(403).json({
+        code: 'PIN_RESET_PENDENTE',
+        error: 'Seu PIN foi resetado. Solicite um novo PIN ao administrador.',
+      });
+    }
+
+    if (pinStatus.pin_expira_em) {
+      const pinExpiraMs = new Date(pinStatus.pin_expira_em).getTime();
+      if (Number.isFinite(pinExpiraMs) && pinExpiraMs < Date.now()) {
+        return res.status(403).json({
+          code: 'PIN_EXPIRADO',
+          error: 'Seu PIN expirou. Solicite um novo PIN ao administrador.',
+        });
+      }
+    }
 
     const user = selectedUser;
     const oneTimePassword = crypto.randomBytes(24).toString('hex');

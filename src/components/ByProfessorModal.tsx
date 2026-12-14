@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, Download, GraduationCap, Printer, X } from 'lucide-react';
-import type { Booking, Sector, TimeSlot } from '../types';
-import { getStatusStyle } from '../utils/colorPalette';
+import { AlertTriangle, Download, GraduationCap, X } from 'lucide-react';
+import type { Booking, BookingStatus, Sector, TimeSlot } from '../types';
 import { formatDateShortPT } from '../utils/dateUtils';
 
 interface ByProfessorModalProps {
@@ -13,6 +12,25 @@ interface ByProfessorModalProps {
   onClose: () => void;
   onExportPDF?: () => void;
 }
+
+const LESSON_STATUS_BADGES: Record<BookingStatus, { label: string; className: string }> = {
+  agendada: {
+    label: 'Agendada',
+    className: 'bg-blue-50 text-blue-700 border border-blue-200/80',
+  },
+  confirmada: {
+    label: 'Confirmada',
+    className: 'bg-emerald-50 text-emerald-700 border border-emerald-200/80',
+  },
+  cancelada: {
+    label: 'Cancelada',
+    className: 'bg-rose-50 text-rose-700 border border-rose-200/80',
+  },
+  em_verificacao: {
+    label: 'Atenção',
+    className: 'bg-amber-50 text-amber-700 border border-amber-200/80',
+  },
+};
 
 export function ByProfessorModal({
   open,
@@ -86,34 +104,48 @@ export function ByProfessorModal({
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <GraduationCap className="h-5 w-5 text-slate-800" />
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Visão por Professor</h2>
-              <p className="text-xs text-slate-500">
-                Carga horária, aulas por dia e detecção de choques de horário do mesmo docente.
-              </p>
+      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xl">
+        <div className="border-b border-slate-200 bg-white px-4 sm:px-5 py-4">
+          <div className="flex items-start sm:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <GraduationCap className="h-5 w-5 text-[#003B6D] shrink-0 mt-0.5 sm:mt-0" />
+              <div className="min-w-0">
+                <h2 className="text-lg font-bold text-[#003B6D]">Visão por Professor</h2>
+                <p className="text-xs text-slate-500">
+                  Carga horária, aulas por dia e detecção de choques de horário do mesmo docente.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
+              <button
+                type="button"
+                onClick={onExportPDF || (() => window.print())}
+                className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#003B6D] hover:bg-[#002f56] px-3.5 text-xs font-semibold text-white transition-colors whitespace-nowrap"
+                title="Salvar e baixar relatório em PDF diretamente"
+              >
+                <Download className="h-4 w-4 text-white" />
+                Exportar Relatório (PDF)
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                aria-label="Fechar"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#003B6D] shrink-0"
+              >
+                <X className="h-5 w-5" />
+              </button>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="mt-3 sm:hidden">
             <button
               type="button"
               onClick={onExportPDF || (() => window.print())}
-              className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50"
+              className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D] hover:bg-[#002f56] px-3.5 text-xs font-semibold text-white transition-colors"
               title="Salvar e baixar relatório em PDF diretamente"
             >
-              <Download className="h-4 w-4 text-[#003B6D]" />
+              <Download className="h-4 w-4 text-white" />
               Exportar Relatório (PDF)
-            </button>
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label="Fechar"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
-            >
-              <X className="h-5 w-5" />
             </button>
           </div>
         </div>
@@ -124,12 +156,12 @@ export function ByProfessorModal({
             value={searchProf}
             onChange={(e) => setSearchProf(e.target.value)}
             placeholder="Buscar professor..."
-            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-xs"
+            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-800 focus:border-[#003B6D] focus:outline-none"
           />
           <select
             value={sectorFilter}
             onChange={(e) => setSectorFilter(e.target.value)}
-            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-xs"
+            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-800 focus:border-[#003B6D] focus:outline-none"
           >
             <option value="all">Todos os setores</option>
             {sectors.map((s) => (
@@ -143,18 +175,18 @@ export function ByProfessorModal({
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
             aria-label="Data inicial"
-            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs"
+            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-slate-800 focus:border-[#003B6D] focus:outline-none"
           />
           <input
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
             aria-label="Data final"
-            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs"
+            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-slate-800 focus:border-[#003B6D] focus:outline-none"
           />
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-slate-50/40">
           {professorGroups.length === 0 ? (
             <div className="py-12 text-center text-sm text-slate-500">
               Nenhuma aula ativa encontrada para os filtros selecionados.
@@ -163,11 +195,11 @@ export function ByProfessorModal({
             professorGroups.map((group) => (
               <div
                 key={group.professor}
-                className="rounded-xl border border-slate-200 bg-white overflow-hidden"
+                className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs"
               >
-                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3">
                   <div>
-                    <h3 className="text-sm font-bold text-slate-900">{group.professor}</h3>
+                    <h3 className="text-sm font-bold text-[#003B6D]">{group.professor}</h3>
                     <p className="text-xs text-slate-500 tabular-nums">
                       {group.totalLessons} aula(s) ativa(s) · {group.daysCount} dia(s) ·{' '}
                       {group.totalLessons * 2}h estimadas
@@ -175,15 +207,15 @@ export function ByProfessorModal({
                   </div>
 
                   {group.conflicts.length > 0 && (
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-rose-800">
-                      <AlertTriangle className="h-4 w-4" />
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-[#D9162A]">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
                       {group.conflicts.length} conflito(s) de horário simultâneo
                     </span>
                   )}
                 </div>
 
                 {group.conflicts.length > 0 && (
-                  <div className="border-b border-rose-100 bg-rose-50/50 px-4 py-2 text-xs text-rose-900">
+                  <div className="border-b border-rose-100 bg-rose-50/50 px-4 py-2 text-xs text-[#D9162A]">
                     {group.conflicts.map((pair, idx) => (
                       <p key={idx}>
                         Choque em <strong>{formatDateShortPT(pair[0].data)}</strong> (
@@ -194,9 +226,10 @@ export function ByProfessorModal({
                   </div>
                 )}
 
-                <div className="divide-y divide-slate-100">
+                <div className="p-3 sm:p-3.5 space-y-2.5 bg-slate-50/40">
                   {group.bookings.map((b) => {
-                    const st = getStatusStyle(b.status);
+                    const badge = LESSON_STATUS_BADGES[b.status] || LESSON_STATUS_BADGES.agendada;
+                    const slotLabel = slotMap.get(b.time_slot_id)?.rotulo;
                     return (
                       <button
                         key={b.id}
@@ -205,20 +238,29 @@ export function ByProfessorModal({
                           onSelectBooking(b);
                           onClose();
                         }}
-                        className="flex w-full flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-left text-xs hover:bg-slate-50"
+                        className="flex w-full flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-slate-200 border-l-4 border-l-[#003B6D] bg-white px-3.5 py-3 text-left text-xs transition-colors hover:bg-blue-50/40 shadow-2xs"
                       >
-                        <div className="min-w-0">
-                          <span className="font-mono font-semibold text-slate-800 tabular-nums">
-                            {formatDateShortPT(b.data)} · {slotMap.get(b.time_slot_id)?.rotulo}
+                        <div className="min-w-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1 sm:gap-x-2">
+                          <span className="font-mono font-semibold text-[#003B6D] tabular-nums">
+                            {formatDateShortPT(b.data)}
+                            {slotLabel ? ` · ${slotLabel}` : ''}
                           </span>
-                          <span className="mx-2 text-slate-300">|</span>
-                          <span className="font-bold text-slate-900">{b.lab_nome}</span>
+                          <span className="hidden sm:inline text-slate-300">|</span>
+                          <span className="font-bold text-[#003B6D]">{b.lab_nome}</span>
                           {b.disciplina && (
-                            <span className="ml-2 text-slate-700">· {b.disciplina}</span>
+                            <span className="font-medium text-[#003B6D] break-words">
+                              · {b.disciplina}
+                            </span>
                           )}
-                          {b.turma && <span className="ml-2 text-slate-500">({b.turma})</span>}
+                          {b.turma && (
+                            <span className="text-[#003B6D]/70">({b.turma})</span>
+                          )}
                         </div>
-                        <span className={`font-semibold ${st.textClass}`}>{st.shortLabel}</span>
+                        <span
+                          className={`inline-flex shrink-0 self-start sm:self-center items-center rounded-md px-2.5 py-1 text-[11px] font-semibold ${badge.className}`}
+                        >
+                          {badge.label}
+                        </span>
                       </button>
                     );
                   })}

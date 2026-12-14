@@ -33,7 +33,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (req.method === 'GET') {
       const { data, error } = await admin
         .from('app_users')
-        .select('id, nome, papel, ativo, created_at, updated_at, updated_by')
+        .select('id, nome, papel, ativo, pin_reset_pendente, pin_expira_em, created_at, updated_at, updated_by')
         .order('nome', { ascending: true });
 
       if (error) {
@@ -86,9 +86,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           papel,
           pin_hash: pinHash,
           ativo: true,
+          pin_reset_pendente: false,
           updated_by: actor.nome,
         })
-        .select('id, nome, papel, ativo, created_at, updated_at, updated_by')
+        .select('id, nome, papel, ativo, pin_reset_pendente, pin_expira_em, created_at, updated_at, updated_by')
         .single();
 
       if (insertError || !created) {
@@ -165,13 +166,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           return res.status(400).json({ error: 'PIN deve ter entre 6 e 16 caracteres.' });
         }
         updates.pin_hash = await bcrypt.hash(cleanPin, 10);
+        updates.pin_reset_pendente = false;
+        updates.pin_expira_em = null;
       }
 
       const { data: updated, error: updateError } = await admin
         .from('app_users')
         .update(updates)
         .eq('id', targetId)
-        .select('id, nome, papel, ativo, created_at, updated_at, updated_by')
+        .select('id, nome, papel, ativo, pin_reset_pendente, pin_expira_em, created_at, updated_at, updated_by')
         .single();
 
       if (updateError || !updated) {

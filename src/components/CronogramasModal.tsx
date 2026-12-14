@@ -652,45 +652,60 @@ export function CronogramasModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3 sm:p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-2 sm:p-4 backdrop-blur-[1px]"
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xl">
+      <div className="flex max-h-[94vh] sm:max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xl">
         {/* Cabeçalho do Modal */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
-          <div className="flex items-center gap-2.5">
-            <FileSpreadsheet className="h-5 w-5 text-slate-800 shrink-0" />
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Banco de Cronogramas</h2>
-              <p className="text-xs text-slate-500">
-                Arquivos armazenados no Supabase Storage (até 10 MB) com visualização e edição integrada.
-              </p>
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 md:gap-3 border-b border-slate-200 px-3 py-3 sm:px-5 sm:py-4">
+          <div className="flex items-start justify-between gap-2 min-w-0">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <FileSpreadsheet className="h-5 w-5 text-slate-800 shrink-0 mt-0.5 sm:mt-0" />
+              <div className="min-w-0">
+                <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                  Banco de Cronogramas
+                </h2>
+                <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 break-words">
+                  Arquivos armazenados no Supabase Storage (até 10 MB) com visualização e edição integrada.
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Fechar"
+              className="flex md:hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer"
+            >
+              <X className="h-5 w-5" />
+            </button>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full md:w-auto md:justify-end shrink-0">
             {isAdmin && cronogramas.length > 0 && (
-              <div className="flex items-center gap-1.5">
+              <>
                 <button
                   type="button"
                   disabled={selectedCronogramaIds.length === 0}
                   onClick={() => setShowDeleteSelectedConfirm(true)}
-                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
+                  className="flex-1 md:flex-initial min-h-[34px] md:min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1.5 md:px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
                   title="Excluir cronogramas selecionados"
                 >
-                  <Trash2 className="h-4 w-4" />
-                  Excluir Selecionados {selectedCronogramaIds.length > 0 ? `(${selectedCronogramaIds.length})` : ''}
+                  <Trash2 className="h-3.5 w-3.5 md:h-4 md:w-4 shrink-0" />
+                  <span className="truncate">
+                    Excluir Selecionados {selectedCronogramaIds.length > 0 ? `(${selectedCronogramaIds.length})` : ''}
+                  </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setShowDeleteAllConfirm(true)}
-                  className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-[#D9162A] px-3 text-xs font-semibold text-white hover:bg-[#b81223] transition-colors cursor-pointer shadow-xs"
+                  className="flex-1 md:flex-initial min-h-[34px] md:min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#D9162A] px-2 py-1.5 md:px-3 text-xs font-semibold text-white hover:bg-[#b81223] transition-colors cursor-pointer shadow-xs"
                   title="Excluir todos os cronogramas"
                 >
-                  <Trash2 className="h-4 w-4" />
-                  Excluir Todos
+                  <Trash2 className="h-3.5 w-3.5 md:h-4 md:w-4 shrink-0" />
+                  <span className="truncate">Excluir Todos</span>
                 </button>
-              </div>
+              </>
             )}
             {canEdit && (
               <button
@@ -699,29 +714,29 @@ export function CronogramasModal({
                   setIsEditing(false);
                   setShowNewForm((v) => !v);
                 }}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                className="w-full sm:w-auto min-h-[34px] md:min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 md:px-3 text-xs font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
               >
-                <Plus className="h-4 w-4" />
-                {showNewForm ? 'Ver lista' : 'Enviar novo arquivo'}
+                <Plus className="h-3.5 w-3.5 md:h-4 md:w-4 shrink-0" />
+                <span>{showNewForm ? 'Ver lista' : 'Enviar novo arquivo'}</span>
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
               aria-label="Fechar"
-              className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer"
+              className="hidden md:flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer"
             >
               <X className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        <div className="flex-1 overflow-hidden grid grid-cols-1 md:grid-cols-12">
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
           {/* Lista lateral */}
-          <aside className="md:col-span-4 border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto bg-slate-50/70 p-3 space-y-2 max-h-60 md:max-h-none">
+          <aside className="w-full md:w-1/3 shrink-0 border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto bg-slate-50/70 p-2.5 sm:p-3 space-y-2 max-h-60 md:max-h-none">
             {/* Indicador de Ordem Alfabética A-Z e Selecionar Todos */}
-            <div className="flex items-center justify-between px-1 pb-1 text-[11px] font-semibold text-slate-600 border-b border-slate-200/80">
-              <span className="inline-flex items-center gap-2 text-slate-700">
+            <div className="flex items-center justify-between gap-2 px-1 pb-1.5 text-[11px] font-semibold text-slate-600 border-b border-slate-200/80">
+              <label className="flex items-center gap-2 text-slate-700 min-w-0 cursor-pointer">
                 {isAdmin && (
                   <input
                     type="checkbox"
@@ -735,16 +750,16 @@ export function CronogramasModal({
                         setSelectedCronogramaIds(selectedCronogramaIds.filter((id) => !filteredIdsSet.has(id)));
                       }
                     }}
-                    className="rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="m-0 h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                     title="Selecionar todos os filtrados"
                   />
                 )}
-                <span className="inline-flex items-center gap-1.5 text-slate-700">
+                <span className="flex items-center gap-1.5 text-slate-700 min-w-0">
                   <ArrowDownAZ className="h-3.5 w-3.5 text-blue-700 shrink-0" />
-                  <span>Ordem Alfabética (A–Z)</span>
+                  <span className="truncate">Ordem Alfabética (A–Z)</span>
                 </span>
-              </span>
-              <span className="text-[10px] text-slate-400 tabular-nums font-normal">
+              </label>
+              <span className="text-[10px] text-slate-400 tabular-nums font-normal shrink-0">
                 {selectedCronogramaIds.length > 0 ? `${selectedCronogramaIds.length} sel. / ` : ''}
                 {filteredCronogramas.length} {filteredCronogramas.length === 1 ? 'item' : 'itens'}
               </span>
@@ -828,7 +843,7 @@ export function CronogramasModal({
           </aside>
 
           {/* Conteúdo principal */}
-          <div className="md:col-span-8 overflow-y-auto p-5">
+          <div className="w-full md:w-2/3 md:flex-1 min-w-0 md:overflow-y-auto p-3 sm:p-5">
             {showNewForm ? (
               /* Formulário de Novo Cronograma */
               <form onSubmit={handleCreateCronograma} className="space-y-4">
@@ -1217,16 +1232,16 @@ export function CronogramasModal({
               </form>
             ) : activeCronograma ? (
               /* Visualização do Cronograma Selecionado */
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-100 pb-4">
-                  <div>
+              <div className="space-y-4 sm:space-y-5 w-full">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-3 border-b border-slate-100 pb-3 sm:pb-4">
+                  <div className="w-full sm:w-auto sm:flex-1 min-w-0">
                     <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                       {sectorMap.get(activeCronograma.sector_id) || activeCronograma.sector_id}
                     </span>
-                    <h3 className="mt-0.5 text-lg font-bold text-slate-900">
+                    <h3 className="mt-0.5 text-base sm:text-lg font-bold text-slate-900 break-words">
                       {activeCronograma.titulo}
                     </h3>
-                    <p className="mt-1 text-xs text-slate-600">
+                    <p className="mt-1 text-xs text-slate-600 break-words">
                       {[
                         activeCronograma.disciplina,
                         activeCronograma.professor,
@@ -1239,12 +1254,12 @@ export function CronogramasModal({
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
                     {canEdit && (
                       <button
                         type="button"
                         onClick={() => handleStartEdit(activeCronograma)}
-                        className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors cursor-pointer shadow-2xs"
+                        className="min-h-[34px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors cursor-pointer shadow-2xs"
                         title="Editar metadados e arquivo deste cronograma"
                       >
                         <Pencil className="h-3.5 w-3.5" />
@@ -1258,7 +1273,7 @@ export function CronogramasModal({
                           type="button"
                           disabled={openingFileId === activeCronograma.id}
                           onClick={() => void handleOpenSignedFile(activeCronograma, false)}
-                          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
+                          className="min-h-[34px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
                         >
                           <ExternalLink className="h-3.5 w-3.5" />
                           Abrir arquivo
@@ -1267,7 +1282,7 @@ export function CronogramasModal({
                           type="button"
                           disabled={openingFileId === activeCronograma.id}
                           onClick={() => void handleOpenSignedFile(activeCronograma, true)}
-                          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                          className="min-h-[34px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                         >
                           <Download className="h-3.5 w-3.5" />
                           Baixar
@@ -1282,7 +1297,7 @@ export function CronogramasModal({
                           setDeleteLinkedBookings(false);
                           setDeleteTarget(activeCronograma);
                         }}
-                        className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        className="min-h-[34px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Excluir
@@ -1292,21 +1307,21 @@ export function CronogramasModal({
                 </div>
 
                 {activeCronograma.arquivo_nome && (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs text-slate-700 break-words">
                     Arquivo anexado: <strong>{activeCronograma.arquivo_nome}</strong> (
                     {formatBytes(activeCronograma.arquivo_tamanho)})
                   </div>
                 )}
 
                 {activeCronograma.descricao && (
-                  <p className="text-sm text-slate-700 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed break-words">
                     {activeCronograma.descricao}
                   </p>
                 )}
 
                 {/* Lista de Aulas Estruturadas do Cronograma */}
-                <div>
-                  <div className="flex items-center justify-between mb-2">
+                <div className="w-full">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
                       Aulas registradas no cronograma ({activeLessons.length})
                     </h4>
@@ -1323,34 +1338,34 @@ export function CronogramasModal({
                   </div>
 
                   {activeLessons.length === 0 ? (
-                    <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500">
+                    <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4 text-xs text-slate-500">
                       Nenhuma aula estruturada vinculada a este cronograma. Clique em &quot;Nova Aula&quot; acima para cadastrar ou utilize a Importação com IA para extrair aulas em lote.
                     </p>
                   ) : (
-                    <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
+                    <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden w-full">
                       {activeLessons.map((lesson) => (
                         <div
                           key={lesson.id}
-                          className="flex flex-wrap items-center justify-between gap-3 p-3 text-xs hover:bg-slate-50/60 transition-colors"
+                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 p-2.5 sm:p-3 text-xs hover:bg-slate-50/60 transition-colors"
                         >
-                          <div className="min-w-0 flex-1">
-                            <p className="font-bold text-slate-900">
+                          <div className="w-full sm:w-auto sm:flex-1 min-w-0 break-words">
+                            <p className="font-bold text-slate-900 break-words">
                               Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
                             </p>
-                            <p className="mt-0.5 text-slate-600 tabular-nums">
+                            <p className="mt-0.5 text-slate-600 tabular-nums break-words">
                               {lesson.data ? formatDateShortPT(lesson.data) : 'Sem data'}
                               {lesson.slot_id ? ` · ${slotMap.get(lesson.slot_id) || ''}` : ''}
                               {lesson.lab_id ? ` · ${labMap.get(lesson.lab_id) || ''}` : ''}
                               {lesson.professor ? ` · ${lesson.professor}` : ''}
                             </p>
                           </div>
-                          <div className="flex items-center gap-1.5 shrink-0">
+                          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0">
                             {canEdit && (
                               <>
                                 <button
                                   type="button"
                                   onClick={() => handleStartEditLesson(lesson)}
-                                  className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                                  className="min-h-[32px] sm:min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 sm:px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                                   title="Editar tema, data ou professor desta aula"
                                 >
                                   <Pencil className="h-3 w-3 text-slate-500" />
@@ -1359,7 +1374,7 @@ export function CronogramasModal({
                                 <button
                                   type="button"
                                   onClick={() => setDeleteLessonTarget(lesson)}
-                                  className="min-h-[34px] inline-flex items-center justify-center rounded-lg border border-rose-100 bg-rose-50/60 p-2 text-rose-600 hover:bg-rose-100 cursor-pointer"
+                                  className="min-h-[32px] sm:min-h-[34px] inline-flex items-center justify-center rounded-lg border border-rose-100 bg-rose-50/60 p-1.5 sm:p-2 text-rose-600 hover:bg-rose-100 cursor-pointer"
                                   title="Remover aula deste cronograma"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
@@ -1370,7 +1385,7 @@ export function CronogramasModal({
                               <button
                                 type="button"
                                 onClick={() => onScheduleLesson(lesson, activeCronograma)}
-                                className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                                className="min-h-[32px] sm:min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 sm:px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                               >
                                 <CalendarPlus className="h-3.5 w-3.5" />
                                 {lesson.booking_id ? 'Ver na grade' : 'Agendar'}
