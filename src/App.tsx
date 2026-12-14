@@ -16,6 +16,7 @@ import {
   FolderKanban,
   GraduationCap,
   History,
+  KeyRound,
   Layers,
   LayoutGrid,
   LogOut,
@@ -38,6 +39,7 @@ import { BookingModal } from './components/BookingModal';
 import { ByProfessorModal } from './components/ByProfessorModal';
 import { CadastrosEstruturaView, type SectionKey } from './components/CadastrosEstruturaView';
 import { CalendarPopover } from './components/CalendarPopover';
+import { ChangePinModal } from './components/ChangePinModal';
 import { ClearDataModal } from './components/ClearDataModal';
 import { CronogramasModal } from './components/CronogramasModal';
 import { DashboardView } from './components/DashboardView';
@@ -227,6 +229,7 @@ function LabSchedulerWorkspace() {
   const [byProfessorOpen, setByProfessorOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
+  const [changePinOpen, setChangePinOpen] = useState(false);
 
   const bookedDates = useMemo(() => {
     const set = new Set<string>();
@@ -516,18 +519,29 @@ function LabSchedulerWorkspace() {
           <div className="flex items-center gap-2.5 min-w-0 flex-1 sm:flex-initial">
             <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg bg-white overflow-hidden p-0.5 shadow-2xs">
               <img
-                src="/logo-uninove.png"
-                alt="UNINOVE"
-                className="h-full w-full object-contain rounded-md"
+                src="/human-body-with-cells-blue-tones.jpg"
+                alt="Laboratórios de Saúde"
+                className="h-full w-full object-cover rounded-md"
               />
             </div>
             <div className="min-w-0 truncate">
               <h1 className="text-xs sm:text-sm font-bold text-white leading-tight truncate">
                 Laboratórios de Saúde · UNINOVE
               </h1>
-              <p className="hidden sm:block text-[11px] text-white/80 truncate">
-                {sessionUser.nome} · {ROLE_LABELS[sessionUser.papel] || sessionUser.papel}
-              </p>
+              <div className="flex items-center gap-2">
+                <p className="hidden sm:block text-[11px] text-white/80 truncate">
+                  {sessionUser.nome} · {ROLE_LABELS[sessionUser.papel] || sessionUser.papel}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setChangePinOpen(true)}
+                  title="Alterar meu PIN de acesso"
+                  className="hidden sm:inline-flex items-center gap-1 rounded bg-white/15 hover:bg-white/25 px-1.5 py-0.5 text-[10px] font-semibold text-white transition-colors cursor-pointer"
+                >
+                  <KeyRound className="h-2.5 w-2.5" />
+                  <span>PIN</span>
+                </button>
+              </div>
             </div>
           </div>
 
@@ -997,6 +1011,17 @@ function LabSchedulerWorkspace() {
                   )}
 
                   <div className="my-1 border-t border-slate-100" />
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActionsMenuOpen(false);
+                      setChangePinOpen(true);
+                    }}
+                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
+                  >
+                    <KeyRound className="h-4 w-4 text-[#003B6D]" />
+                    <span>Alterar meu PIN</span>
+                  </button>
                   <button
                     type="button"
                     onClick={async () => {
@@ -1493,6 +1518,13 @@ function LabSchedulerWorkspace() {
         }}
         onClose={() => setByProfessorOpen(false)}
         onExportPDF={() => handleExportPDF('professor')}
+      />
+
+      <ChangePinModal
+        open={changePinOpen}
+        onClose={() => setChangePinOpen(false)}
+        userName={sessionUser.nome}
+        userRole={ROLE_LABELS[sessionUser.papel] || sessionUser.papel}
       />
 
       {isAdmin && (

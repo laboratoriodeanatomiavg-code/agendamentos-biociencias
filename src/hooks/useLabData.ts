@@ -100,6 +100,63 @@ const compareTurmas = (a: Turma, b: Turma): number => {
   return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
 };
 
+const compareLabs = (a: Lab, b: Lab): number => {
+  return a.nome.localeCompare(b.nome, 'pt-BR', { numeric: true, sensitivity: 'base' });
+};
+
+const compareSectors = (a: Sector, b: Sector): number => {
+  return (a.ordem ?? 0) - (b.ordem ?? 0);
+};
+
+const compareCategories = (a: LabCategory, b: LabCategory): number => {
+  return (a.ordem ?? 0) - (b.ordem ?? 0);
+};
+
+const compareTimeSlots = (a: TimeSlot, b: TimeSlot): number => {
+  return (a.ordem ?? 0) - (b.ordem ?? 0);
+};
+
+const compareCatalogItems = (a: CatalogItem, b: CatalogItem): number => {
+  return a.valor.localeCompare(b.valor, 'pt-BR', { sensitivity: 'base' });
+};
+
+const compareCourses = (a: Course, b: Course): number => {
+  return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
+};
+
+const comparePeriods = (a: PeriodItem, b: PeriodItem): number => {
+  return a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' });
+};
+
+const sanitizeSector = (s: Sector): Sector => {
+  let cor = s.cor;
+  if (s.id === 'anatomia') cor = 'orange';
+  else if (s.id === 'biociencias') cor = 'teal';
+  else if (s.id === 'odonto') cor = 'fuchsia';
+  else if (s.id === 'edfisica') cor = 'lime';
+  return { ...s, cor };
+};
+
+const sanitizeCategory = (c: LabCategory): LabCategory => {
+  let cor = c.cor;
+  if (c.sector_id === 'anatomia' || c.id === 'cat-anatomia') cor = 'orange';
+  else if (c.sector_id === 'biociencias' || c.id.startsWith('cat-biociencias')) cor = 'teal';
+  else if (c.sector_id === 'odonto' || c.id.startsWith('cat-odonto')) cor = 'fuchsia';
+  else if (c.sector_id === 'edfisica' || c.id.startsWith('cat-edfisica')) cor = 'lime';
+  return { ...c, cor };
+};
+
+const sanitizeLab = (l: Lab, categoriesList: LabCategory[]): Lab => {
+  const cat = categoriesList.find((c) => c.id === l.category_id);
+  const secId = cat?.sector_id;
+  let cor = l.cor;
+  if (secId === 'anatomia' || l.category_id === 'cat-anatomia') cor = 'orange';
+  else if (secId === 'biociencias' || l.category_id.startsWith('cat-biociencias')) cor = 'teal';
+  else if (secId === 'odonto' || l.category_id.startsWith('cat-odonto')) cor = 'fuchsia';
+  else if (secId === 'edfisica' || l.category_id.startsWith('cat-edfisica')) cor = 'lime';
+  return { ...l, cor };
+};
+
 export type SyncStatus = 'connecting' | 'synced' | 'reconnecting';
 
 export interface OnlineUserPresence {
@@ -215,7 +272,10 @@ export function useLabData(sessionUser: AppUserSummary | null) {
   }, [sessionUser]);
 
   const wasDisconnectedRef = useRef(false);
-  const refreshTimerRef = useRef<number | null>(null);
+  const categoriesRef = useRef<LabCategory[]>(categories);
+  useEffect(() => {
+    categoriesRef.current = categories;
+  }, [categories]);
 
   const fetchAll = useCallback(async (silent = false) => {
     if (!supabase || !sessionUser) return;
@@ -350,49 +410,10 @@ export function useLabData(sessionUser: AppUserSummary | null) {
 
       // Sanitização estrita pela paleta oficial fixa:
       // Anatomia = orange (Laranja), Biociências = teal (Azul Petróleo), Odonto = fuchsia (Fúcsia), EdFísica = lime (Verde Musgo)
-      const sanitizedSectors = fetchedSectors.map((s) => {
-        let cor = s.cor;
-        if (s.id === 'anatomia') cor = 'orange';
-        else if (s.id === 'biociencias') cor = 'teal';
-        else if (s.id === 'odonto') cor = 'fuchsia';
-        else if (s.id === 'edfisica') cor = 'lime';
-        return { ...s, cor };
-      });
-
-      const sanitizedCategories = fetchedCategories.map((c) => {
-        let cor = c.cor;
-        if (c.sector_id === 'anatomia' || c.id === 'cat-anatomia') cor = 'orange';
-        else if (c.sector_id === 'biociencias' || c.id.startsWith('cat-biociencias')) cor = 'teal';
-        else if (c.sector_id === 'odonto' || c.id.startsWith('cat-odonto')) cor = 'fuchsia';
-        else if (c.sector_id === 'edfisica' || c.id.startsWith('cat-edfisica')) cor = 'lime';
-        return { ...c, cor };
-      });
-
-      const sanitizedLabs = fetchedLabs.map((l) => {
-        const cat = sanitizedCategories.find((c) => c.id === l.category_id);
-        const secId = cat?.sector_id;
-        let cor = l.cor;
-        if (secId === 'anatomia' || l.category_id === 'cat-anatomia') cor = 'orange';
-        else if (secId === 'biociencias' || l.category_id.startsWith('cat-biociencias')) cor = 'teal';
-        else if (secId === 'odonto' || l.category_id.startsWith('cat-odonto')) cor = 'fuchsia';
-        else if (secId === 'edfisica' || l.category_id.startsWith('cat-edfisica')) cor = 'lime';
-        return { ...l, cor };
-      });
-
-      // Sincronização em segundo plano para persistir a nova paleta oficial no Supabase
-      if (supabase) {
-        void (async () => {
-          try {
-            if (!supabase) return;
-            await supabase.from('sectors').update({ cor: 'orange' }).eq('id', 'anatomia');
-            await supabase.from('sectors').update({ cor: 'teal' }).eq('id', 'biociencias');
-            await supabase.from('sectors').update({ cor: 'fuchsia' }).eq('id', 'odonto');
-            await supabase.from('sectors').update({ cor: 'lime' }).eq('id', 'edfisica');
-          } catch (syncErr) {
-            console.warn('Sync de cores oficiais:', syncErr);
-          }
-        })();
-      }
+      const sanitizedSectors = fetchedSectors.map(sanitizeSector);
+      const sanitizedCategories = fetchedCategories.map(sanitizeCategory);
+      categoriesRef.current = sanitizedCategories;
+      const sanitizedLabs = fetchedLabs.map((l) => sanitizeLab(l, sanitizedCategories));
 
       setSectors(sanitizedSectors);
       setCategories(sanitizedCategories);
@@ -414,15 +435,6 @@ export function useLabData(sessionUser: AppUserSummary | null) {
       if (!silent) setLoading(false);
     }
   }, [sessionUser]);
-
-  const scheduleSilentRefresh = useCallback(() => {
-    if (refreshTimerRef.current !== null) {
-      window.clearTimeout(refreshTimerRef.current);
-    }
-    refreshTimerRef.current = window.setTimeout(() => {
-      void fetchAll(true);
-    }, 180);
-  }, [fetchAll]);
 
   useEffect(() => {
     if (!sessionUser || !supabase) {
@@ -465,42 +477,234 @@ export function useLabData(sessionUser: AppUserSummary | null) {
           }
         }
       )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'catalog_items' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'labs' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'lab_categories' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'sectors' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'time_slots' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'professors' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'disciplines' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'turmas' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'professor_sectors' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'discipline_sectors' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'turma_sectors' }, () =>
-        scheduleSilentRefresh()
-      )
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, () =>
-        scheduleSilentRefresh()
-      )
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'labs' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setLabs((prev) => removeById(prev, oldId));
+        } else {
+          const rawLab = payload.new as Lab;
+          setLabs((prev) => {
+            const sanitized = sanitizeLab(rawLab, categoriesRef.current);
+            return upsertById(prev, sanitized, compareLabs);
+          });
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'lab_categories' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setCategories((prev) => removeById(prev, oldId));
+        } else {
+          const row = sanitizeCategory(payload.new as LabCategory);
+          setCategories((prev) => upsertById(prev, row, compareCategories));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'sectors' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setSectors((prev) => removeById(prev, oldId));
+        } else {
+          const row = sanitizeSector(payload.new as Sector);
+          setSectors((prev) => upsertById(prev, row, compareSectors));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'time_slots' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setTimeSlots((prev) => removeById(prev, oldId));
+        } else {
+          const row = payload.new as TimeSlot;
+          setTimeSlots((prev) => upsertById(prev, row, compareTimeSlots));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'catalog_items' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setCatalogItems((prev) => removeById(prev, oldId));
+        } else {
+          const row = payload.new as CatalogItem;
+          setCatalogItems((prev) => upsertById(prev, row, compareCatalogItems));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'professors' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setProfessors((prev) => removeById(prev, oldId));
+        } else {
+          const row = payload.new as Professor;
+          setProfessors((prev) => {
+            const existing = prev.find((p) => p.id === row.id);
+            const updated: Professor = {
+              ...row,
+              sector_ids: existing?.sector_ids ?? (row.sector_ids || []),
+            };
+            return upsertById(prev, updated, compareProfessors);
+          });
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'disciplines' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setDisciplines((prev) => removeById(prev, oldId));
+        } else {
+          const row = payload.new as Discipline;
+          setDisciplines((prev) => {
+            const existing = prev.find((d) => d.id === row.id);
+            const updated: Discipline = {
+              ...row,
+              sector_ids: existing?.sector_ids ?? (row.sector_ids || []),
+            };
+            return upsertById(prev, updated, compareDisciplines);
+          });
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'turmas' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setTurmas((prev) => removeById(prev, oldId));
+        } else {
+          const row = payload.new as Turma;
+          setTurmas((prev) => {
+            const existing = prev.find((t) => t.id === row.id);
+            const updated: Turma = {
+              ...row,
+              sector_ids: existing?.sector_ids ?? (row.sector_ids || []),
+            };
+            return upsertById(prev, updated, compareTurmas);
+          });
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'professor_sectors' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          const row = payload.new as { professor_id: string; sector_id: string };
+          if (row?.professor_id && row?.sector_id) {
+            setProfessors((prev) =>
+              prev.map((p) =>
+                p.id === row.professor_id && !p.sector_ids?.includes(row.sector_id)
+                  ? { ...p, sector_ids: [...(p.sector_ids || []), row.sector_id] }
+                  : p
+              )
+            );
+          }
+        } else if (payload.eventType === 'DELETE') {
+          const row = payload.old as { professor_id?: string; sector_id?: string };
+          if (row?.professor_id) {
+            setProfessors((prev) =>
+              prev.map((p) =>
+                p.id === row.professor_id
+                  ? {
+                      ...p,
+                      sector_ids: row.sector_id
+                        ? (p.sector_ids || []).filter((s) => s !== row.sector_id)
+                        : [],
+                    }
+                  : p
+              )
+            );
+          }
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'discipline_sectors' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          const row = payload.new as { discipline_id: string; sector_id: string };
+          if (row?.discipline_id && row?.sector_id) {
+            setDisciplines((prev) =>
+              prev.map((d) =>
+                d.id === row.discipline_id && !d.sector_ids?.includes(row.sector_id)
+                  ? { ...d, sector_ids: [...(d.sector_ids || []), row.sector_id] }
+                  : d
+              )
+            );
+          }
+        } else if (payload.eventType === 'DELETE') {
+          const row = payload.old as { discipline_id?: string; sector_id?: string };
+          if (row?.discipline_id) {
+            setDisciplines((prev) =>
+              prev.map((d) =>
+                d.id === row.discipline_id
+                  ? {
+                      ...d,
+                      sector_ids: row.sector_id
+                        ? (d.sector_ids || []).filter((s) => s !== row.sector_id)
+                        : [],
+                    }
+                  : d
+              )
+            );
+          }
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'turma_sectors' }, (payload) => {
+        if (payload.eventType === 'INSERT') {
+          const row = payload.new as { turma_id: string; sector_id: string };
+          if (row?.turma_id && row?.sector_id) {
+            setTurmas((prev) =>
+              prev.map((t) =>
+                t.id === row.turma_id && !t.sector_ids?.includes(row.sector_id)
+                  ? { ...t, sector_ids: [...(t.sector_ids || []), row.sector_id] }
+                  : t
+              )
+            );
+          }
+        } else if (payload.eventType === 'DELETE') {
+          const row = payload.old as { turma_id?: string; sector_id?: string };
+          if (row?.turma_id) {
+            setTurmas((prev) =>
+              prev.map((t) =>
+                t.id === row.turma_id
+                  ? {
+                      ...t,
+                      sector_ids: row.sector_id
+                        ? (t.sector_ids || []).filter((s) => s !== row.sector_id)
+                        : [],
+                    }
+                  : t
+              )
+            );
+          }
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'courses' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setCourses((prev) => removeById(prev, oldId));
+        } else {
+          const row = payload.new as Course;
+          setCourses((prev) => upsertById(prev, row, compareCourses));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'periods' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          setPeriods((prev) => removeById(prev, oldId));
+        } else {
+          const row = payload.new as PeriodItem;
+          setPeriods((prev) => upsertById(prev, row, comparePeriods));
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, (payload) => {
+        if (payload.eventType !== 'DELETE') {
+          const row = payload.new as { chave?: string; valor?: unknown };
+          if (row?.chave === 'auto_reallocate') {
+            setAutoReallocate(Boolean(row.valor === true));
+          }
+        }
+      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'notifications' }, (payload) => {
+        if (payload.eventType === 'DELETE') {
+          const oldId = (payload.old as { id?: string }).id;
+          if (oldId) setNotifications((prev) => prev.filter((n) => n.id !== oldId));
+        } else if (payload.eventType === 'INSERT') {
+          const row = payload.new as NotificationItem;
+          if (sessionUser && row.user_id === sessionUser.id) {
+            setNotifications((prev) => upsertById(prev, row, (a, b) => b.created_at.localeCompare(a.created_at)));
+          }
+        } else if (payload.eventType === 'UPDATE') {
+          const row = payload.new as NotificationItem;
+          if (sessionUser && row.user_id === sessionUser.id) {
+            setNotifications((prev) => prev.map((n) => (n.id === row.id ? { ...n, ...row } : n)));
+          }
+        }
+      })
       .subscribe((status) => {
         if (status === 'SUBSCRIBED') {
           setSyncStatus('synced');
@@ -556,9 +760,6 @@ export function useLabData(sessionUser: AppUserSummary | null) {
     window.addEventListener('online', handleOnline);
 
     return () => {
-      if (refreshTimerRef.current !== null) {
-        window.clearTimeout(refreshTimerRef.current);
-      }
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
       if (supabase) {
@@ -566,7 +767,7 @@ export function useLabData(sessionUser: AppUserSummary | null) {
         void supabase.removeChannel(presenceChannel);
       }
     };
-  }, [fetchAll, scheduleSilentRefresh, sessionUser]);
+  }, [fetchAll, sessionUser]);
 
   const categoryById = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),

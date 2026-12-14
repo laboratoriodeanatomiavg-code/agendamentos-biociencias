@@ -12,7 +12,8 @@ export type CatalogItemType =
   | 'turma'
   | 'disciplina'
   | 'conteudo'
-  | 'material';
+  | 'material'
+  | 'tema';
 
 export interface Sector {
   id: SectorId | string;

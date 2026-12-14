@@ -81,6 +81,7 @@ export function DashboardView({
   const { showToast } = useToast();
   const [labPeriodFilter, setLabPeriodFilter] = useState<'semester' | 'month' | 'all'>('semester');
   const [expandedCategoryIds, setExpandedCategoryIds] = useState<Set<string>>(new Set());
+  const [categorySectionOpen, setCategorySectionOpen] = useState(true);
   // Mapeamentos rápidos
   const sectorById = useMemo(() => new Map(sectors.map((s) => [s.id, s])), [sectors]);
   const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
@@ -161,33 +162,6 @@ export function DashboardView({
     }
   };
 
-  const handleQuickCategoryExport = (categoryId: string, e: React.MouseEvent) => {
-    e.stopPropagation();
-    try {
-      exportCategoryOccupancyPDF({
-        periodFilter: labPeriodFilter,
-        selectedDate,
-        selectedSectorId: 'all',
-        targetCategoryId: categoryId,
-        reportDetailLevel: 'summary',
-        categories,
-        sectors,
-        labs,
-        bookings,
-        timeSlots,
-        userName,
-      });
-      const cat = categories.find((c) => c.id === categoryId);
-      showToast(
-        'success',
-        'Relatório da Categoria gerado!',
-        `Relatório PDF de ${cat?.nome || 'categoria'} baixado com sucesso.`
-      );
-    } catch (err) {
-      console.error('Erro ao gerar PDF da categoria:', err);
-      handleOpenCategoryReport(categoryId);
-    }
-  };
 
   const toggleCategoryExpanded = (categoryId: string) => {
     setExpandedCategoryIds((prev) => {
@@ -488,6 +462,14 @@ export function DashboardView({
 
     return categoryStatsList;
   }, [bookings, labs, sectors, categories, labPeriodFilter]);
+
+  const toggleAllCategoriesExpanded = () => {
+    if (expandedCategoryIds.size === categoryOccupancyStats.length) {
+      setExpandedCategoryIds(new Set());
+    } else {
+      setExpandedCategoryIds(new Set(categoryOccupancyStats.map((c) => c.category.id)));
+    }
+  };
 
   const desktopSearchInputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -816,13 +798,18 @@ export function DashboardView({
                   {proximasAulasAmanha.map(({ booking, slot }) => {
                     const sec = sectorById.get(booking.sector_id);
                     return (
-                      <div
+                      <button
                         key={booking.id}
-                        onClick={() => onEditBooking(booking)}
-                        className="flex items-center justify-between gap-3 p-2 rounded-lg bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer text-xs"
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onEditBooking(booking);
+                        }}
+                        className="w-full flex items-center justify-between gap-3 p-2.5 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 cursor-pointer transition-colors text-xs text-left shadow-2xs group"
+                        title={`Editar aula: ${booking.lab_nome} - ${booking.tema || booking.disciplina || 'Sem tema'}`}
                       >
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="inline-flex items-center gap-1 rounded bg-white border border-slate-200 px-2 py-0.5 font-bold text-slate-800 tabular-nums shrink-0">
+                          <span className="inline-flex items-center gap-1 rounded bg-slate-50 group-hover:bg-white border border-slate-200 px-2 py-0.5 font-bold text-slate-800 tabular-nums shrink-0 transition-colors">
                             <Clock className="h-3 w-3 text-slate-500" />
                             {slot?.rotulo || booking.periodo}
                           </span>
@@ -832,18 +819,30 @@ export function DashboardView({
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <span className="text-[10px] font-semibold text-slate-600 bg-white border border-slate-200 px-2 py-0.5 rounded">
+                          <span className="text-[10px] font-semibold text-slate-600 bg-slate-50 group-hover:bg-white border border-slate-200 px-2 py-0.5 rounded transition-colors">
                             {sec?.nome || booking.curso || 'Geral'}
                           </span>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
               )}
             </div>
-            <div className="mt-3 pt-2.5 border-t border-gray-100 text-[11px] text-slate-400">
+            <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px] text-slate-400">
               <span>Listando próximas aulas de amanhã</span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenGrid('all', tomorrowISO);
+                }}
+                className="text-[#003B6D] hover:text-[#002e54] font-semibold inline-flex items-center gap-0.5 transition-colors cursor-pointer"
+                title="Acessar Grade de Agendamento de amanhã"
+              >
+                <span>Ver Grade</span>
+                <ChevronRight className="h-3 w-3" />
+              </button>
             </div>
           </div>
         </div>
@@ -928,17 +927,47 @@ export function DashboardView({
         className="rounded-xl border border-gray-200 bg-white p-3.5 sm:p-5 shadow-sm space-y-4 scroll-mt-28"
       >
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-          <div>
-            <div className="flex items-center gap-2">
-              <Layers className="h-5 w-5 text-slate-700 shrink-0" />
-              <h3 className="text-base font-bold text-slate-800">Ocupação por Categoria de Laboratório</h3>
+          <button
+            type="button"
+            onClick={() => setCategorySectionOpen((v) => !v)}
+            className="flex items-start sm:items-center gap-2.5 text-left group cursor-pointer"
+            title={categorySectionOpen ? 'Recolher relação de categorias e laboratórios' : 'Abrir relação de categorias e laboratórios'}
+          >
+            <div className="p-1.5 rounded-lg bg-slate-100 group-hover:bg-[#003B6D]/10 text-slate-700 group-hover:text-[#003B6D] transition-colors shrink-0 mt-0.5 sm:mt-0">
+              <Layers className="h-5 w-5" />
             </div>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Contagem total de aulas agrupada por categoria (excluindo reservas canceladas)
-            </p>
-          </div>
+            <div>
+              <div className="flex items-center gap-1.5">
+                <h3 className="text-base font-bold text-slate-800 group-hover:text-[#003B6D] transition-colors">
+                  Ocupação por Categoria de Laboratório
+                </h3>
+                {/* Ícone principal para abrir/recolher a relação na secção */}
+                <span className="p-0.5 rounded text-slate-400 group-hover:text-[#003B6D] transition-colors">
+                  <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${categorySectionOpen ? 'rotate-180' : ''}`} />
+                </span>
+              </div>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Contagem total de aulas agrupada por categoria (excluindo reservas canceladas)
+              </p>
+            </div>
+          </button>
 
           <div className="flex flex-wrap items-center gap-2">
+            {/* Botão de Expandir / Recolher Todas as Salas */}
+            {categorySectionOpen && categoryOccupancyStats.length > 0 && (
+              <button
+                type="button"
+                onClick={toggleAllCategoriesExpanded}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
+                title={expandedCategoryIds.size === categoryOccupancyStats.length ? 'Recolher todas as salas' : 'Expandir todas as salas'}
+              >
+                <FlaskConical className="h-3.5 w-3.5 text-slate-500" />
+                <span>
+                  {expandedCategoryIds.size === categoryOccupancyStats.length ? 'Recolher Salas' : 'Expandir Salas'}
+                </span>
+              </button>
+            )}
+
             {/* Filtro do Período */}
             <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold max-w-full overflow-x-auto">
               <button
@@ -1046,124 +1075,159 @@ export function DashboardView({
           </div>
         </div>
 
-        {categoryOccupancyStats.length === 0 ? (
-          <p className="text-xs text-slate-500 py-6 text-center">Nenhuma categoria de laboratório cadastrada.</p>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {categoryOccupancyStats.map(({ category, sector, labs: catLabs, total }) => {
-              const theme = getColorTheme(category.cor || sector?.cor || 'slate', category.id, sector?.id);
-              const maxTotal = categoryOccupancyStats[0]?.total || 1;
-              const percent = maxTotal > 0 ? Math.round((total / maxTotal) * 100) : 0;
-              const isExpanded = expandedCategoryIds.has(category.id);
+        {/* Notificação/Barra quando a relação estiver recolhida */}
+        {!categorySectionOpen && (
+          <div
+            onClick={() => setCategorySectionOpen(true)}
+            className="flex items-center justify-between p-3.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 hover:bg-slate-100/70 cursor-pointer transition-colors text-xs text-slate-600"
+          >
+            <span className="flex items-center gap-2 font-medium">
+              <Layers className="h-4 w-4 text-[#003B6D]" />
+              <span>
+                Relação recolhida — {categoryOccupancyStats.length} categorias cadastradas. Clique para abrir os laboratórios.
+              </span>
+            </span>
+            <span className="font-bold text-[#003B6D] hover:underline flex items-center gap-1 shrink-0">
+              <span>Abrir relação</span>
+              <ChevronDown className="h-3.5 w-3.5" />
+            </span>
+          </div>
+        )}
 
-              return (
-                <div
-                  key={category.id}
-                  className={`rounded-xl border-2 transition-all duration-200 ${theme.softBg} ${theme.border} ${theme.borderLeft} hover:shadow-md p-4 flex flex-col justify-between shadow-sm ${
-                    isExpanded
-                      ? 'ring-2 ring-slate-900 bg-white'
-                      : ''
-                  }`}
-                >
-                  <div className="space-y-2.5">
-                    {/* Topo: Nome da Categoria, Botão PDF e Contagem de Aulas na mesma linha */}
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="min-w-0 flex-1 flex items-center gap-2">
-                        <span className={`h-3 w-3 rounded-full ${theme.dot} shrink-0 shadow-2xs`} />
-                        <h4 className="text-xs sm:text-sm font-bold text-slate-900 truncate" title={category.nome}>
-                          {category.nome}
-                        </h4>
+        {categorySectionOpen && (
+          categoryOccupancyStats.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6 text-center">Nenhuma categoria de laboratório cadastrada.</p>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              {categoryOccupancyStats.map(({ category, sector, labs: catLabs, total }) => {
+                const theme = getColorTheme(category.cor || sector?.cor || 'slate', category.id, sector?.id);
+                const maxTotal = categoryOccupancyStats[0]?.total || 1;
+                const percent = maxTotal > 0 ? Math.round((total / maxTotal) * 100) : 0;
+                const isExpanded = expandedCategoryIds.has(category.id);
+
+                return (
+                  <div
+                    key={category.id}
+                    className={`rounded-xl border-2 transition-all duration-200 bg-white ${theme.border} hover:shadow-md p-4 flex flex-col justify-between shadow-xs ${
+                      isExpanded
+                        ? 'ring-2 ring-slate-300'
+                        : ''
+                    }`}
+                  >
+                    <div className="space-y-2.5">
+                      {/* Topo: Nome da Categoria, Contagem de Aulas e Ícone Principal para Abrir a Relação */}
+                      <div
+                        className="flex items-center justify-between gap-2 cursor-pointer select-none group/cardhead"
+                        onClick={() => catLabs.length > 0 && toggleCategoryExpanded(category.id)}
+                        title={catLabs.length > 0 ? (isExpanded ? 'Recolher relação dos laboratórios' : `Abrir relação dos laboratórios (${catLabs.length})`) : undefined}
+                      >
+                        <div className="min-w-0 flex-1 flex items-center gap-2">
+                          <span className={`h-3 w-3 rounded-full ${theme.dot} shrink-0 shadow-2xs`} />
+                          <h4 className="text-xs sm:text-sm font-bold text-slate-900 group-hover/cardhead:text-[#003B6D] transition-colors truncate" title={category.nome}>
+                            {category.nome}
+                          </h4>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <div className="text-right">
+                            <span className="text-xl sm:text-2xl font-bold tracking-tight text-slate-800 tabular-nums">
+                              {total}
+                            </span>
+                            <span className="text-[10px] font-medium text-slate-500 ml-0.5">aulas</span>
+                          </div>
+
+                          {/* Ícone principal para abrir/recolher essa relação de laboratórios */}
+                          {catLabs.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggleCategoryExpanded(category.id);
+                              }}
+                              className={`p-1 sm:p-1.5 rounded-lg border transition-all cursor-pointer ${
+                                isExpanded
+                                  ? 'bg-[#003B6D] text-white border-[#003B6D] shadow-2xs'
+                                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-[#003B6D] hover:text-white hover:border-[#003B6D]'
+                              }`}
+                              title={isExpanded ? 'Ocultar relação dos laboratórios' : `Abrir relação dos laboratórios (${catLabs.length})`}
+                              aria-label={isExpanded ? 'Ocultar relação dos laboratórios' : `Abrir relação dos laboratórios (${catLabs.length})`}
+                            >
+                              <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                            </button>
+                          )}
+                        </div>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      {/* Barra de progresso */}
+                      <div className="space-y-0.5 pt-0.5">
+                        <div className="flex items-center justify-between text-[10px] text-slate-500">
+                          <span>Ocupação relativa</span>
+                          <span className="tabular-nums font-semibold text-slate-700">{percent}%</span>
+                        </div>
+                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className={`h-full rounded-full transition-all duration-500 ${theme.dot}`}
+                            style={{ width: `${Math.max(percent, 4)}%` }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Rodapé / Botão secundário para expandir e ver detalhe de cada laboratório */}
+                    {catLabs.length > 0 && (
+                      <div className="mt-2 pt-2 border-t border-slate-100">
                         <button
                           type="button"
-                          onClick={(e) => handleQuickCategoryExport(category.id, e)}
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold text-slate-600 hover:text-[#003B6D] hover:bg-white transition-colors border border-slate-200/80 bg-white/70 shadow-2xs cursor-pointer"
-                          title={`Gerar relatório PDF da categoria ${category.nome}`}
+                          onClick={() => toggleCategoryExpanded(category.id)}
+                          className="w-full flex items-center justify-between text-[10px] font-semibold text-slate-500 hover:text-slate-800 transition-colors py-0.5 cursor-pointer"
                         >
-                          <Download className="h-2.5 w-2.5 text-[#003B6D]" />
-                          <span>PDF</span>
+                          <span className="inline-flex items-center gap-1">
+                            <FlaskConical className="h-3 w-3 text-slate-400" />
+                            <span>
+                              {isExpanded ? 'Ocultar salas' : `Ver detalhe das salas (${catLabs.length})`}
+                            </span>
+                          </span>
+                          {isExpanded ? (
+                            <ChevronUp className="h-3 w-3 text-slate-500" />
+                          ) : (
+                            <ChevronDown className="h-3 w-3 text-slate-400" />
+                          )}
                         </button>
 
-                        <div className="text-right">
-                          <span className="text-xl sm:text-2xl font-bold tracking-tight text-slate-800 tabular-nums">
-                            {total}
-                          </span>
-                          <span className="text-[10px] font-medium text-slate-500 ml-0.5">aulas</span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Barra de progresso */}
-                    <div className="space-y-0.5 pt-0.5">
-                      <div className="flex items-center justify-between text-[10px] text-slate-500">
-                        <span>Ocupação relativa</span>
-                        <span className="tabular-nums font-semibold text-slate-700">{percent}%</span>
-                      </div>
-                      <div className="w-full bg-slate-200/70 rounded-full h-1.5 overflow-hidden">
-                        <div
-                          className={`h-full rounded-full transition-all duration-500 ${theme.dot}`}
-                          style={{ width: `${Math.max(percent, 4)}%` }}
-                        />
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Rodapé / Botão para expandir e ver detalhe de cada laboratório */}
-                  {catLabs.length > 0 && (
-                    <div className="mt-2 pt-2 border-t border-slate-200/60">
-                      <button
-                        type="button"
-                        onClick={() => toggleCategoryExpanded(category.id)}
-                        className="w-full flex items-center justify-between text-[10px] font-semibold text-slate-500 hover:text-slate-800 transition-colors py-0.5 cursor-pointer"
-                      >
-                        <span className="inline-flex items-center gap-1">
-                          <FlaskConical className="h-3 w-3 text-slate-400" />
-                          <span>
-                            {isExpanded ? 'Ocultar salas' : `Ver detalhe das salas (${catLabs.length})`}
-                          </span>
-                        </span>
-                        {isExpanded ? (
-                          <ChevronUp className="h-3 w-3 text-slate-500" />
-                        ) : (
-                          <ChevronDown className="h-3 w-3 text-slate-400" />
-                        )}
-                      </button>
-
-                      {/* Painel expandido com contagem individual de cada laboratório */}
-                      {isExpanded && (
-                        <div className="mt-2.5 pt-2 border-t border-slate-200/60 space-y-1.5">
-                          {catLabs.map(({ lab, count }) => {
-                            const labShare = total > 0 ? Math.round((count / total) * 100) : 0;
-                            return (
-                              <div
-                                key={lab.id}
-                                className="flex items-center justify-between py-1 px-1.5 rounded hover:bg-white text-xs transition-colors"
-                              >
-                                <div className="min-w-0 pr-2">
-                                  <div className="font-medium text-slate-800 truncate">{lab.nome}</div>
-                                  <div className="text-[10px] text-slate-400">
-                                    {lab.andar ? `${lab.andar} · ` : ''}Cap: {lab.capacidade || 30}
+                        {/* Painel expandido com contagem individual de cada laboratório */}
+                        {isExpanded && (
+                          <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-1.5 bg-white">
+                            {catLabs.map(({ lab, count }) => {
+                              const labShare = total > 0 ? Math.round((count / total) * 100) : 0;
+                              return (
+                                <div
+                                  key={lab.id}
+                                  className="flex items-center justify-between py-1 px-1.5 rounded hover:bg-slate-50 text-xs transition-colors"
+                                >
+                                  <div className="min-w-0 pr-2">
+                                    <div className="font-medium text-slate-800 truncate">{lab.nome}</div>
+                                    <div className="text-[10px] text-slate-400">
+                                      {lab.andar ? `${lab.andar} · ` : ''}Cap: {lab.capacidade || 30}
+                                    </div>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    <span className="font-bold text-slate-800 tabular-nums">{count}</span>
+                                    <span className="text-[10px] text-slate-500 ml-1">
+                                      {count === 1 ? 'aula' : 'aulas'} {total > 0 && `(${labShare}%)`}
+                                    </span>
                                   </div>
                                 </div>
-                                <div className="text-right shrink-0">
-                                  <span className="font-bold text-slate-800 tabular-nums">{count}</span>
-                                  <span className="text-[10px] text-slate-500 ml-1">
-                                    {count === 1 ? 'aula' : 'aulas'} {total > 0 && `(${labShare}%)`}
-                                  </span>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )
         )}
       </div>
 
@@ -1465,7 +1529,7 @@ export function DashboardView({
                         </head>
                         <body>
                           <div style="text-align: center; margin-bottom: 10px;">
-                            <img src="/logo-uninove.png" alt="UNINOVE" style="height: 50px; object-fit: contain; display: block; margin: 0 auto;" onerror="this.style.display='none'"/>
+                            <img src="/human-body-with-cells-blue-tones.jpg" alt="Laboratórios de Saúde" style="height: 50px; object-fit: cover; display: block; margin: 0 auto; border-radius: 6px;" onerror="this.style.display='none'"/>
                           </div>
                           <div class="header">
                             <div class="logo-area">

@@ -82,22 +82,29 @@ export function LoginScreen() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col justify-between">
-      <div className="h-1.5 w-full grid grid-cols-4">
+    <div className="relative min-h-screen flex flex-col justify-between overflow-hidden">
+      {/* Background image with blur and dark overlay */}
+      <div
+        className="absolute inset-0 bg-cover bg-center blur-sm scale-105"
+        style={{ backgroundImage: `url('/human-body-with-cells-blue-tones.jpg')` }}
+      />
+      <div className="absolute inset-0 bg-black/50" />
+
+      <div className="relative z-10 h-1.5 w-full grid grid-cols-4">
         <div className="bg-amber-500" />
         <div className="bg-blue-600" />
         <div className="bg-rose-500" />
         <div className="bg-emerald-600" />
       </div>
 
-      <main className="flex-1 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 sm:p-8">
+      <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md p-6 sm:p-8 shadow-2xl">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white border border-slate-200 overflow-hidden p-1 shadow-xs">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white border border-slate-200 overflow-hidden p-0.5 shadow-xs">
               <img
-                src="/logo-uninove.png"
-                alt="UNINOVE"
-                className="h-full w-full object-contain rounded-md"
+                src="/human-body-with-cells-blue-tones.jpg"
+                alt="Laboratórios de Saúde"
+                className="h-full w-full object-cover rounded-md"
               />
             </div>
             <div>
@@ -313,7 +320,7 @@ export function LoginScreen() {
         </div>
       </main>
 
-      <footer className="py-4 text-center text-xs text-slate-500">
+      <footer className="relative z-10 py-4 text-center text-xs text-white/90 drop-shadow">
         Sincronização direta com Supabase · Acesso protegido por RLS
       </footer>
     </div>

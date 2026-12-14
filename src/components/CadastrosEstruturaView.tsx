@@ -52,7 +52,7 @@ interface CadastrosEstruturaViewProps {
   onDeleteCatalogItem: (id: string) => Promise<void>;
 }
 
-type SectionKey = 'sectors' | 'categories' | 'labs' | 'professors' | 'disciplines' | 'turmas' | 'temas' | 'cursos' | 'periods' | 'users';
+export type SectionKey = 'sectors' | 'categories' | 'labs' | 'professors' | 'disciplines' | 'turmas' | 'temas' | 'cursos' | 'periods' | 'users';
 
 export function CadastrosEstruturaView({
   sectors,

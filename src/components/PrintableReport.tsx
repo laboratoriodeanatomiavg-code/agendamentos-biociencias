@@ -85,11 +85,11 @@ export function PrintableReport({
 
   return (
     <div id="printable-report" className="print-only hidden bg-white text-slate-900 p-6 sm:p-8 font-sans">
-      {/* Logotipo Oficial UNINOVE para Impressão */}
+      {/* Logotipo para Impressão */}
       <img
-        src="/logo-uninove.png"
-        alt="UNINOVE"
-        className="hidden print:block mx-auto h-16 mb-4 object-contain"
+        src="/human-body-with-cells-blue-tones.jpg"
+        alt="Laboratórios de Saúde"
+        className="hidden print:block mx-auto h-16 mb-4 object-contain rounded-md"
       />
 
       {/* Cabeçalho Corporativo Institucional UNINOVE */}

@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Loader2, Plus, RefreshCw, Shield, UserCheck, UserX } from 'lucide-react';
+import { KeyRound, Loader2, Plus, RefreshCw, Shield, UserCheck, UserX } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
 import type { AppRole, AppUserRecord } from '../types';
 import { useToast } from './ToastProvider';
+import { ChangePinModal } from './ChangePinModal';
 
 const ROLE_LABELS: Record<AppRole, string> = {
   admin: 'Administrador',
@@ -25,6 +26,7 @@ export function UserManagementPanel() {
 
   const [resetTargetId, setResetTargetId] = useState<string | null>(null);
   const [resetPin, setResetPin] = useState('');
+  const [changePinModalOpen, setChangePinModalOpen] = useState(false);
 
   const getToken = useCallback(async () => {
     if (!supabase) return null;
@@ -245,6 +247,17 @@ export function UserManagementPanel() {
                   </td>
                   <td className="py-3 text-right">
                     <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                      {u.id === sessionUser?.id && (
+                        <button
+                          type="button"
+                          onClick={() => setChangePinModalOpen(true)}
+                          className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-[#003B6D]/30 bg-[#003B6D]/10 px-2.5 text-xs font-semibold text-[#003B6D] hover:bg-[#003B6D]/20 transition-colors"
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          Alterar meu PIN
+                        </button>
+                      )}
+
                       {resetTargetId === u.id ? (
                         <div className="inline-flex items-center gap-1.5">
                           <input
@@ -313,6 +326,13 @@ export function UserManagementPanel() {
           </table>
         )}
       </div>
+
+      <ChangePinModal
+        open={changePinModalOpen}
+        onClose={() => setChangePinModalOpen(false)}
+        userName={sessionUser?.nome}
+        userRole="Administrador"
+      />
     </section>
   );
 }
