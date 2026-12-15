@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronRight,
   FileUp,
   Layers,
   Loader2,
@@ -49,8 +50,29 @@ interface BatchReport {
   inserted_count: number;
   conflicted_count: number;
   ignored_count: number;
-  conflicted_items: { data?: string; lab_nome?: string; tema?: string; ocupado_por?: string }[];
-  ignored_items: { data?: string; tema?: string; motivo?: string }[];
+  inserted_items?: {
+    data?: string;
+    lab_nome?: string;
+    lab_id?: string;
+    time_slot_id?: string;
+    tema?: string;
+    professor?: string;
+    disciplina?: string;
+    turma?: string;
+  }[];
+  conflicted_items?: {
+    data?: string;
+    lab_nome?: string;
+    tema?: string;
+    professor?: string;
+    ocupado_por?: string;
+    motivo?: string;
+  }[];
+  ignored_items?: {
+    data?: string;
+    tema?: string;
+    motivo?: string;
+  }[];
 }
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -304,6 +326,7 @@ export function ImportScheduleModal({
   const [aiErrorNotice, setAiErrorNotice] = useState<string | null>(null);
   const [rows, setRows] = useState<EditableImportRow[]>([]);
   const [report, setReport] = useState<BatchReport | null>(null);
+  const [selectedReportTab, setSelectedReportTab] = useState<'inserted' | 'conflicted' | 'ignored'>('inserted');
 
   const categoryById = useMemo(
     () => new Map(categories.map((c) => [c.id, c])),
@@ -1270,60 +1293,224 @@ export function ImportScheduleModal({
             </div>
           )}
 
-          {step === 'report' && report && (
-            <div className="space-y-5">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
-                <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-                  <p className="text-xs font-semibold uppercase text-emerald-700">Inseridos</p>
-                  <p className="mt-1 text-2xl font-bold text-emerald-950">
-                    {report.inserted_count}
-                  </p>
+          {step === 'report' && report && (() => {
+            const insertedList = report.inserted_items || [];
+            const conflictedList = report.conflicted_items || [];
+            const ignoredList = report.ignored_items || [];
+
+            const formatDatePtBR = (rawDate?: string) => {
+              if (!rawDate) return '-';
+              try {
+                const parts = rawDate.split('T')[0].split('-');
+                if (parts.length === 3) {
+                  return `${parts[2]}/${parts[1]}/${parts[0]}`;
+                }
+                return new Date(rawDate).toLocaleDateString('pt-BR');
+              } catch {
+                return rawDate;
+              }
+            };
+
+            const getTimeSlotLabel = (slotId?: string) => {
+              if (!slotId) return '-';
+              const slot = timeSlots.find(s => s.id === slotId);
+              if (slot) {
+                return `${slot.shift} (${slot.horario || slot.rotulo})`;
+              }
+              return slotId;
+            };
+
+            return (
+              <div className="space-y-5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
+                  <div
+                    onClick={() => setSelectedReportTab('inserted')}
+                    className={`rounded-xl border p-4 cursor-pointer transition-all hover:shadow-md flex items-center justify-between ${
+                      selectedReportTab === 'inserted'
+                        ? 'border-emerald-500 bg-emerald-100/70 ring-2 ring-emerald-400/50'
+                        : 'border-emerald-200 bg-emerald-50 hover:bg-emerald-100/50'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs font-semibold uppercase text-emerald-700">Inseridos</p>
+                      <p className="mt-1 text-2xl font-bold text-emerald-950">
+                        {report.inserted_count}
+                      </p>
+                    </div>
+                    <ChevronRight className={`h-5 w-5 text-emerald-700 transition-transform ${selectedReportTab === 'inserted' ? 'translate-x-0.5' : ''}`} />
+                  </div>
+
+                  <div
+                    onClick={() => setSelectedReportTab('conflicted')}
+                    className={`rounded-xl border p-4 cursor-pointer transition-all hover:shadow-md flex items-center justify-between ${
+                      selectedReportTab === 'conflicted'
+                        ? 'border-amber-500 bg-amber-100/70 ring-2 ring-amber-400/50'
+                        : 'border-amber-200 bg-amber-50 hover:bg-amber-100/50'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs font-semibold uppercase text-amber-800">Conflitos</p>
+                      <p className="mt-1 text-2xl font-bold text-amber-950">
+                        {report.conflicted_count}
+                      </p>
+                    </div>
+                    <ChevronRight className={`h-5 w-5 text-amber-800 transition-transform ${selectedReportTab === 'conflicted' ? 'translate-x-0.5' : ''}`} />
+                  </div>
+
+                  <div
+                    onClick={() => setSelectedReportTab('ignored')}
+                    className={`rounded-xl border p-4 cursor-pointer transition-all hover:shadow-md flex items-center justify-between ${
+                      selectedReportTab === 'ignored'
+                        ? 'border-slate-500 bg-slate-200/80 ring-2 ring-slate-400/50'
+                        : 'border-slate-200 bg-slate-50 hover:bg-slate-100'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-xs font-semibold uppercase text-slate-600">Ignorados</p>
+                      <p className="mt-1 text-2xl font-bold text-slate-900">{report.ignored_count}</p>
+                    </div>
+                    <ChevronRight className={`h-5 w-5 text-slate-600 transition-transform ${selectedReportTab === 'ignored' ? 'translate-x-0.5' : ''}`} />
+                  </div>
                 </div>
-                <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-                  <p className="text-xs font-semibold uppercase text-amber-800">Conflitos</p>
-                  <p className="mt-1 text-2xl font-bold text-amber-950">
-                    {report.conflicted_count}
-                  </p>
+
+                <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                  <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
+                    <h4 className="text-sm font-bold text-slate-900 flex items-center gap-2">
+                      {selectedReportTab === 'inserted' && (
+                        <>
+                          <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                          Lista Detalhada de Aulas Inseridas ({insertedList.length})
+                        </>
+                      )}
+                      {selectedReportTab === 'conflicted' && (
+                        <>
+                          <AlertTriangle className="h-4 w-4 text-amber-600" />
+                          Lista de Conflitos de Horário ({conflictedList.length})
+                        </>
+                      )}
+                      {selectedReportTab === 'ignored' && (
+                        <>
+                          <X className="h-4 w-4 text-slate-600" />
+                          Lista de Aulas Ignoradas ({ignoredList.length})
+                        </>
+                      )}
+                    </h4>
+                  </div>
+
+                  {selectedReportTab === 'inserted' && (
+                    insertedList.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-slate-500">
+                        Nenhuma aula inserida
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50 sticky top-0 font-semibold text-slate-600 border-b border-slate-200">
+                            <tr>
+                              <th className="p-2.5">Data</th>
+                              <th className="p-2.5">Horário</th>
+                              <th className="p-2.5">Laboratório</th>
+                              <th className="p-2.5">Tema</th>
+                              <th className="p-2.5">Professor</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {insertedList.map((item, idx) => (
+                              <tr key={idx} className="hover:bg-slate-50">
+                                <td className="p-2.5 font-mono">{formatDatePtBR(item.data)}</td>
+                                <td className="p-2.5">{getTimeSlotLabel(item.time_slot_id)}</td>
+                                <td className="p-2.5 font-medium">{item.lab_nome || labs.find(l => l.id === item.lab_id)?.nome || '-'}</td>
+                                <td className="p-2.5 font-medium text-slate-900">{item.tema || 'Sem tema'}</td>
+                                <td className="p-2.5 text-slate-700">{item.professor || 'Não informado'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  )}
+
+                  {selectedReportTab === 'conflicted' && (
+                    conflictedList.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-slate-500">
+                        Nenhum conflito detetado
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-amber-50 sticky top-0 font-semibold text-amber-900 border-b border-amber-200">
+                            <tr>
+                              <th className="p-2.5">Data</th>
+                              <th className="p-2.5">Laboratório</th>
+                              <th className="p-2.5">Tema</th>
+                              <th className="p-2.5">Motivo / Conflito</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-amber-100">
+                            {conflictedList.map((c, idx) => (
+                              <tr key={idx} className="hover:bg-amber-50/50">
+                                <td className="p-2.5 font-mono">{formatDatePtBR(c.data)}</td>
+                                <td className="p-2.5 font-medium">{c.lab_nome || '-'}</td>
+                                <td className="p-2.5 font-medium text-slate-900">{c.tema || 'Sem tema'}</td>
+                                <td className="p-2.5 text-amber-900 font-medium">
+                                  {c.ocupado_por ? `Laboratório ocupado por ${c.ocupado_por}` : c.motivo || 'Horário já ocupado'}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  )}
+
+                  {selectedReportTab === 'ignored' && (
+                    ignoredList.length === 0 ? (
+                      <div className="py-8 text-center text-xs text-slate-500">
+                        Nenhum item ignorado
+                      </div>
+                    ) : (
+                      <div className="overflow-x-auto max-h-72 overflow-y-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead className="bg-slate-50 sticky top-0 font-semibold text-slate-700 border-b border-slate-200">
+                            <tr>
+                              <th className="p-2.5">Data</th>
+                              <th className="p-2.5">Tema</th>
+                              <th className="p-2.5">Motivo</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {ignoredList.map((ig, idx) => (
+                              <tr key={idx} className="hover:bg-slate-50">
+                                <td className="p-2.5 font-mono">{formatDatePtBR(ig.data)}</td>
+                                <td className="p-2.5 font-medium text-slate-900">{ig.tema || 'Sem tema'}</td>
+                                <td className="p-2.5 text-slate-700">{ig.motivo || 'Dados incompletos ou inválidos'}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )
+                  )}
                 </div>
-                <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <p className="text-xs font-semibold uppercase text-slate-600">Ignorados</p>
-                  <p className="mt-1 text-2xl font-bold text-slate-900">{report.ignored_count}</p>
+
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStep('input');
+                      setRows([]);
+                      setReport(null);
+                      setBatchFiles([]);
+                      onClose();
+                    }}
+                    className="min-h-[44px] rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800"
+                  >
+                    Concluir
+                  </button>
                 </div>
               </div>
-
-              {report.conflicted_items && report.conflicted_items.length > 0 && (
-                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-4">
-                  <h4 className="text-xs font-bold uppercase text-amber-900">
-                    Aulas com conflito de horário
-                  </h4>
-                  <ul className="mt-2 space-y-1 text-xs text-amber-950">
-                    {report.conflicted_items.map((c, idx) => (
-                      <li key={idx}>
-                        {c.data} · {c.lab_nome} · {c.tema || 'Sem tema'} — ocupado por{' '}
-                        <strong>{c.ocupado_por}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep('input');
-                    setRows([]);
-                    setReport(null);
-                    setBatchFiles([]);
-                    onClose();
-                  }}
-                  className="min-h-[44px] rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white"
-                >
-                  Concluir
-                </button>
-              </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </div>
     </div>
