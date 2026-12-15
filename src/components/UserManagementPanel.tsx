@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
+  Clock,
   Copy,
   KeyRound,
   Loader2,
@@ -160,6 +162,18 @@ export function UserManagementPanel() {
         throw new Error('A função RPC não retornou o PIN temporário.');
       }
 
+      setUsers((prev) =>
+        prev.map((item) =>
+          item.id === targetUser.id
+            ? {
+                ...item,
+                pin_reset_pendente: true,
+                pin_expira_em: new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+              }
+            : item
+        )
+      );
+
       setCopiedPin(false);
       setGeneratedPinModal({
         userId: targetUser.id,
@@ -181,8 +195,22 @@ export function UserManagementPanel() {
 
   const handleCopyTemporaryPin = async () => {
     if (!generatedPinModal) return;
+    const textToCopy = generatedPinModal.temporaryPin;
     try {
-      await navigator.clipboard.writeText(generatedPinModal.temporaryPin);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(textToCopy);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = textToCopy;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.focus();
+        textarea.select();
+        const copied = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        if (!copied) throw new Error('Falha ao copiar');
+      }
       setCopiedPin(true);
       showToast('success', 'PIN copiado', 'O PIN temporário foi copiado para a área de transferência.');
       setTimeout(() => setCopiedPin(false), 2500);
@@ -334,15 +362,23 @@ export function UserManagementPanel() {
                         const isExpired = Number.isFinite(expMs) && expMs < Date.now();
                         if (isExpired) {
                           return (
-                            <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-700">
+                            <span
+                              className="inline-flex items-center gap-1 rounded bg-rose-100 px-1.5 py-0.5 text-[11px] font-semibold text-rose-700"
+                              title="O PIN temporário ou atual deste usuário expirou"
+                            >
+                              <AlertTriangle className="h-3 w-3 shrink-0" />
                               PIN expirado
                             </span>
                           );
                         }
                         if (u.pin_reset_pendente) {
                           return (
-                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800">
-                              Reset pendente
+                            <span
+                              className="inline-flex items-center gap-1 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800"
+                              title="Usuário possui PIN temporário e precisará alterá-lo"
+                            >
+                              <Clock className="h-3 w-3 shrink-0" />
+                              PIN pendente
                             </span>
                           );
                         }
@@ -352,19 +388,21 @@ export function UserManagementPanel() {
                   </td>
                   <td className="py-3 text-right">
                     <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                      <button
-                        type="button"
-                        disabled={saving || resettingUserId === u.id}
-                        onClick={() => void handleAdminResetPin(u)}
-                        className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60 transition-colors"
-                      >
-                        {resettingUserId === u.id ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <RotateCcw className="h-3.5 w-3.5" />
-                        )}
-                        Resetar PIN
-                      </button>
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          disabled={saving || resettingUserId === u.id}
+                          onClick={() => void handleAdminResetPin(u)}
+                          className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60 transition-colors"
+                        >
+                          {resettingUserId === u.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <RotateCcw className="h-3.5 w-3.5" />
+                          )}
+                          Resetar PIN
+                        </button>
+                      )}
                       {u.id === sessionUser?.id && (
                         <button
                           type="button"
@@ -545,10 +583,16 @@ export function UserManagementPanel() {
                 </button>
               </div>
 
-              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 leading-relaxed">
-                Copie e entregue este PIN temporário ao usuário. Ele foi armazenado com hash bcrypt,
-                marcado com reset pendente (<code className="font-mono">pin_reset_pendente = true</code>) e possui
-                validade de <strong>7 dias</strong>.
+              <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 leading-relaxed">
+                <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+                <div>
+                  <p className="font-semibold">
+                    Entregue este PIN ao usuário. Ele deverá alterá-lo no próximo login.
+                  </p>
+                  <p className="mt-1 text-amber-900/90">
+                    Este PIN temporário tem validade de <strong>7 dias</strong>.
+                  </p>
+                </div>
               </div>
 
               <div className="flex justify-end pt-1">

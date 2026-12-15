@@ -253,13 +253,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(500).json({ error: 'Erro ao verificar status do PIN do usuário.' });
     }
 
-    if (pinStatus.pin_reset_pendente === true) {
-      return res.status(403).json({
-        code: 'PIN_RESET_PENDENTE',
-        error: 'Seu PIN foi resetado. Solicite um novo PIN ao administrador.',
-      });
-    }
-
+    // Verificar se o PIN temporário ou atual já expirou
     if (pinStatus.pin_expira_em) {
       const pinExpiraMs = new Date(pinStatus.pin_expira_em).getTime();
       if (Number.isFinite(pinExpiraMs) && pinExpiraMs < Date.now()) {
@@ -337,6 +331,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         id: user.id,
         nome: user.nome,
         papel: user.papel,
+        pin_reset_pendente: Boolean(pinStatus.pin_reset_pendente),
+        pin_expira_em: pinStatus.pin_expira_em ?? null,
       },
     });
   } catch (err) {

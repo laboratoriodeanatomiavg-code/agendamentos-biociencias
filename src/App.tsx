@@ -539,10 +539,10 @@ function LabSchedulerWorkspace() {
                   type="button"
                   onClick={() => setChangePinOpen(true)}
                   title="Alterar meu PIN de acesso"
-                  className="hidden sm:inline-flex items-center gap-1 rounded bg-white/15 hover:bg-white/25 px-1.5 py-0.5 text-[10px] font-semibold text-white transition-colors cursor-pointer"
+                  className="hidden sm:inline-flex items-center gap-1.5 rounded-md bg-white/15 hover:bg-white/25 px-2 py-0.5 text-[11px] font-semibold text-white transition-colors cursor-pointer"
                 >
-                  <KeyRound className="h-2.5 w-2.5" />
-                  <span>PIN</span>
+                  <KeyRound className="h-3 w-3" />
+                  <span>Alterar meu PIN</span>
                 </button>
               </div>
             </div>
@@ -1031,13 +1031,19 @@ function LabSchedulerWorkspace() {
                       <div className="my-1 border-t border-slate-100" />
                     </>
                   )}
+                  <div className="my-1 border-t border-slate-100" />
+                  <div className="rounded-lg bg-slate-50 p-2.5 mb-1 border border-slate-100">
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Usuário conectado</p>
+                    <p className="font-bold text-slate-900 truncate">{sessionUser.nome}</p>
+                    <p className="text-[11px] text-slate-500 capitalize">{ROLE_LABELS[sessionUser.papel] || sessionUser.papel}</p>
+                  </div>
                   <button
                     type="button"
                     onClick={() => {
                       setActionsMenuOpen(false);
                       setChangePinOpen(true);
                     }}
-                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
+                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
                   >
                     <KeyRound className="h-4 w-4 text-[#003B6D]" />
                     <span>Alterar meu PIN</span>
@@ -1049,10 +1055,10 @@ function LabSchedulerWorkspace() {
                       await logout();
                       showToast('info', 'Sessão encerrada');
                     }}
-                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-700 hover:bg-slate-100 transition-colors cursor-pointer"
                   >
                     <LogOut className="h-4 w-4 text-slate-500" />
-                    <span>Trocar usuário ({sessionUser.nome})</span>
+                    <span>Trocar usuário / Sair</span>
                   </button>
                 </div>
               )}
@@ -1653,7 +1659,7 @@ CREATE INDEX IF NOT EXISTS idx_notifications_user_id_lida
 }
 
 function AppGate() {
-  const { loading, sessionUser } = useAuth();
+  const { loading, sessionUser, markPinResetComplete, logout } = useAuth();
   const [showSplash, setShowSplash] = useState(true);
 
   if (!isSupabaseConfigured) {
@@ -1678,6 +1684,47 @@ function AppGate() {
       return <SplashScreen onEnter={() => setShowSplash(false)} />;
     }
     return <LoginScreen />;
+  }
+
+  // Se o login retornar sucesso mas o utilizador tiver pin_reset_pendente = true,
+  // o frontend mostra o modal ChangePinModal em vez de redirecionar para o Dashboard.
+  if (sessionUser.pin_reset_pendente) {
+    return (
+      <div className="relative min-h-screen flex flex-col justify-between overflow-hidden">
+        <div
+          className="absolute inset-0 bg-cover bg-center blur-sm scale-105"
+          style={{ backgroundImage: `url('/human-body-with-cells-blue-tones.jpg')` }}
+        />
+        <div className="absolute inset-0 bg-black/60" />
+
+        <div className="relative z-10 h-1.5 w-full grid grid-cols-4">
+          <div className="bg-amber-500" />
+          <div className="bg-blue-600" />
+          <div className="bg-rose-500" />
+          <div className="bg-emerald-600" />
+        </div>
+
+        <main className="relative z-10 flex-1 flex items-center justify-center p-4">
+          <ChangePinModal
+            open={true}
+            isForced={true}
+            userName={sessionUser.nome}
+            userRole={ROLE_LABELS[sessionUser.papel] || sessionUser.papel}
+            onClose={() => {}}
+            onSuccess={() => {
+              markPinResetComplete();
+            }}
+            onCancelLogout={async () => {
+              await logout();
+            }}
+          />
+        </main>
+
+        <footer className="relative z-10 py-4 text-center text-xs text-white/90 drop-shadow">
+          Laboratórios de Saúde · UNINOVE · Segurança de Acesso
+        </footer>
+      </div>
+    );
   }
 
   return <LabSchedulerWorkspace />;

@@ -7,6 +7,8 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  LogOut,
+  ShieldAlert,
   ShieldCheck,
   X,
 } from 'lucide-react';
@@ -16,11 +18,22 @@ import { useToast } from './ToastProvider';
 interface ChangePinModalProps {
   open: boolean;
   onClose: () => void;
+  onSuccess?: () => void;
+  onCancelLogout?: () => void;
   userName?: string;
   userRole?: string;
+  isForced?: boolean;
 }
 
-export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinModalProps) {
+export function ChangePinModal({
+  open,
+  onClose,
+  onSuccess,
+  onCancelLogout,
+  userName,
+  userRole,
+  isForced = false,
+}: ChangePinModalProps) {
   const { showToast } = useToast();
 
   const [currentPin, setCurrentPin] = useState('');
@@ -49,24 +62,28 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
       setSuccessMessage(null);
       setLoading(false);
 
-      // Focus no primeiro campo
+      // Focus automático no primeiro campo
       setTimeout(() => {
         currentPinInputRef.current?.focus();
       }, 100);
     }
   }, [open]);
 
-  // Tecla ESC para fechar
+  // Tecla ESC para fechar quando não for forçado
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && !loading) {
-        onClose();
+        if (isForced) {
+          if (onCancelLogout) onCancelLogout();
+        } else {
+          onClose();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [open, loading, onClose]);
+  }, [open, loading, isForced, onClose, onCancelLogout]);
 
   if (!open) return null;
 
@@ -79,6 +96,7 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
     const cleanNew = newPin.trim();
     const cleanConfirm = confirmNewPin.trim();
 
+    // Validações no frontend
     if (!cleanCurrent) {
       setErrorMessage('Por favor, informe seu PIN atual.');
       return;
@@ -90,17 +108,17 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
     }
 
     if (cleanNew.length < 6 || cleanNew.length > 16) {
-      setErrorMessage('O novo PIN deve ter entre 6 e 16 caracteres.');
+      setErrorMessage('O novo PIN deve ter pelo menos 6 dígitos (máximo 16).');
       return;
     }
 
     if (cleanNew !== cleanConfirm) {
-      setErrorMessage('A confirmação do novo PIN não confere.');
+      setErrorMessage('Os dois novos PINs devem coincidir.');
       return;
     }
 
     if (cleanCurrent === cleanNew) {
-      setErrorMessage('O novo PIN deve ser diferente do PIN atual.');
+      setErrorMessage('O novo PIN não pode ser igual ao PIN atual.');
       return;
     }
 
@@ -119,6 +137,7 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
         throw new Error('Sessão expirada ou não encontrada. Por favor, entre novamente no sistema.');
       }
 
+      // Ao clicar em 'Salvar', chamar a rota api/change-pin.ts com o token do utilizador
       const res = await fetch('/api/change-pin', {
         method: 'POST',
         headers: {
@@ -126,6 +145,9 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
+          pinAtual: cleanCurrent,
+          novoPin: cleanNew,
+          confirmarPin: cleanConfirm,
           currentPin: cleanCurrent,
           newPin: cleanNew,
           confirmNewPin: cleanConfirm,
@@ -135,19 +157,25 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
       const data = (await res.json()) as { success?: boolean; message?: string; error?: string };
 
       if (!res.ok) {
+        // Se der erro, mostrar a mensagem de erro (ex: 'PIN atual incorreto')
         const message = data.error || 'Não foi possível alterar seu PIN.';
         setErrorMessage(message);
         showToast('error', 'Falha ao alterar PIN', message);
         return;
       }
 
-      // Sucesso
-      setSuccessMessage('PIN alterado com sucesso!');
-      showToast('success', 'PIN alterado com sucesso', 'Utilize o novo PIN no seu próximo acesso.');
+      // Se a resposta for sucesso, mostrar um toast 'PIN alterado com sucesso' e fechar o modal
+      const successText = data.message || 'PIN alterado com sucesso';
+      setSuccessMessage(successText);
+      showToast('success', 'PIN alterado com sucesso', 'Seu novo PIN já está ativo.');
+
+      if (onSuccess) {
+        onSuccess();
+      }
 
       setTimeout(() => {
         onClose();
-      }, 1200);
+      }, 700);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Erro inesperado ao alterar PIN.';
       setErrorMessage(msg);
@@ -165,7 +193,16 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
     currentPin.trim() !== newPin.trim();
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs animate-in fade-in duration-200">
+    <div
+      className={`fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs animate-in fade-in duration-200 ${
+        isForced ? 'z-[9999]' : ''
+      }`}
+      onClick={(e) => {
+        if (!isForced && !loading && e.target === e.currentTarget) {
+          onClose();
+        }
+      }}
+    >
       <div
         role="dialog"
         aria-modal="true"
@@ -175,29 +212,61 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
         {/* Cabeçalho */}
         <div className="flex items-start justify-between border-b border-slate-100 pb-3.5">
           <div className="flex items-center gap-3">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#003B6D]/10 text-[#003B6D]">
-              <KeyRound className="h-5 w-5" />
+            <div
+              className={`flex h-10 w-10 items-center justify-center rounded-xl ${
+                isForced ? 'bg-amber-100 text-amber-700' : 'bg-[#003B6D]/10 text-[#003B6D]'
+              }`}
+            >
+              {isForced ? <ShieldAlert className="h-5 w-5" /> : <KeyRound className="h-5 w-5" />}
             </div>
             <div>
               <h2 id="change-pin-modal-title" className="text-base font-bold text-slate-900">
-                Alterar meu PIN
+                {isForced ? 'Redefinição de PIN Obrigatória' : 'Alterar meu PIN'}
               </h2>
               <p className="text-xs text-slate-500">
-                {userName ? `Usuário: ${userName}` : 'Atualize seu PIN de acesso'}
+                {userName ? `Usuário: ${userName}` : 'Segurança de acesso'}
                 {userRole ? ` (${userRole})` : ''}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={loading}
-            aria-label="Fechar"
-            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors disabled:opacity-50"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          {isForced ? (
+            onCancelLogout && (
+              <button
+                type="button"
+                onClick={onCancelLogout}
+                disabled={loading}
+                title="Sair da conta"
+                className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition-colors disabled:opacity-50"
+              >
+                <LogOut className="h-5 w-5" />
+              </button>
+            )
+          ) : (
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={loading}
+              aria-label="Fechar"
+              className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors disabled:opacity-50"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          )}
         </div>
+
+        {/* Banner especial para fluxo de primeiro acesso com PIN temporário */}
+        {isForced && (
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
+            <p className="font-bold flex items-center gap-1.5 text-amber-900">
+              <ShieldAlert className="h-4 w-4 shrink-0" />
+              PIN Temporário Detectado
+            </p>
+            <p className="mt-1 leading-relaxed">
+              Você realizou login com o PIN temporário gerado pelo administrador. Por segurança, é
+              obrigatório definir um novo PIN pessoal antes de entrar no sistema.
+            </p>
+          </div>
+        )}
 
         {/* Feedback visual de erro ou sucesso */}
         {errorMessage && (
@@ -214,7 +283,7 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
           </div>
         )}
 
-        {/* Formulário */}
+        {/* Formulário com os 3 campos requeridos */}
         <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {/* Campo 1: PIN Atual */}
           <div>
@@ -222,7 +291,8 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
               htmlFor="current-pin-input"
               className="block text-xs font-semibold text-slate-700 mb-1"
             >
-              PIN Atual <span className="text-rose-500">*</span>
+              {isForced ? 'PIN Temporário Atual' : 'PIN Atual'}{' '}
+              <span className="text-rose-500">*</span>
             </label>
             <div className="relative">
               <input
@@ -237,7 +307,7 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
                   setCurrentPin(e.target.value);
                   if (errorMessage) setErrorMessage(null);
                 }}
-                placeholder="Digite seu PIN atual"
+                placeholder={isForced ? 'Digite o PIN temporário que você usou' : 'Digite seu PIN atual'}
                 disabled={loading || Boolean(successMessage)}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 pr-10 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#003B6D] focus:ring-2 focus:ring-[#003B6D]/20 focus:outline-none transition-all disabled:bg-slate-100"
               />
@@ -245,7 +315,7 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
                 type="button"
                 tabIndex={-1}
                 onClick={() => setShowCurrentPin((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 transition-colors"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
                 title={showCurrentPin ? 'Ocultar PIN' : 'Visualizar PIN'}
               >
                 {showCurrentPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -262,7 +332,7 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
               >
                 Novo PIN <span className="text-rose-500">*</span>
               </label>
-              <span className="text-[11px] text-slate-400">mín. 6 caracteres</span>
+              <span className="text-[11px] text-slate-400">mín. 6 dígitos</span>
             </div>
             <div className="relative">
               <input
@@ -278,7 +348,7 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
                   setNewPin(e.target.value);
                   if (errorMessage) setErrorMessage(null);
                 }}
-                placeholder="Digite o novo PIN (6 a 16 dígitos)"
+                placeholder="Digite o novo PIN (mínimo 6 dígitos)"
                 disabled={loading || Boolean(successMessage)}
                 className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 pr-10 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#003B6D] focus:ring-2 focus:ring-[#003B6D]/20 focus:outline-none transition-all disabled:bg-slate-100"
               />
@@ -286,7 +356,7 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
                 type="button"
                 tabIndex={-1}
                 onClick={() => setShowNewPin((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 transition-colors"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
                 title={showNewPin ? 'Ocultar PIN' : 'Visualizar PIN'}
               >
                 {showNewPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -294,7 +364,7 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
             </div>
             {newPin && newPin.length < 6 && (
               <p className="mt-1 text-[11px] text-amber-600 font-medium">
-                O PIN precisa ter no mínimo 6 dígitos ou caracteres.
+                O PIN precisa ter pelo menos 6 dígitos.
               </p>
             )}
           </div>
@@ -329,7 +399,7 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
                 type="button"
                 tabIndex={-1}
                 onClick={() => setShowConfirmPin((v) => !v)}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 transition-colors"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 transition-colors cursor-pointer"
                 title={showConfirmPin ? 'Ocultar PIN' : 'Visualizar PIN'}
               >
                 {showConfirmPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -337,13 +407,13 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
             </div>
             {confirmNewPin && newPin !== confirmNewPin && (
               <p className="mt-1 text-[11px] text-rose-600 font-medium">
-                Os valores informados para o novo PIN não conferem.
+                Os dois novos PINs devem coincidir.
               </p>
             )}
             {confirmNewPin && newPin === confirmNewPin && newPin.length >= 6 && (
               <p className="mt-1 text-[11px] text-emerald-600 font-medium flex items-center gap-1">
-                <ShieldCheck className="h-3 w-3" />
-                Confirmação idêntica ao novo PIN.
+                <ShieldCheck className="h-3.5 w-3.5" />
+                Os novos PINs conferem perfeitamente.
               </p>
             )}
           </div>
@@ -352,24 +422,39 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
           <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5 text-[11px] text-slate-500 flex items-start gap-2">
             <Lock className="h-3.5 w-3.5 text-slate-400 shrink-0 mt-0.5" />
             <span>
-              Seu PIN é criptografado com bcrypt no banco de dados e só você tem acesso a ele.
+              Seu PIN é criptografado com bcrypt no banco de dados e terá validade renovada por 90
+              dias.
             </span>
           </div>
 
           {/* Botões de Ação */}
           <div className="mt-6 flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
-            <button
-              type="button"
-              onClick={onClose}
-              disabled={loading}
-              className="min-h-[42px] px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors disabled:opacity-50"
-            >
-              Cancelar
-            </button>
+            {isForced ? (
+              onCancelLogout && (
+                <button
+                  type="button"
+                  onClick={onCancelLogout}
+                  disabled={loading}
+                  className="min-h-[42px] px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span>Sair da conta</span>
+                </button>
+              )
+            ) : (
+              <button
+                type="button"
+                onClick={onClose}
+                disabled={loading}
+                className="min-h-[42px] px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+            )}
             <button
               type="submit"
               disabled={loading || !isFormValid || Boolean(successMessage)}
-              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-5 rounded-xl bg-[#003B6D] text-xs font-bold text-white hover:bg-[#002f56] active:scale-[0.98] shadow-sm transition-all disabled:opacity-50 disabled:pointer-events-none"
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-5 rounded-xl bg-[#003B6D] text-xs font-bold text-white hover:bg-[#002f56] active:scale-[0.98] shadow-sm transition-all disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
             >
               {loading ? (
                 <>
@@ -379,7 +464,7 @@ export function ChangePinModal({ open, onClose, userName, userRole }: ChangePinM
               ) : (
                 <>
                   <KeyRound className="h-4 w-4" />
-                  <span>Salvar novo PIN</span>
+                  <span>Salvar</span>
                 </>
               )}
             </button>

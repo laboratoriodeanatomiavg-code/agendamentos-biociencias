@@ -13,6 +13,7 @@ interface AuthContextValue {
   refreshDirectory: () => Promise<void>;
   setupFirstAdmin: (nome: string, pin: string) => Promise<void>;
   loginWithPin: (nome: string, pin: string) => Promise<void>;
+  markPinResetComplete: () => void;
   logout: () => Promise<void>;
 }
 
@@ -143,7 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     try {
       const { data: appUser, error: userErr } = await supabase
         .from('app_users')
-        .select('id, nome, papel, ativo')
+        .select('id, nome, papel, ativo, pin_reset_pendente, pin_expira_em')
         .eq('auth_user_id', authUser.id)
         .maybeSingle();
 
@@ -160,6 +161,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           id: appUser.id,
           nome: appUser.nome,
           papel: appUser.papel as AppRole,
+          pin_reset_pendente: Boolean(appUser.pin_reset_pendente),
+          pin_expira_em: appUser.pin_expira_em ?? null,
         };
         setSessionUser(freshUser);
         setStoredAppUser(freshUser);
@@ -230,6 +233,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         id: payload.user.id,
         nome: payload.user.nome,
         papel: payload.user.papel,
+        pin_reset_pendente: Boolean(payload.user.pin_reset_pendente),
+        pin_expira_em: payload.user.pin_expira_em ?? null,
       };
 
       setSessionUser(confirmedUser);
@@ -281,6 +286,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [applyServerSession]
   );
 
+  const markPinResetComplete = useCallback(() => {
+    setSessionUser((prev) => {
+      if (!prev) return null;
+      const updated: AppUserSummary = {
+        ...prev,
+        pin_reset_pendente: false,
+      };
+      setStoredAppUser(updated);
+      return updated;
+    });
+  }, []);
+
   const logout = useCallback(async () => {
     if (supabase) {
       await supabase.auth.signOut({ scope: 'local' });
@@ -310,6 +327,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         refreshDirectory: loadDirectory,
         setupFirstAdmin,
         loginWithPin,
+        markPinResetComplete,
         logout,
       }}
     >

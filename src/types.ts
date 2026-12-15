@@ -107,6 +107,8 @@ export interface AppUserSummary {
   id: string;
   nome: string;
   papel: AppRole;
+  pin_reset_pendente?: boolean;
+  pin_expira_em?: string | null;
 }
 
 export interface AppUserRecord extends AppUserSummary {
