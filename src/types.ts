@@ -6,6 +6,12 @@ export type BookingStatus = 'agendada' | 'confirmada' | 'cancelada' | 'em_verifi
 
 export type AppRole = 'admin' | 'coordenador' | 'consulta';
 
+export const ROLE_LABELS: Record<AppRole, string> = {
+  admin: 'Administrador',
+  coordenador: 'Colaborador',
+  consulta: 'Usuário',
+};
+
 export type CatalogItemType =
   | 'professor'
   | 'curso'

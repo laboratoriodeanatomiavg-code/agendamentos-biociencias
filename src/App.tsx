@@ -67,9 +67,9 @@ import {
 import { exportBookingsToPDF, exportCategoryOccupancyPDF } from './utils/pdfExport';
 
 const ROLE_LABELS: Record<string, string> = {
-  admin: 'Admin',
-  coordenador: 'Coordenador',
-  consulta: 'Consulta',
+  admin: 'Administrador',
+  coordenador: 'Colaborador',
+  consulta: 'Usuário',
 };
 
 function LabSchedulerWorkspace() {

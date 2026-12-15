@@ -157,7 +157,7 @@ export function LoginScreen() {
                 </div>
                 <p className="mt-1 leading-relaxed">
                   Nenhum usuário cadastrado ainda. Defina o administrador inicial que poderá
-                  cadastrar coordenadores e perfis de consulta.
+                  cadastrar colaboradores e usuários.
                 </p>
               </div>
 

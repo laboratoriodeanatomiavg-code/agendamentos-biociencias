@@ -17,15 +17,9 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { useAuth } from '../contexts/AuthContext';
-import type { AppRole, AppUserRecord } from '../types';
+import { ROLE_LABELS, type AppRole, type AppUserRecord } from '../types';
 import { useToast } from './ToastProvider';
 import { ChangePinModal } from './ChangePinModal';
-
-const ROLE_LABELS: Record<AppRole, string> = {
-  admin: 'Administrador',
-  coordenador: 'Coordenador',
-  consulta: 'Consulta',
-};
 
 export function UserManagementPanel() {
   const { isAdmin, sessionUser, refreshDirectory } = useAuth();
@@ -279,9 +273,9 @@ export function UserManagementPanel() {
             onChange={(e) => setPapel(e.target.value as AppRole)}
             className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
           >
-            <option value="coordenador">Coordenador</option>
-            <option value="consulta">Consulta</option>
-            <option value="admin">Administrador</option>
+            <option value="coordenador">{ROLE_LABELS.coordenador}</option>
+            <option value="consulta">{ROLE_LABELS.consulta}</option>
+            <option value="admin">{ROLE_LABELS.admin}</option>
           </select>
         </div>
         <div className="sm:col-span-2">
@@ -516,7 +510,7 @@ export function UserManagementPanel() {
         open={changePinModalOpen}
         onClose={() => setChangePinModalOpen(false)}
         userName={sessionUser?.nome}
-        userRole="Administrador"
+        userRole={sessionUser?.papel ? ROLE_LABELS[sessionUser.papel] : ROLE_LABELS.admin}
       />
 
       {generatedPinModal && (

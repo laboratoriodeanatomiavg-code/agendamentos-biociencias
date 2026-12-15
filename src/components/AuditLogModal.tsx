@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { History, Loader2, RefreshCw, Trash2, X } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { supabase } from '../lib/supabase';
-import type { AuditLogEntry } from '../types';
+import { ROLE_LABELS, type AppRole, type AuditLogEntry } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useToast } from './ToastProvider';
 
@@ -254,7 +254,9 @@ export function AuditLogModal({ open, isAdmin: isAdminProp, onClose }: AuditLogM
                             {entry.actor_nome || 'Sistema'}
                           </span>
                           {entry.actor_papel && (
-                            <span className="text-slate-500">({entry.actor_papel})</span>
+                            <span className="text-slate-500">
+                              ({ROLE_LABELS[entry.actor_papel as AppRole] || entry.actor_papel})
+                            </span>
                           )}
                         </div>
                         <span className="font-mono text-[11px] text-slate-500 tabular-nums shrink-0">
