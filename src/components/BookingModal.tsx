@@ -869,56 +869,34 @@ export function BookingModal({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <div className="flex items-center justify-between">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Tema / Conteúdo da Aula
-                </label>
-                {canEdit && tema.trim() && !themeOptions.includes(tema.trim()) && (
-                  <button
-                    type="button"
-                    onClick={() => void handleQuickAdd('conteudo', tema)}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
-                  >
-                    <Plus className="h-3 w-3" /> Salvar conteúdo
-                  </button>
-                )}
-              </div>
-              <select
-                disabled={!canEdit}
-                value={tema}
-                onChange={(e) => setTema(e.target.value)}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-              >
-                <option value="">Selecione o tema / conteúdo...</option>
-                {themeOptions.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
+          <div>
+            <div className="flex items-center justify-between">
               <label className="block text-xs font-semibold text-slate-700">
-                Período / Módulo
+                Tema / Conteúdo da Aula
               </label>
-              <input
-                type="text"
-                list="booking-periodos-datalist"
-                disabled={!canEdit}
-                value={periodoAcademico}
-                onChange={(e) => setPeriodoAcademico(e.target.value)}
-                placeholder="Selecione ou digite (ex.: 2º Período)"
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50 bg-white"
-              />
-              <datalist id="booking-periodos-datalist">
-                {periodOptions.map((opt) => (
-                  <option key={opt} value={opt} />
-                ))}
-              </datalist>
+              {canEdit && tema.trim() && !themeOptions.includes(tema.trim()) && (
+                <button
+                  type="button"
+                  onClick={() => void handleQuickAdd('conteudo', tema)}
+                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                >
+                  <Plus className="h-3 w-3" /> Salvar conteúdo
+                </button>
+              )}
             </div>
+            <select
+              disabled={!canEdit}
+              value={tema}
+              onChange={(e) => setTema(e.target.value)}
+              className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
+            >
+              <option value="">Selecione o tema / conteúdo...</option>
+              {themeOptions.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">

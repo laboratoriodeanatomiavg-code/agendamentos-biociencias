@@ -544,31 +544,78 @@ BEGIN
       LIMIT 1;
 
       IF v_conflict.id IS NOT NULL THEN
-        v_conflicted_count := v_conflicted_count + 1;
-        v_conflicted_items := v_conflicted_items || jsonb_build_object(
-          'index', v_idx,
-          'data', v_data::text,
-          'time_slot_id', v_slot_id,
-          'lab_id', v_lab_id,
-          'lab_nome', v_lab_nome,
-          'tema', COALESCE(v_item->>'tema', ''),
-          'ocupado_por', trim(COALESCE(v_conflict.professor, '') || CASE WHEN COALESCE(v_conflict.turma, '') <> '' THEN ' · ' || v_conflict.turma ELSE '' END),
-          'disciplina_existente', COALESCE(v_conflict.disciplina, '')
-        );
-
-        IF v_cronograma_id IS NOT NULL THEN
-          INSERT INTO public.cronograma_lessons (
-            cronograma_id, ordem, data, slot_id, lab_id, tema, materiais,
-            professor, turma, disciplina, observacoes, booking_id, updated_by
-          ) VALUES (
-            v_cronograma_id, COALESCE((v_item->>'ordem')::int, v_idx), v_data, v_slot_id, v_lab_id,
-            COALESCE(v_item->>'tema', ''), v_materiais,
-            COALESCE(v_item->>'professor', ''), COALESCE(v_item->>'turma', ''),
-            COALESCE(v_item->>'disciplina', ''), COALESCE(v_item->>'observacoes', ''),
-            NULL, v_actor
-          );
-        END IF;
-        CONTINUE;
+        DECLARE
+          v_conflict_action text := COALESCE(v_item->>'conflict_action', 'ignore');
+        BEGIN
+          IF v_conflict_action = 'replace' THEN
+            UPDATE public.bookings
+            SET status = 'cancelada', updated_by = v_actor
+            WHERE id = v_conflict.id;
+            -- Proceed to insert new booking below by falling through
+          ELSIF v_conflict_action = 'waitlist' THEN
+            INSERT INTO public.waitlist (
+              data, shift, time_slot_id, categoria, lab_id, lab_nome,
+              disciplina, professor, curso, turma, periodo, periodo_academico,
+              aula, tema, qtd_alunos, status, observacoes, materiais,
+              cronograma_id, sector_id, updated_by
+            ) VALUES (
+              v_data, v_shift, v_slot_id, v_cat_id, v_lab_id, v_lab_nome,
+              COALESCE(v_item->>'disciplina', ''), COALESCE(v_item->>'professor', ''),
+              COALESCE(v_item->>'curso', ''), COALESCE(v_item->>'turma', ''),
+              COALESCE(v_item->>'periodo', ''), COALESCE(v_item->>'periodo_academico', ''),
+              COALESCE(v_item->>'aula', v_item->>'tema', ''), COALESCE(v_item->>'tema', v_item->>'aula', ''),
+              GREATEST(0, COALESCE((v_item->>'qtd_alunos')::int, 0)),
+              'pendente',
+              COALESCE(v_item->>'observacoes', ''), v_materiais,
+              v_cronograma_id, COALESCE(v_item_sector, v_sector_id), v_actor
+            );
+            v_inserted_count := v_inserted_count + 1;
+            v_inserted_items := v_inserted_items || jsonb_build_object(
+              'index', v_idx,
+              'data', v_data::text,
+              'lab_nome', v_lab_nome,
+              'tema', COALESCE(v_item->>'tema', '') || ' (Lista de Espera)'
+            );
+            IF v_cronograma_id IS NOT NULL THEN
+              INSERT INTO public.cronograma_lessons (
+                cronograma_id, ordem, data, slot_id, lab_id, tema, materiais,
+                professor, turma, disciplina, observacoes, booking_id, updated_by
+              ) VALUES (
+                v_cronograma_id, COALESCE((v_item->>'ordem')::int, v_idx), v_data, v_slot_id, v_lab_id,
+                COALESCE(v_item->>'tema', ''), v_materiais,
+                COALESCE(v_item->>'professor', ''), COALESCE(v_item->>'turma', ''),
+                COALESCE(v_item->>'disciplina', ''), COALESCE(v_item->>'observacoes', ''),
+                NULL, v_actor
+              );
+            END IF;
+            CONTINUE;
+          ELSE
+            v_conflicted_count := v_conflicted_count + 1;
+            v_conflicted_items := v_conflicted_items || jsonb_build_object(
+              'index', v_idx,
+              'data', v_data::text,
+              'time_slot_id', v_slot_id,
+              'lab_id', v_lab_id,
+              'lab_nome', v_lab_nome,
+              'tema', COALESCE(v_item->>'tema', ''),
+              'ocupado_por', trim(COALESCE(v_conflict.professor, '') || CASE WHEN COALESCE(v_conflict.turma, '') <> '' THEN ' · ' || v_conflict.turma ELSE '' END),
+              'disciplina_existente', COALESCE(v_conflict.disciplina, '')
+            );
+            IF v_cronograma_id IS NOT NULL THEN
+              INSERT INTO public.cronograma_lessons (
+                cronograma_id, ordem, data, slot_id, lab_id, tema, materiais,
+                professor, turma, disciplina, observacoes, booking_id, updated_by
+              ) VALUES (
+                v_cronograma_id, COALESCE((v_item->>'ordem')::int, v_idx), v_data, v_slot_id, v_lab_id,
+                COALESCE(v_item->>'tema', ''), v_materiais,
+                COALESCE(v_item->>'professor', ''), COALESCE(v_item->>'turma', ''),
+                COALESCE(v_item->>'disciplina', ''), COALESCE(v_item->>'observacoes', ''),
+                NULL, v_actor
+              );
+            END IF;
+            CONTINUE;
+          END IF;
+        END;
       END IF;
 
       BEGIN

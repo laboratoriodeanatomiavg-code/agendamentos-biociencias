@@ -52,8 +52,11 @@ export function ClassCard({
   onDragStart,
 }: ClassCardProps) {
   const statusStyle = getStatusStyle(booking.status);
+  const displayProfessor = (booking.professor || '').trim() || 'Professor não informado';
   const displayTheme = (booking.tema || booking.aula || '').trim();
-  const displayProfessor = booking.professor.trim() || 'Professor não informado';
+  const displayCurso = (booking.curso || '').trim();
+  const displayDisciplina = (booking.disciplina || '').trim();
+  const displayTurma = (booking.turma || booking.periodo_academico || booking.periodo || '').trim();
   const [cronogramaMenuOpen, setCronogramaMenuOpen] = useState(false);
 
   // Cor fixa do laboratório pelo setor ou nome
@@ -64,17 +67,6 @@ export function ClassCard({
       labName || booking.lab_nome,
       booking.categoria
     );
-
-  const secondaryDetails = [
-    booking.disciplina,
-    booking.curso,
-    booking.turma,
-    booking.periodo_academico || booking.periodo,
-  ]
-    .filter(Boolean)
-    .map((item) => String(item).trim())
-    .filter(Boolean)
-    .join(' · ');
 
   // 1. Cores de Status: Fundo pastel + texto escuro (text-*-950)
   const getStatusCardConfig = (status: BookingStatus) => {
@@ -150,24 +142,16 @@ export function ClassCard({
         borderLeftWidth: '4px',
         borderLeftStyle: 'solid',
       }}
-      className={`group relative flex flex-col gap-1.5 rounded-lg border border-l-4 ${statusConfig.border} ${statusConfig.bg} ${statusConfig.textColor} ${activeLabColor.borderLeft} !border-l-4 ${activeLabColor.borderLeft ? `!${activeLabColor.borderLeft}` : ''} p-2.5 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 print-break-inside-avoid shadow-2xs`}
+      className={`group relative flex flex-col gap-1 rounded-lg border border-l-4 ${statusConfig.border} ${statusConfig.bg} ${statusConfig.textColor} ${activeLabColor.borderLeft} !border-l-4 ${activeLabColor.borderLeft ? `!${activeLabColor.borderLeft}` : ''} p-2.5 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 print-break-inside-avoid shadow-2xs`}
     >
-      {/* Cabeçalho do Card (quando o nome do laboratório é exibido, ex: visão semanal) */}
-      {labName && (
-        <div className={`flex items-center gap-1.5 text-[11px] font-bold ${statusConfig.textMain} pb-1 border-b ${statusConfig.border}`}>
-          <span className={`h-2.5 w-2.5 rounded-full ${activeLabColor.dot} shrink-0 ring-1 ring-black/10`} />
-          <span className="truncate">{labName}</span>
-        </div>
-      )}
-
-      {/* Linha 1: Nome do professor em negrito */}
-      <div className="flex items-start justify-between gap-2">
+      {/* Linha 1: Nome do Professor (em negrito, destaque) + Ícone do cronograma no canto superior direito */}
+      <div className="flex items-start justify-between gap-1.5">
         <p className={`text-xs font-bold ${statusConfig.textMain} ${isCanceled ? 'line-through opacity-85' : ''} leading-snug break-words`}>
           {displayProfessor}
         </p>
 
         <div
-          className="flex shrink-0 items-center gap-1 no-print"
+          className="flex shrink-0 items-center gap-1 no-print -mt-0.5 -mr-0.5"
           onClick={(e) => e.stopPropagation()}
         >
           {hasCronograma && booking.cronograma_id && (
@@ -223,9 +207,9 @@ export function ClassCard({
         </div>
       </div>
 
-      {/* Linha 2: Tema / Conteúdo da Aula em destaque */}
+      {/* Linha 2: Conteúdo da Aula (booking.tema || booking.aula), em negrito e maior destaque */}
       {displayTheme ? (
-        <p className={`text-xs font-bold ${statusConfig.textMain} ${statusConfig.themeLineThrough} leading-snug break-words`}>
+        <p className={`text-[13px] font-extrabold ${statusConfig.textMain} ${statusConfig.themeLineThrough} leading-snug break-words`}>
           {displayTheme}
         </p>
       ) : (
@@ -234,10 +218,24 @@ export function ClassCard({
         </p>
       )}
 
-      {/* Linha 3: Disciplina · Curso · Turma · Período */}
-      {secondaryDetails && (
-        <p className={`text-[11px] ${statusConfig.textSecondary} ${isCanceled ? 'line-through opacity-75' : ''} leading-snug break-words`}>
-          {secondaryDetails}
+      {/* Linha 3: Curso (booking.curso), em texto menor */}
+      {displayCurso && (
+        <p className={`text-[11px] ${statusConfig.textSecondary} ${isCanceled ? 'line-through opacity-75' : ''} leading-snug break-words`} title={`Curso: ${displayCurso}`}>
+          {displayCurso}
+        </p>
+      )}
+
+      {/* Linha 4: Disciplina (booking.disciplina), em texto menor */}
+      {displayDisciplina && (
+        <p className={`text-[11px] ${statusConfig.textSecondary} ${isCanceled ? 'line-through opacity-75' : ''} leading-snug break-words`} title={`Disciplina: ${displayDisciplina}`}>
+          {displayDisciplina}
+        </p>
+      )}
+
+      {/* Linha 5: Turma (booking.turma), em texto menor */}
+      {displayTurma && (
+        <p className={`text-[11px] ${statusConfig.textSecondary} ${isCanceled ? 'line-through opacity-75' : ''} leading-snug break-words`} title={`Turma: ${displayTurma}`}>
+          {displayTurma}
         </p>
       )}
 

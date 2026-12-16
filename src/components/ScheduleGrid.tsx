@@ -194,16 +194,20 @@ export function ScheduleGrid({
                 return (
                   <tr key={slot.id} className={`border-b border-slate-200 last:border-b-0 align-top ${isMonitoria ? 'bg-slate-100/80 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:8px_8px]' : ''}`}>
                     <td className={`sticky left-0 z-10 border-r border-slate-200 p-2.5 ${isMonitoria ? 'bg-slate-200/90' : 'bg-white'}`}>
-                      <span
-                        className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                          isMonitoria ? 'bg-slate-300 text-slate-800' : shiftMeta.headerClass
-                        }`}
-                      >
-                        {isMonitoria ? 'Monitoria' : shiftMeta.label}
-                      </span>
-                      <p className="mt-1.5 font-mono text-xs font-semibold text-slate-800 tabular-nums">
-                        {slot.rotulo}
-                      </p>
+                      {!isMonitoria && (
+                        <span
+                          className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white ${
+                            slot.extra ? 'bg-red-600' : shiftMeta.headerClass
+                          }`}
+                        >
+                          {slot.extra ? slot.rotulo.toUpperCase() : shiftMeta.label}
+                        </span>
+                      )}
+                      {!slot.extra && !isMonitoria && (
+                        <p className="mt-1.5 font-mono text-xs font-semibold tabular-nums text-slate-800 text-center">
+                          {slot.rotulo}
+                        </p>
+                      )}
                       {isMonitoria && (
                         <span className="mt-1 block text-[11px] font-bold text-slate-700 bg-slate-300/80 px-1.5 py-0.5 rounded text-center">
                           Monitoria - {slot.curso || 'Geral'}
@@ -292,20 +296,18 @@ export function ScheduleGrid({
                 return (
                   <th
                     key={lab.id}
-                    className={`relative min-w-[230px] border-r border-slate-200 px-3 py-2.5 text-left align-top last:border-r-0 ${labColor.headerBg} border-t-2 ${labColor.border}`}
+                    className={`relative min-w-[230px] border-r border-slate-200 px-3 py-3 text-center align-top last:border-r-0 ${labColor.headerBg} border-t-2 ${labColor.border}`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-1.5">
-                          <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${labColor.dot} ring-1 ring-black/10`} />
-                          <span className={`truncate text-xs font-bold ${labColor.headerText}`}>
-                            {lab.nome}
-                          </span>
-                        </div>
-                        <p className="mt-0.5 truncate text-[11px] font-medium text-slate-600 tabular-nums">
-                          {lab.andar || 'Andar Principal'}
-                        </p>
-                      </div>
+                    <div className="flex flex-col items-center justify-center gap-1.5">
+                      <span
+                        className="inline-block rounded-md px-3 py-1 text-xs font-bold uppercase tracking-wider text-white shadow-xs"
+                        style={{ backgroundColor: labColor.hex }}
+                      >
+                        {lab.nome.toUpperCase()}
+                      </span>
+                      <p className="mt-0.5 text-[11px] font-bold text-black text-center tabular-nums">
+                        {lab.andar || '3° Subsolo'}
+                      </p>
                     </div>
                   </th>
                 );
@@ -319,25 +321,24 @@ export function ScheduleGrid({
               const isMonitoria = slot.tipo === 'monitoria';
               return (
                 <tr key={slot.id} className={`border-b border-slate-200 last:border-b-0 align-top ${isMonitoria ? 'bg-slate-100/80 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:8px_8px]' : ''}`}>
-                  <td className={`sticky left-0 z-10 border-r border-slate-200 p-3 ${isMonitoria ? 'bg-slate-200/90' : 'bg-white'}`}>
-                    <span
-                      className={`inline-block rounded px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider ${
-                        isMonitoria ? 'bg-slate-300 text-slate-800' : shiftMeta.headerClass
-                      }`}
-                    >
-                      {isMonitoria ? 'Monitoria' : shiftMeta.label}
-                    </span>
-                    <p className="mt-1.5 font-mono text-xs font-semibold text-slate-900 tabular-nums">
-                      {slot.rotulo}
-                    </p>
+                  <td className={`sticky left-0 z-10 border-r border-slate-200 p-3 text-center ${isMonitoria ? 'bg-slate-200/90' : 'bg-white'}`}>
+                    {!isMonitoria && (
+                      <span
+                        className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white ${
+                          slot.extra ? 'bg-red-600' : shiftMeta.headerClass
+                        }`}
+                      >
+                        {slot.extra ? slot.rotulo.toUpperCase() : shiftMeta.label}
+                      </span>
+                    )}
+                    {!slot.extra && !isMonitoria && (
+                      <p className="mt-1.5 font-mono text-xs font-semibold tabular-nums text-slate-900 text-center">
+                        {slot.rotulo}
+                      </p>
+                    )}
                     {isMonitoria && (
                       <span className="mt-1 block text-[11px] font-bold text-slate-700 bg-slate-300/80 px-1.5 py-0.5 rounded text-center">
                         Monitoria - {slot.curso || 'Geral'}
-                      </span>
-                    )}
-                    {slot.extra && !isMonitoria && (
-                      <span className="mt-0.5 block text-[10px] font-medium text-slate-500">
-                        Horário extra
                       </span>
                     )}
                   </td>

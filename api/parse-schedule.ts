@@ -35,7 +35,7 @@ export interface ParsedScheduleLesson {
 
 function getGeminiModel(): string {
   const configured = (process.env.GEMINI_MODEL || '').trim();
-  return configured || 'models/gemini-flash-lite-latest';
+  return configured || 'gemini-4-hydrogen';
 }
 
 async function extractTextFromFile(
@@ -250,19 +250,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     });
 
     const preferredModel = getGeminiModel();
-    const candidateModels = [preferredModel, 'gemini-2.5-flash', 'gemini-4-hydrogen'].filter(
+    const candidateModels = [preferredModel, 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'].filter(
       (m, i, arr) => arr.indexOf(m) === i
     );
 
-    const prompt = `Você é um assistente acadêmico especialista em extrair cronogramas de aulas práticas em laboratórios de saúde no formato institucional da UNINOVE (suportando múltiplos formatos: vertical, blocos coloridos e colunas de turmas).
-Analise o texto bruto extraído do PDF/Word abaixo e retorne APENAS um JSON válido.
+    const prompt = `Você é um assistente acadêmico especialista em extrair cronogramas de aulas práticas em laboratórios de saúde no formato institucional da UNINOVE.
+A tabela do cronograma possui as seguintes colunas organizadas:
+| Data | Período | Tema da Aula | Laboratório |
 
-Regras específicas:
-1. O JSON deve conter o cabeçalho (curso, turma, disciplina, professor) e um array de aulas.
-2. Cada objeto no array de aulas deve extrair: data (ex: "DD/MM" ou "DD/MM/YYYY"), periodo (Manhã, Tarde ou Noite), turma (se houver turma específica na aula/coluna, ex: "37C"), tema (tema da aula, limpo de palavras redundantes de turno/período), e laboratorio (quase sempre 'Anatomia' ou 'Biociências').
-3. Se o cronograma tiver várias turmas na mesma data (como no modelo de colunas de turmas), crie um objeto de aula separado para cada turma.
-4. Ignore rodapés (normas de laboratório, avisos de ATENÇÃO, etc.) e foque estritamente na tabela de agendamento.
-5. Se algum campo não estiver presente, retorne string vazia "". Nunca invente aulas.
+REGRAS CRÍTICAS DE EXTRAÇÃO:
+1. 'data': Data da aula (ex: "17/08", "24/08", "19/11/2026").
+2. 'periodo': Turno e período da aula (ex: "Manhã 1º e 2º Período", "Noite 1º e 2º Período", "Tarde", "Manhã", "Noite").
+3. 'tema': O CONTEÚDO REAL DA AULA que está estritamente na coluna 'Tema da Aula' (ex: "Sistema Esquelético – Axial e Apendicular", "Prova Prática Endócrino, Reprodutor e Urinário", "Sistema Nervoso", "Sistema Cardiovascular").
+   ATENÇÃO MÁXIMA: NUNCA inclua no campo 'tema' as palavras da coluna 'Período' (como "Manhã", "Tarde", "Noite", "1º Período", "2º Período", "1º e 2º"). O campo 'tema' deve conter EXCLUSIVAMENTE o conteúdo da aula!
+4. 'laboratorio': Nome do laboratório (ex: "Anatomia", "Anatomia 1", "Anatomia 2", "Biociências").
+5. Cabeçalho geral: extraia 'disciplina', 'curso', 'turma', 'professor' dos campos institucionais do cabeçalho da folha.
+6. Ignore rodapés (normas de laboratório, avisos de ATENÇÃO, etc.) e foque estritamente na tabela de agendamento.
+7. Se houver múltiplas turmas na mesma data, crie um objeto de aula separado para cada uma.
 
 Texto bruto extraído do documento:
 ---
@@ -321,7 +325,7 @@ ${textForModel}
           lastError = err;
           console.error(`[api/parse-schedule] Erro na tentativa ${attempt + 1} com modelo ${modelToTry}:`, err);
           if (isRateLimitError(err) && attempt === 0) {
-            await sleep(2000);
+            await sleep(3000);
             continue;
           }
           if (isModelNotFoundError(err)) {
@@ -377,6 +381,15 @@ ${textForModel}
 
       const horario = rawShift.includes('noite') ? '19:00' : rawShift.includes('tarde') ? '14:00' : '08:00';
 
+      let cleanTema = String(item.tema || '').trim();
+      // Remove any leading period/shift tokens that might have leaked into tema
+      const periodStartRegex = /^\s*(?:manh[ãa]|tarde|noite|\d+[ºoªa]?|e|per[íi]odo|perido|m[óo]dulo|semestre|[\s–—./-])+/i;
+      let prevTema = '';
+      while (prevTema !== cleanTema && periodStartRegex.test(cleanTema)) {
+        prevTema = cleanTema;
+        cleanTema = cleanTema.replace(periodStartRegex, '').trim();
+      }
+
       return {
         data: String(item.data || '').trim(),
         turno,
@@ -384,7 +397,7 @@ ${textForModel}
         disciplina: String(parsed.disciplina || '').trim(),
         curso: String(parsed.curso || '').trim(),
         turma: String(item.turma || parsed.turma || '').trim(),
-        tema: String(item.tema || '').trim(),
+        tema: cleanTema || 'Aula Prática',
         professor: String(parsed.professor || '').trim(),
         laboratorio: String(item.laboratorio || 'Anatomia').trim(),
         materiais: [],

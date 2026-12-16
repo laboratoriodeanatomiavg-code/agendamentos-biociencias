@@ -15,8 +15,13 @@ import {
 } from 'lucide-react';
 import mammoth from 'mammoth';
 import * as pdfjsLib from 'pdfjs-dist';
+import * as XLSX from 'xlsx';
 import { supabase } from '../lib/supabase';
 import type { Booking, Lab, LabCategory, Sector, TimeSlot } from '../types';
+import {
+  detectPeriodPollution,
+  type HybridImportStats,
+} from '../utils/hybridScheduleParser';
 import { useToast } from './ToastProvider';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
@@ -44,6 +49,19 @@ interface EditableImportRow {
   tema: string;
   materiaisText: string;
   observacoes: string;
+  source?: 'regex' | 'gemini' | 'manual';
+  fileName?: string;
+  conflictAction?: 'ignore' | 'replace' | 'waitlist';
+}
+
+interface BatchProgressState {
+  current: number;
+  total: number;
+  fileName: string;
+  statusText?: string;
+  regexCount?: number;
+  aiCount?: number;
+  waitingSeconds?: number;
 }
 
 interface BatchReport {
@@ -252,26 +270,50 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
       foundLabName = sectorLabs[0]?.nome || 'Anatomia';
     }
 
-    // Limpar o Tema da Aula: remover data, dia da semana, período, laboratório e resíduos de cabeçalho
-    let tema = blockText
-      .replace(current.dateStr, '')
-      .replace(/\b(segunda|terça|quarta|quinta|sexta|sábado|domingo)[-feira]*/gi, '')
-      .replace(/\b(manhã|manha|tarde|noite)\b/gi, '')
-      .replace(new RegExp(foundLabName, 'gi'), '')
-      .replace(/anatomia/gi, '')
+    // Limpar o Tema da Aula: capturar apenas o texto entre o período e o laboratório (o tema real)
+    let tema = blockText;
+
+    // 1. Remover a data no início do bloco
+    tema = tema.replace(new RegExp(`^\\s*${current.dateStr.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}\\s*`, 'i'), '');
+    tema = tema.replace(current.dateStr, '');
+
+    // 2. Remover dia da semana no início (Segunda, Terça, Quarta, Quinta, Sexta, Sábado, Domingo)
+    tema = tema.replace(/^\s*(?:segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)(?:-feira)?\s*/i, '');
+
+    // 3. Remover o laboratório que fica no FINAL do bloco
+    const labEndPatterns = [
+      new RegExp(`(?:${foundLabName})\\s*$`, 'i'),
+      /(?:anatomia(?:\s*\d+)?|bioci[êe]ncias(?:\s*\d+)?|morfofisiologia|odontologia|ed\.?\s*f[íi]sica|habilidades|simula[çc][ãa]o|laborat[óo]rio(?:\s*\d+)?)\s*$/i,
+      /\b(?:anatomia|bioci[êe]ncias|morfofisiologia)\b\s*$/i,
+    ];
+    for (const pat of labEndPatterns) {
+      tema = tema.replace(pat, '').trim();
+    }
+
+    // 4. Remover cabeçalhos residuais
+    tema = tema
       .replace(/semestre:.*$/gi, '')
       .replace(/nº de alunos:.*$/gi, '')
       .replace(/professores?:.*$/gi, '')
       .replace(/telefones?:.*$/gi, '')
       .replace(/e-mail:.*$/gi, '')
-      .replace(/matrícula:.*$/gi, '')
-      .replace(/[-–—]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
+      .replace(/matrícula:.*$/gi, '');
 
-    const leadingWordsRegex = /^(?:\b(?:manhã|manha|tarde|noite|1º|2º|3º|º|1o|2o|3o|período|perido|periodo|\d+º?)\b[\s–—-]*)+/gi;
-    tema = tema.replace(leadingWordsRegex, '').trim();
-    tema = tema.replace(/^(?:\d+º?\s*período|\bperíodo\b)\s*/gi, '').trim();
+    // 5. CRÍTICO: Remover do INÍCIO do tema qualquer indicador de período/turno:
+    // "Manhã", "Tarde", "Noite", "1º", "2º", "3º", "1o", "2o", "1ª", "2ª", "e", "Período", "Módulo", etc.
+    const periodStartRegex = /^\s*(?:manh[ãa]|tarde|noite|\d+[ºoªa]?|e|per[íi]odo|perido|m[óo]dulo|semestre|[\s–—./-])+/i;
+    let prevTema = '';
+    while (prevTema !== tema && periodStartRegex.test(tema)) {
+      prevTema = tema;
+      tema = tema.replace(periodStartRegex, '').trim();
+    }
+
+    // Limpeza final de resíduo de laboratório no final se sobrou
+    if (foundLabName) {
+      tema = tema.replace(new RegExp(`\\s*${foundLabName}\\s*$`, 'i'), '').trim();
+    }
+    tema = tema.replace(/\s*anatomia(?:\s*\d+)?\s*$/i, '').trim();
+    tema = tema.replace(/\s+/g, ' ').trim();
 
     if (!tema || tema.length < 2) {
       tema = `Aula Prática - ${current.dateStr}`;
@@ -321,7 +363,8 @@ export function ImportScheduleModal({
   const [saveOriginalFile, setSaveOriginalFile] = useState(true);
 
   const [analyzing, setAnalyzing] = useState(false);
-  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number; fileName: string } | null>(null);
+  const [batchProgress, setBatchProgress] = useState<BatchProgressState | null>(null);
+  const [hybridStats, setHybridStats] = useState<HybridImportStats | null>(null);
   const [savingBatch, setSavingBatch] = useState(false);
   const [aiErrorNotice, setAiErrorNotice] = useState<string | null>(null);
   const [rows, setRows] = useState<EditableImportRow[]>([]);
@@ -429,6 +472,13 @@ export function ImportScheduleModal({
     const isDocx =
       name.endsWith('.docx') ||
       file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    const isExcel =
+      name.endsWith('.xlsx') ||
+      name.endsWith('.xls') ||
+      name.endsWith('.csv') ||
+      file.type.includes('sheet') ||
+      file.type.includes('excel') ||
+      file.type === 'text/csv';
 
     if (isPdf) {
       const arrayBuffer = await file.arrayBuffer();
@@ -450,10 +500,24 @@ export function ImportScheduleModal({
       return result.value || '';
     }
 
+    if (isExcel) {
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+      const parts: string[] = [];
+      for (const sheetName of workbook.SheetNames) {
+        const sheet = workbook.Sheets[sheetName];
+        const csv = XLSX.utils.sheet_to_csv(sheet, { blankrows: false });
+        if (csv.trim()) {
+          parts.push(`=== Aba: ${sheetName} ===\n${csv}`);
+        }
+      }
+      return parts.join('\n\n');
+    }
+
     return await file.text();
   };
 
-  // Leitura Rápida (Sem IA) - Extração direta no Frontend com pdfjs-dist e mammoth
+  // Leitura Rápida (100% Sem IA) - Extração puramente Regex no cliente
   const handleFastReadWithoutAI = async () => {
     if (importMode === 'single') {
       if (!file && !pastedText.trim()) {
@@ -470,17 +534,33 @@ export function ImportScheduleModal({
     setAnalyzing(true);
     setAiErrorNotice(null);
     const allAggregatedRows: EditableImportRow[] = [];
+    const filesToProcess = importMode === 'batch' ? batchFiles : file ? [file] : [];
 
     try {
-      const filesToProcess = importMode === 'batch' ? batchFiles : file ? [file] : [];
-
       if (filesToProcess.length === 0 && pastedText.trim()) {
-        console.log('[FastRead] Texto colado bruto:', pastedText);
-        alert(`Texto Bruto Colado:\n\n${pastedText.slice(0, 1200)}...`);
+        console.log('[FastRead] Processando texto colado...');
         const rowsParsed = parseScheduleWithRegex(pastedText, sectorLabs, timeSlots);
-        setRows(rowsParsed);
+        const tagged = rowsParsed.map((r, idx) => ({
+          ...r,
+          localId: `fast-${Date.now()}-${idx}`,
+          source: 'regex' as const,
+        }));
+        setRows(tagged);
+        setHybridStats({
+          totalFiles: 1,
+          regexCount: 1,
+          aiCount: 0,
+          files: [
+            {
+              fileName: 'Texto Colado',
+              method: 'regex',
+              reason: 'Leitura Rápida via Regex (Sem IA)',
+              lessonsCount: tagged.length,
+            },
+          ],
+        });
         setStep('preview');
-        showToast('success', `${rowsParsed.length} aulas extraídas por Leitura Rápida.`);
+        showToast('success', `${tagged.length} aulas extraídas por Leitura Rápida.`);
         setAnalyzing(false);
         return;
       }
@@ -488,21 +568,24 @@ export function ImportScheduleModal({
       for (let i = 0; i < filesToProcess.length; i++) {
         const curFile = filesToProcess[i];
         if (importMode === 'batch') {
-          setBatchProgress({ current: i + 1, total: filesToProcess.length, fileName: curFile.name });
+          setBatchProgress({
+            current: i + 1,
+            total: filesToProcess.length,
+            fileName: curFile.name,
+            statusText: 'Extraindo via Regex...',
+            regexCount: i + 1,
+            aiCount: 0,
+          });
         }
 
         try {
           const rawText = await extractTextFromFileClient(curFile);
-          console.log(`[FastRead] Texto bruto extraído do ficheiro ${curFile.name}:`);
-          console.log(rawText);
-
-          // Exibe o texto bruto num alert na tela conforme solicitado
-          alert(`Texto Bruto Extraído (${curFile.name}):\n\n${rawText.slice(0, 1200)}...`);
-
           const parsedRows = parseScheduleWithRegex(rawText, sectorLabs, timeSlots);
           const prefixed = parsedRows.map((r, idx) => ({
             ...r,
             localId: `fast-${i}-${Date.now()}-${idx}`,
+            source: 'regex' as const,
+            fileName: curFile.name,
           }));
           allAggregatedRows.push(...prefixed);
         } catch (fileErr) {
@@ -512,12 +595,23 @@ export function ImportScheduleModal({
       }
 
       if (allAggregatedRows.length === 0) {
-        setAiErrorNotice('Nenhuma aula foi detetada nos ficheiros através da Leitura Rápida. Verifique o texto bruto na consola ou alerta.');
+        setAiErrorNotice('Nenhuma aula foi detectada nos ficheiros através da Leitura Rápida.');
         showToast('warning', 'Nenhuma aula extraída');
         return;
       }
 
       setRows(allAggregatedRows);
+      setHybridStats({
+        totalFiles: filesToProcess.length,
+        regexCount: filesToProcess.length,
+        aiCount: 0,
+        files: filesToProcess.map((f) => ({
+          fileName: f.name,
+          method: 'regex',
+          reason: 'Leitura Rápida direta via Regex (100% Sem IA)',
+          lessonsCount: allAggregatedRows.filter((r) => r.fileName === f.name).length,
+        })),
+      });
       setStep('preview');
       showToast('success', `Leitura Rápida concluída! ${allAggregatedRows.length} aulas encontradas.`);
     } catch (err) {
@@ -530,111 +624,211 @@ export function ImportScheduleModal({
     }
   };
 
-  const handleAnalyzeWithGemini = async () => {
+  // Leitura Híbrida Inteligente:
+  // 1. Primeiro, tenta a leitura com Regex (sem IA). Se o tema não contiver 'Manhã', 'Tarde', 'Noite', '1º Período', etc., usa esse resultado.
+  // 2. Se o tema contiver essas palavras (Regex misturou o período com o tema), chama a IA (Gemini) APENAS para esse arquivo.
+  // 3. Mostra o indicador de quantos arquivos foram lidos por Regex e quantos precisaram de IA.
+  // 4. Mantém a pausa de 3 segundos entre as chamadas à IA para evitar erro 429.
+  const handleHybridImport = async () => {
     if (!supabase) return;
-    if (!file && !pastedText.trim()) {
-      showToast('warning', 'Envie um arquivo ou cole o texto', 'Nenhum conteúdo informado.');
-      return;
+
+    if (importMode === 'single') {
+      if (!file && !pastedText.trim()) {
+        showToast('warning', 'Envie um arquivo ou cole o texto', 'Nenhum conteúdo informado.');
+        return;
+      }
+    } else {
+      if (batchFiles.length === 0) {
+        showToast('warning', 'Selecione pelo menos um ficheiro', 'Nenhum ficheiro em lote selecionado.');
+        return;
+      }
     }
 
     setAnalyzing(true);
     setAiErrorNotice(null);
 
-    try {
-      const token = await getAccessToken();
+    const itemsToProcess: Array<{ file?: File; pastedText?: string; name: string }> =
+      importMode === 'batch'
+        ? batchFiles.map((f) => ({ file: f, name: f.name }))
+        : file
+          ? [{ file, name: file.name }]
+          : [{ pastedText: pastedText.trim(), name: 'Texto Colado' }];
 
-      const fileBase64 = file ? await readFileAsBase64(file) : undefined;
-      const sectorName = sectors.find((s) => s.id === sectorId)?.nome || sectorId;
+    const stats: HybridImportStats = {
+      totalFiles: itemsToProcess.length,
+      regexCount: 0,
+      aiCount: 0,
+      files: [],
+    };
 
-      const res = await fetch('/api/parse-schedule', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          fileName: file?.name,
-          mimeType: file?.type,
-          fileBase64,
-          pastedText: pastedText.trim(),
-          sectorName,
-          availableLabs: sectorLabs.map((l) => l.nome),
-          availableTimeSlots: timeSlots.map((t) => `${t.shift} ${t.rotulo}`),
-        }),
-      });
-
-      const responseTextRaw = await res.text();
-      let data: any = {};
-      try {
-        data = JSON.parse(responseTextRaw);
-      } catch (jsonErr) {
-        console.error('[ImportScheduleModal] Resposta não JSON do servidor:', responseTextRaw);
-        throw new Error(`O servidor retornou uma resposta inválida (não JSON). Detalhe: ${responseTextRaw.slice(0, 120)}...`);
-      }
-
-      if (!res.ok) {
-        if (data.extractedText && !pastedText.trim()) {
-          setPastedText(data.extractedText);
-        }
-        setAiErrorNotice(data.error || 'Falha ao processar com IA.');
-        showToast('warning', 'Atenção na extração IA', data.error || '');
-        return;
-      }
-
-      if (!titulo.trim() && data.metadata?.titulo) {
-        setTitulo(data.metadata.titulo);
-      }
-
-      const mapped: EditableImportRow[] = (data.aulas || []).map((a: any, idx: number) => ({
-        localId: `${Date.now()}-${idx}`,
-        data: normalizeDateToISO(a.data),
-        time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
-        lab_id: matchLab(a.laboratorio, sectorLabs),
-        disciplina: a.disciplina || '',
-        curso: a.curso || '',
-        turma: a.turma || '',
-        professor: a.professor || '',
-        tema: a.tema || '',
-        materiaisText: (a.materiais || []).join(', '),
-        observacoes: a.observacoes || '',
-      }));
-
-      if (mapped.length === 0) {
-        setAiErrorNotice('Nenhuma aula foi identificada automaticamente.');
-        return;
-      }
-
-      setRows(mapped);
-      setStep('preview');
-      showToast('success', `${mapped.length} aula(s) extraída(s)`, 'Revise antes de gravar.');
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro desconhecido.';
-      setAiErrorNotice(msg);
-      showToast('error', 'Erro na importação por IA', msg);
-    } finally {
-      setAnalyzing(false);
-    }
-  };
-
-  // Mass Import / Batch processing of multiple files with Gemini sequentially with 3s setTimeout between requests
-  const handleBatchAnalyze = async () => {
-    if (!supabase || batchFiles.length === 0) return;
-
-    setAnalyzing(true);
-    setAiErrorNotice(null);
     const allAggregatedRows: EditableImportRow[] = [];
+    let lastAiCallTimestamp = 0;
 
     try {
-      const token = await getAccessToken();
+      let token: string | null = null;
+      try {
+        token = await getAccessToken();
+      } catch (authErr) {
+        console.warn('[Hybrid] Não autenticado antecipadamente para IA:', authErr);
+      }
 
       const sectorName = sectors.find((s) => s.id === sectorId)?.nome || sectorId;
 
-      for (let i = 0; i < batchFiles.length; i++) {
-        const curFile = batchFiles[i];
-        setBatchProgress({ current: i + 1, total: batchFiles.length, fileName: curFile.name });
+      for (let i = 0; i < itemsToProcess.length; i++) {
+        const item = itemsToProcess[i];
 
+        setBatchProgress({
+          current: i + 1,
+          total: itemsToProcess.length,
+          fileName: item.name,
+          statusText: 'Etapa 1: Testando leitura com Regex (Sem IA)...',
+          regexCount: stats.regexCount,
+          aiCount: stats.aiCount,
+        });
+
+        // 1. Extração de texto do documento
+        let rawText = '';
+        if (item.file) {
+          try {
+            rawText = await extractTextFromFileClient(item.file);
+          } catch (extractClientErr) {
+            console.warn(`[Hybrid] Falha na extração de texto local para ${item.name}:`, extractClientErr);
+          }
+
+          // Se o cliente não conseguiu ler texto ou retornou vazio, tenta extractOnly no backend (Sem IA)
+          if (!rawText.trim() && token) {
+            try {
+              const fileBase64 = await readFileAsBase64(item.file);
+              const resExtract = await fetch('/api/parse-schedule', {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  Authorization: `Bearer ${token}`,
+                },
+                body: JSON.stringify({
+                  fileName: item.name,
+                  mimeType: item.file.type,
+                  fileBase64,
+                  extractOnly: true,
+                }),
+              });
+              if (resExtract.ok) {
+                const dataExtract = await resExtract.json();
+                rawText = dataExtract.text || '';
+              }
+            } catch (serverExtractErr) {
+              console.error(`[Hybrid] Falha no servidor extractOnly para ${item.name}:`, serverExtractErr);
+            }
+          }
+        } else if (item.pastedText) {
+          rawText = item.pastedText;
+        }
+
+        if (!rawText.trim()) {
+          console.warn(`[Hybrid] Nenhum texto extraído para o ficheiro ${item.name}`);
+          continue;
+        }
+
+        // 2. Tentar leitura com Regex (sem IA)
+        const regexParsed = parseScheduleWithRegex(rawText, sectorLabs, timeSlots);
+
+        // 3. Verificar se o Regex extraiu o tema sem conter palavras como 'Manhã', 'Tarde', 'Noite', '1º Período', etc.
+        let isPolluted = false;
+        const detectedPollutionTerms: string[] = [];
+
+        if (regexParsed.length === 0) {
+          isPolluted = true;
+          detectedPollutionTerms.push('Nenhuma aula identificada via Regex');
+        } else {
+          for (const r of regexParsed) {
+            const pollution = detectPeriodPollution(r.tema);
+            if (pollution.polluted) {
+              isPolluted = true;
+              detectedPollutionTerms.push(`${pollution.terms.join(', ')} (no tema: "${r.tema}")`);
+              break;
+            }
+          }
+        }
+
+        // 4. Se o Regex conseguiu extrair o tema da aula sem conter essas palavras, USE ESSE RESULTADO
+        if (!isPolluted) {
+          stats.regexCount += 1;
+          stats.files.push({
+            fileName: item.name,
+            method: 'regex',
+            reason: 'Tema limpo extraído com precisão pelo Regex (sem termos de período)',
+            lessonsCount: regexParsed.length,
+          });
+
+          if (!titulo.trim() && itemsToProcess.length === 1 && regexParsed[0]?.disciplina) {
+            setTitulo(`${regexParsed[0].disciplina} - ${regexParsed[0].turma || regexParsed[0].curso || 'UNINOVE'}`);
+          }
+
+          const prefixed = regexParsed.map((r, idx) => ({
+            ...r,
+            localId: `regex-${i}-${Date.now()}-${idx}`,
+            source: 'regex' as const,
+            fileName: item.name,
+            observacoes: r.observacoes || 'Extraído via Regex (Sem IA)',
+          }));
+          allAggregatedRows.push(...prefixed);
+
+          setBatchProgress({
+            current: i + 1,
+            total: itemsToProcess.length,
+            fileName: item.name,
+            statusText: '✓ Tema limpo extraído por Regex! (Cota de IA economizada)',
+            regexCount: stats.regexCount,
+            aiCount: stats.aiCount,
+          });
+
+          // Concluído para este arquivo sem chamar a IA!
+          continue;
+        }
+
+        // 5. Se o tema extraído contiver essas palavras (Regex misturou o período com o tema),
+        // chamar a IA (Gemini) APENAS para esse arquivo específico, para corrigir a extração.
+        console.log(`[Hybrid] Arquivo ${item.name} precisa de IA Gemini. Motivo: ${detectedPollutionTerms[0]}`);
+
+        if (!token) {
+          token = await getAccessToken();
+        }
+
+        // 4. Mantenha a pausa de 3 segundos entre as chamadas à IA para evitar erro 429
+        const now = Date.now();
+        const elapsedSinceLastAi = now - lastAiCallTimestamp;
+        if (lastAiCallTimestamp > 0 && elapsedSinceLastAi < 3000) {
+          const waitMs = 3000 - elapsedSinceLastAi;
+          for (let s = Math.ceil(waitMs / 1000); s > 0; s--) {
+            setBatchProgress({
+              current: i + 1,
+              total: itemsToProcess.length,
+              fileName: item.name,
+              statusText: `Pausa preventiva de 3s da IA contra erro 429 (${s}s)...`,
+              regexCount: stats.regexCount,
+              aiCount: stats.aiCount,
+              waitingSeconds: s,
+            });
+            await sleep(1000);
+          }
+        }
+
+        setBatchProgress({
+          current: i + 1,
+          total: itemsToProcess.length,
+          fileName: item.name,
+          statusText: 'Etapa 2: Período misturado no tema. Acionando IA Gemini para corrigir...',
+          regexCount: stats.regexCount,
+          aiCount: stats.aiCount,
+        });
+
+        let fileBase64: string | undefined;
+        if (item.file) {
+          fileBase64 = await readFileAsBase64(item.file);
+        }
+
+        let aiSuccess = false;
         try {
-          const fileBase64 = await readFileAsBase64(curFile);
           const res = await fetch('/api/parse-schedule', {
             method: 'POST',
             headers: {
@@ -642,27 +836,43 @@ export function ImportScheduleModal({
               Authorization: `Bearer ${token}`,
             },
             body: JSON.stringify({
-              fileName: curFile.name,
-              mimeType: curFile.type,
+              fileName: item.name,
+              mimeType: item.file?.type,
               fileBase64,
+              pastedText: item.pastedText || (!fileBase64 ? rawText : undefined),
               sectorName,
               availableLabs: sectorLabs.map((l) => l.nome),
               availableTimeSlots: timeSlots.map((t) => `${t.shift} ${t.rotulo}`),
             }),
           });
 
+          lastAiCallTimestamp = Date.now();
+
           const responseTextRaw = await res.text();
           let data: any = {};
           try {
             data = JSON.parse(responseTextRaw);
           } catch {
-            console.error(`[MassImport] Resposta não JSON para ${curFile.name}:`, responseTextRaw);
-            continue;
+            console.error(`[Hybrid] Resposta não JSON do servidor para ${item.name}:`, responseTextRaw);
           }
 
-          if (res.ok && data.aulas) {
+          if (res.ok && data.aulas && data.aulas.length > 0) {
+            aiSuccess = true;
+            stats.aiCount += 1;
+            stats.files.push({
+              fileName: item.name,
+              method: 'gemini',
+              reason: `Corrigido via IA Gemini: ${detectedPollutionTerms[0] || 'Período desmembrado'}`,
+              lessonsCount: data.aulas.length,
+              pollutedTerms: detectedPollutionTerms,
+            });
+
+            if (!titulo.trim() && data.metadata?.titulo && itemsToProcess.length === 1) {
+              setTitulo(data.metadata.titulo);
+            }
+
             const mapped: EditableImportRow[] = data.aulas.map((a: any, idx: number) => ({
-              localId: `batch-${i}-${Date.now()}-${idx}`,
+              localId: `gemini-${i}-${Date.now()}-${idx}`,
               data: normalizeDateToISO(a.data),
               time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
               lab_id: matchLab(a.laboratorio, sectorLabs),
@@ -672,32 +882,65 @@ export function ImportScheduleModal({
               professor: a.professor || '',
               tema: a.tema || '',
               materiaisText: (a.materiais || []).join(', '),
-              observacoes: a.observacoes || '',
+              observacoes: 'Tema e período refinados via IA Gemini',
+              source: 'gemini' as const,
+              fileName: item.name,
             }));
             allAggregatedRows.push(...mapped);
+          } else {
+            console.warn(`[Hybrid] Gemini retornou falha para ${item.name}:`, data.error);
           }
-        } catch (fileErr) {
-          console.error(`[MassImport] Erro no ficheiro ${curFile.name}:`, fileErr);
+        } catch (callErr) {
+          console.error(`[Hybrid] Exceção na chamada do Gemini para ${item.name}:`, callErr);
         }
 
-        if (i < batchFiles.length - 1) {
-          await sleep(3000);
+        // Fallback de segurança se a IA não conseguir responder
+        if (!aiSuccess && regexParsed.length > 0) {
+          stats.regexCount += 1;
+          stats.files.push({
+            fileName: item.name,
+            method: 'regex',
+            reason: 'IA temporariamente indisponível. Utilizado resultado do Regex como contingência',
+            lessonsCount: regexParsed.length,
+          });
+          const fallbackPrefixed = regexParsed.map((r, idx) => ({
+            ...r,
+            localId: `regex-fallback-${i}-${Date.now()}-${idx}`,
+            source: 'regex' as const,
+            fileName: item.name,
+            observacoes: 'Extraído via Regex (Contingência por indisponibilidade da IA)',
+          }));
+          allAggregatedRows.push(...fallbackPrefixed);
         }
       }
 
       if (allAggregatedRows.length === 0) {
-        setAiErrorNotice('Nenhuma aula foi extraída pelo Gemini nos ficheiros do lote. Tente usar a "Leitura Rápida (Sem IA)" para cronogramas em massa.');
-        showToast('warning', 'Lote sem aulas', 'Nenhum cronograma válido extraído pela IA.');
+        setAiErrorNotice('Nenhuma aula foi detectada nos arquivos fornecidos.');
+        showToast('warning', 'Nenhuma aula extraída', 'Verifique o conteúdo do arquivo.');
         return;
       }
 
       setRows(allAggregatedRows);
+      setHybridStats(stats);
       setStep('preview');
-      showToast('success', `Lote processado! ${allAggregatedRows.length} aulas extraídas.`);
+
+      if (stats.aiCount === 0) {
+        showToast(
+          'success',
+          'Leitura Híbrida 100% Regex!',
+          `Todos os ${stats.regexCount} arquivo(s) foram lidos com sucesso por Regex. Cota de IA totalmente economizada!`
+        );
+      } else {
+        showToast(
+          'success',
+          'Leitura Híbrida Concluída!',
+          `${stats.regexCount} arquivo(s) lido(s) por Regex e ${stats.aiCount} corrigido(s) via IA Gemini.`
+        );
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro no lote.';
+      const msg = err instanceof Error ? err.message : 'Erro na leitura híbrida.';
       setAiErrorNotice(msg);
-      showToast('error', 'Erro na importação em massa', msg);
+      showToast('error', 'Erro na importação híbrida', msg);
     } finally {
       setAnalyzing(false);
       setBatchProgress(null);
@@ -806,6 +1049,7 @@ export function ImportScheduleModal({
             .filter(Boolean),
           observacoes: r.observacoes,
           status: 'agendada',
+          conflict_action: r.conflictAction || 'ignore',
         })),
       };
 
@@ -985,6 +1229,27 @@ export function ImportScheduleModal({
                 </div>
               )}
 
+              {/* Card explicativo da Leitura Híbrida */}
+              <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-blue-50/40 to-purple-50/80 p-4 text-xs text-slate-800">
+                <div className="flex items-start gap-2.5">
+                  <div className="mt-0.5 rounded-lg bg-indigo-600 p-1.5 text-white shrink-0">
+                    <Sparkles className="h-4 w-4" />
+                  </div>
+                  <div className="space-y-1">
+                    <p className="font-bold text-slate-900 flex items-center gap-2">
+                      <span>Leitura Híbrida Inteligente</span>
+                      <span className="rounded-full bg-emerald-100 text-emerald-800 px-2 py-0.5 text-[10px] font-semibold">
+                        Economiza Cota & Anti-429
+                      </span>
+                    </p>
+                    <p className="text-slate-600 text-[11px] leading-relaxed">
+                      1. <strong>Tenta Leitura com Regex (sem IA)</strong>: se o tema estiver limpo (sem palavras como &quot;Manhã&quot;, &quot;Tarde&quot;, &quot;Noite&quot;, &quot;1º Período&quot;), utiliza esse resultado sem gastar cota.<br />
+                      2. <strong>Aciona o Gemini apenas se necessário</strong>: se o Regex misturar o período com o tema, a IA é acionada estritamente para esse arquivo com pausa de 3s para correção.
+                    </p>
+                  </div>
+                </div>
+              </div>
+
               {aiErrorNotice && (
                 <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
                   <p className="font-bold">Aviso:</p>
@@ -993,20 +1258,37 @@ export function ImportScheduleModal({
               )}
 
               {batchProgress && (
-                <div className="rounded-xl border border-blue-200 bg-blue-50 p-4">
-                  <div className="flex items-center justify-between text-xs font-bold text-blue-900 mb-2">
+                <div className="rounded-xl border border-indigo-200 bg-indigo-50/80 p-4 space-y-3">
+                  <div className="flex items-center justify-between text-xs font-bold text-indigo-950">
                     <span>Processando ficheiro {batchProgress.current} de {batchProgress.total}</span>
                     <span className="font-mono">{Math.round((batchProgress.current / batchProgress.total) * 100)}%</span>
                   </div>
-                  <div className="w-full bg-blue-200 rounded-full h-2.5 overflow-hidden">
+                  <div className="w-full bg-indigo-200 rounded-full h-2.5 overflow-hidden">
                     <div
-                      className="bg-blue-600 h-2.5 transition-all duration-300"
+                      className="bg-indigo-600 h-2.5 transition-all duration-300"
                       style={{ width: `${(batchProgress.current / batchProgress.total) * 100}%` }}
                     />
                   </div>
-                  <p className="mt-2 text-[11px] text-blue-700 font-mono truncate">
-                    Ficheiro atual: {batchProgress.fileName}
-                  </p>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                    <p className="text-slate-700 font-mono truncate max-w-sm">
+                      Ficheiro: <strong className="text-slate-900">{batchProgress.fileName}</strong>
+                    </p>
+                    {/* Contadores ao vivo de Regex vs IA */}
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-100 px-2 py-0.5 font-bold text-emerald-800">
+                        <Zap className="h-3 w-3" /> Regex: {batchProgress.regexCount ?? 0}
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded bg-purple-100 px-2 py-0.5 font-bold text-purple-800">
+                        <Sparkles className="h-3 w-3" /> IA Gemini: {batchProgress.aiCount ?? 0}
+                      </span>
+                    </div>
+                  </div>
+                  {batchProgress.statusText && (
+                    <div className="flex items-center gap-2 rounded-lg bg-white/90 border border-indigo-100 px-3 py-1.5 text-xs text-indigo-900">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin shrink-0 text-indigo-600" />
+                      <span className="truncate">{batchProgress.statusText}</span>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -1022,13 +1304,13 @@ export function ImportScheduleModal({
                   </button>
                 )}
 
-                {/* Botão de Leitura Rápida (Sem IA) */}
+                {/* Botão de Leitura Rápida (100% Sem IA) */}
                 <button
                   type="button"
                   disabled={analyzing}
                   onClick={() => void handleFastReadWithoutAI()}
-                  className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-emerald-700 px-4 text-xs sm:text-sm font-semibold text-white hover:bg-emerald-600 disabled:opacity-60"
-                  title="Extrai texto no servidor e analisa via Regex instantaneamente"
+                  className="min-h-[44px] inline-flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-xs sm:text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-60"
+                  title="Extrai texto puramente via Regex estruturado (100% Sem IA)"
                 >
                   {analyzing ? (
                     <>
@@ -1037,58 +1319,104 @@ export function ImportScheduleModal({
                     </>
                   ) : (
                     <>
-                      <Zap className="h-4 w-4 text-amber-300" />
-                      Leitura Rápida (Sem IA)
+                      <Zap className="h-4 w-4 text-emerald-600" />
+                      Leitura Rápida (100% Sem IA)
                     </>
                   )}
                 </button>
 
-                {/* Botões de Gemini IA */}
-                {importMode === 'single' ? (
-                  <button
-                    type="button"
-                    disabled={analyzing}
-                    onClick={() => void handleAnalyzeWithGemini()}
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 text-xs sm:text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
-                  >
-                    {analyzing ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Analisando com Gemini...
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="h-4 w-4 text-amber-400" />
-                        Extrair com Gemini
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={analyzing || batchFiles.length === 0}
-                    onClick={() => void handleBatchAnalyze()}
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-amber-600 px-5 text-xs sm:text-sm font-semibold text-white hover:bg-amber-500 disabled:opacity-60"
-                  >
-                    {analyzing ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Processando lote com Gemini...
-                      </>
-                    ) : (
-                      <>
-                        <Layers className="h-4 w-4" />
-                        Processar {batchFiles.length} Ficheiro(s) em Lote (IA)
-                      </>
-                    )}
-                  </button>
-                )}
+                {/* Botão Principal: Leitura Híbrida Inteligente */}
+                <button
+                  type="button"
+                  disabled={analyzing || (importMode === 'batch' && batchFiles.length === 0)}
+                  onClick={() => void handleHybridImport()}
+                  className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 text-xs sm:text-sm font-semibold text-white hover:bg-slate-800 shadow-xs disabled:opacity-60"
+                  title="Tenta Regex primeiro; se o tema contiver períodos ('Manhã', 'Tarde', '1º Período'), aciona Gemini com pausa de 3s"
+                >
+                  {analyzing ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Processando com Leitura Híbrida...
+                    </>
+                  ) : importMode === 'single' ? (
+                    <>
+                      <Sparkles className="h-4 w-4 text-amber-400" />
+                      <Zap className="h-3.5 w-3.5 text-emerald-400 -ml-1" />
+                      Leitura Híbrida (Recomendado)
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="h-4 w-4 text-amber-400" />
+                      <Zap className="h-3.5 w-3.5 text-emerald-400 -ml-1" />
+                      Leitura Híbrida em Lote ({batchFiles.length} arquivos)
+                    </>
+                  )}
+                </button>
               </div>
             </div>
           )}
 
           {step === 'preview' && (
             <div className="space-y-4">
+              {/* Indicador de Leitura Híbrida: Quantos por Regex e quantos por IA */}
+              {hybridStats && (
+                <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/80 via-white to-purple-50/80 p-4 shadow-xs">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div className="space-y-1">
+                      <div className="flex items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-bold text-white shadow-xs">
+                          <Zap className="h-3.5 w-3.5 text-amber-300" />
+                          Resultado da Leitura Híbrida
+                        </span>
+                        <span className="text-xs font-semibold text-slate-500">
+                          {hybridStats.totalFiles} {hybridStats.totalFiles === 1 ? 'arquivo' : 'arquivos'} processado(s) · {rows.length} aula(s) extraída(s)
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600">
+                        {hybridStats.aiCount === 0 ? (
+                          <span className="text-emerald-700 font-semibold inline-flex items-center gap-1">
+                            <CheckCircle2 className="h-4 w-4" />
+                            100% dos cronogramas foram lidos com sucesso por Regex! Cota de IA totalmente economizada.
+                          </span>
+                        ) : (
+                          <span>
+                            Economia inteligente de IA ativa: <strong>{hybridStats.regexCount}</strong> lido(s) via Regex e <strong>{hybridStats.aiCount}</strong> {hybridStats.aiCount === 1 ? 'precisou' : 'precisaram'} da IA Gemini para desmembrar período do tema.
+                          </span>
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      {/* Indicador Regex */}
+                      <div className="flex items-center gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2 shadow-xs">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-emerald-100 text-emerald-700">
+                          <Zap className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-700">Lidos por Regex</div>
+                          <div className="text-sm font-extrabold text-emerald-950">
+                            {hybridStats.regexCount} <span className="text-xs font-normal text-emerald-700">{hybridStats.regexCount === 1 ? 'arquivo' : 'arquivos'} (Sem IA)</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Indicador IA Gemini */}
+                      <div className="flex items-center gap-2.5 rounded-lg border border-purple-200 bg-purple-50 px-3.5 py-2 shadow-xs">
+                        <div className="flex h-8 w-8 items-center justify-center rounded-md bg-purple-100 text-purple-700">
+                          <Sparkles className="h-4 w-4" />
+                        </div>
+                        <div>
+                          <div className="text-[10px] font-bold uppercase tracking-wider text-purple-700">Precisaram de IA</div>
+                          <div className="text-sm font-extrabold text-purple-950">
+                            {hybridStats.aiCount} <span className="text-xs font-normal text-purple-700">{hybridStats.aiCount === 1 ? 'arquivo' : 'arquivos'} (Gemini)</span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-bold text-slate-900">
@@ -1115,6 +1443,7 @@ export function ImportScheduleModal({
                         tema: '',
                         materiaisText: '',
                         observacoes: '',
+                        source: 'manual',
                       },
                     ])
                   }
@@ -1125,8 +1454,58 @@ export function ImportScheduleModal({
                 </button>
               </div>
 
+              {rows.some(r => r.data && r.time_slot_id && r.lab_id && activeBookingsMap.get(`${r.data}__${r.time_slot_id}__${r.lab_id}`)) && (
+                <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+                  <div className="flex items-center gap-2 text-amber-950 font-bold">
+                    <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0" />
+                    <span>Conflitos detetados. Escolha a ação para resolver em lote:</span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRows(prev => prev.map(r => {
+                          const hasConflict = r.data && r.time_slot_id && r.lab_id && activeBookingsMap.get(`${r.data}__${r.time_slot_id}__${r.lab_id}`);
+                          return hasConflict ? { ...r, conflictAction: 'replace' } : r;
+                        }));
+                        showToast('info', 'Ação em lote aplicada: Substituir');
+                      }}
+                      className="px-2.5 py-1 rounded bg-amber-600 font-bold text-white hover:bg-amber-700 text-xs shadow-xs"
+                    >
+                      Substituir Todos
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRows(prev => prev.map(r => {
+                          const hasConflict = r.data && r.time_slot_id && r.lab_id && activeBookingsMap.get(`${r.data}__${r.time_slot_id}__${r.lab_id}`);
+                          return hasConflict ? { ...r, conflictAction: 'waitlist' } : r;
+                        }));
+                        showToast('info', 'Ação em lote aplicada: Lista de Espera');
+                      }}
+                      className="px-2.5 py-1 rounded bg-indigo-600 font-bold text-white hover:bg-indigo-700 text-xs shadow-xs"
+                    >
+                      Todos para Lista de Espera
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRows(prev => prev.map(r => {
+                          const hasConflict = r.data && r.time_slot_id && r.lab_id && activeBookingsMap.get(`${r.data}__${r.time_slot_id}__${r.lab_id}`);
+                          return hasConflict ? { ...r, conflictAction: 'ignore' } : r;
+                        }));
+                        showToast('info', 'Ação em lote aplicada: Ignorar');
+                      }}
+                      className="px-2.5 py-1 rounded bg-slate-700 font-bold text-white hover:bg-slate-800 text-xs shadow-xs"
+                    >
+                      Ignorar Todos
+                    </button>
+                  </div>
+                </div>
+              )}
+
               <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full min-w-[1000px] border-collapse text-left text-xs">
+                <table className="w-full min-w-[1060px] border-collapse text-left text-xs">
                   <thead className="bg-slate-50 font-semibold uppercase text-slate-500">
                     <tr className="border-b border-slate-200">
                       <th className="p-2.5">Data</th>
@@ -1135,6 +1514,7 @@ export function ImportScheduleModal({
                       <th className="p-2.5">Professor</th>
                       <th className="p-2.5">Disciplina / Turma</th>
                       <th className="p-2.5">Tema da Aula</th>
+                      <th className="p-2.5">Origem</th>
                       <th className="p-2.5">Status</th>
                       <th className="p-2.5 text-right">Ação</th>
                     </tr>
@@ -1228,14 +1608,81 @@ export function ImportScheduleModal({
                               className="w-52 min-h-[36px] rounded border border-slate-300 px-2 text-xs"
                             />
                           </td>
+                          <td className="p-2 whitespace-nowrap">
+                            {r.source === 'gemini' ? (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-md bg-purple-100/90 border border-purple-200 px-2 py-0.5 text-[11px] font-semibold text-purple-800"
+                                title="Tema corrigido e isolado de períodos com IA Gemini"
+                              >
+                                <Sparkles className="h-3 w-3 text-purple-600" />
+                                IA Gemini
+                              </span>
+                            ) : r.source === 'regex' ? (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-md bg-emerald-100/90 border border-emerald-200 px-2 py-0.5 text-[11px] font-semibold text-emerald-800"
+                                title="Extraído diretamente via Regex sem uso de IA"
+                              >
+                                <Zap className="h-3 w-3 text-emerald-600" />
+                                Regex
+                              </span>
+                            ) : (
+                              <span
+                                className="inline-flex items-center gap-1 rounded-md bg-slate-100 border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700"
+                                title="Inserido ou editado manualmente"
+                              >
+                                <Table2 className="h-3 w-3 text-slate-500" />
+                                Manual
+                              </span>
+                            )}
+                          </td>
                           <td className="p-2">
                             {invalid ? (
                               <span className="font-semibold text-rose-700">Incompleto</span>
                             ) : conflict ? (
-                              <span className="inline-flex items-center gap-1 font-semibold text-amber-800">
-                                <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
-                                Ocupado
-                              </span>
+                              <div className="space-y-1.5 py-1">
+                                <span className="inline-flex items-center gap-1 font-semibold text-amber-800 text-[11px]">
+                                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                                  Ocupado
+                                </span>
+                                <div className="flex flex-wrap gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => updateRow(r.localId, { conflictAction: 'replace' })}
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                                      r.conflictAction === 'replace'
+                                        ? 'bg-amber-700 text-white'
+                                        : 'bg-amber-100 text-amber-900 hover:bg-amber-200'
+                                    }`}
+                                    title="Substituir o agendamento existente"
+                                  >
+                                    Substituir
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateRow(r.localId, { conflictAction: 'waitlist' })}
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                                      r.conflictAction === 'waitlist'
+                                        ? 'bg-indigo-700 text-white'
+                                        : 'bg-indigo-100 text-indigo-900 hover:bg-indigo-200'
+                                    }`}
+                                    title="Inserir na Lista de Espera"
+                                  >
+                                    Lista de Espera
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => updateRow(r.localId, { conflictAction: 'ignore' })}
+                                    className={`px-1.5 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                                      (!r.conflictAction || r.conflictAction === 'ignore')
+                                        ? 'bg-slate-700 text-white'
+                                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                                    }`}
+                                    title="Ignorar conflito"
+                                  >
+                                    Ignorar
+                                  </button>
+                                </div>
+                              </div>
                             ) : (
                               <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
                                 <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
@@ -1247,8 +1694,8 @@ export function ImportScheduleModal({
                             <button
                               type="button"
                               onClick={() => {
-                                if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
                                 setRows((prev) => prev.filter((item) => item.localId !== r.localId));
+                                showToast('info', 'Linha removida da pré-visualização');
                               }}
                               className="inline-flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-700"
                               title="Remover linha da importação"
@@ -1322,6 +1769,24 @@ export function ImportScheduleModal({
 
             return (
               <div className="space-y-5">
+                {hybridStats && (
+                  <div className="rounded-xl border border-indigo-200 bg-gradient-to-r from-indigo-50/60 via-slate-50 to-purple-50/60 p-3.5 text-xs text-slate-800 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <span className="font-bold text-slate-900">Leitura Híbrida:</span>
+                      <span className="text-slate-600">{hybridStats.totalFiles} ficheiro(s) processado(s)</span>
+                    </div>
+                    <div className="flex items-center gap-3">
+                      <span className="inline-flex items-center gap-1 rounded bg-emerald-100 text-emerald-800 px-2.5 py-1 font-bold">
+                        <Zap className="h-3.5 w-3.5 text-emerald-600" />
+                        {hybridStats.regexCount} via Regex (Sem IA)
+                      </span>
+                      <span className="inline-flex items-center gap-1 rounded bg-purple-100 text-purple-800 px-2.5 py-1 font-bold">
+                        <Sparkles className="h-3.5 w-3.5 text-purple-600" />
+                        {hybridStats.aiCount} via IA Gemini
+                      </span>
+                    </div>
+                  </div>
+                )}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 tabular-nums">
                   <div
                     onClick={() => setSelectedReportTab('inserted')}
