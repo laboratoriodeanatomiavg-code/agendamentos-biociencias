@@ -357,7 +357,7 @@ export function getStatusStyle(status: BookingStatus): StatusStyle {
 }
 
 export const SHIFT_LABELS: Record<ShiftId, { label: string; headerClass: string }> = {
-  manha: { label: 'Manhã', headerClass: 'bg-amber-600 text-white' },
-  tarde: { label: 'Tarde', headerClass: 'bg-amber-800 text-white' },
+  manha: { label: 'Manhã', headerClass: 'bg-orange-600 text-white' },
+  tarde: { label: 'Tarde', headerClass: 'bg-amber-600 text-white' },
   noite: { label: 'Noite', headerClass: 'bg-indigo-600 text-white' },
 };

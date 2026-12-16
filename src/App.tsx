@@ -515,7 +515,7 @@ function LabSchedulerWorkspace() {
 
 
       {/* Cabeçalho principal responsivo (Mobile e PC) com Azul Institucional UNINOVE */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#002f56] bg-[#003B6D] text-white w-full max-w-full">
+      <header className="no-print sticky top-0 z-30 border-b border-[#254B82] bg-[#1F4E79] text-white w-full max-w-full">
         {/* Linha 1: Identidade, Visão (Dashboard/Grade) e Ações Rápidas */}
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3.5 sm:px-6 py-2.5 w-full min-w-0">
           {/* Esquerda: Identidade (com truncamento fluido para nunca forçar largura) */}
