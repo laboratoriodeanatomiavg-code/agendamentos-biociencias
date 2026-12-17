@@ -574,24 +574,24 @@ export function DashboardView({
   }, [bookings, searchQuery, labById]);
 
   return (
-    <div className="space-y-6 sm:space-y-8 bg-slate-200 p-2.5 sm:p-5 lg:p-6 rounded-2xl border border-gray-200/60">
+    <div className="space-y-2 sm:space-y-8 bg-slate-200 p-1.5 sm:p-5 lg:p-6 rounded-xl sm:rounded-2xl border border-gray-200/60">
       {/* 1. Barra de boas-vindas, busca e ações rápidas no topo */}
-      <div className="flex flex-col gap-4 rounded-xl border border-gray-200 bg-white p-4 sm:p-6 shadow-sm">
+      <div className="flex flex-col gap-2.5 sm:gap-4 rounded-xl border border-gray-200 bg-white p-3 sm:p-6 shadow-sm">
         {/* Topo do Banner: Título à esquerda e Pesquisa Global alinhada à direita */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 sm:gap-4">
           {/* Left: Título e Subtítulo */}
-          <div className="min-w-0 space-y-1">
-            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="min-w-0 space-y-0.5 sm:space-y-1">
+            <div className="flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               <span>Visão Executiva</span>
               <span aria-hidden="true">·</span>
-              <span>{formatDateLongPT(selectedDate)}</span>
+              <span className="truncate">{formatDateLongPT(selectedDate)}</span>
             </div>
 
-            <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-800">
+            <h2 className="text-lg sm:text-2xl font-bold tracking-tight text-slate-800 leading-tight">
               Painel Operacional de Laboratórios
             </h2>
 
-            <p className="text-xs text-slate-500">
+            <p className="text-[11px] sm:text-xs text-slate-500 leading-snug">
               Monitoramento de ocupação, agendamentos em tempo real e capacidade física integrada.
             </p>
           </div>
@@ -599,16 +599,16 @@ export function DashboardView({
           {/* Right: Pesquisa Global elegante alinhada à direita do título */}
           <div className="w-full md:w-80 lg:w-[380px] shrink-0">
             <div className="relative w-full">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-400" />
+              <Search className="pointer-events-none absolute left-2.5 sm:left-3.5 top-1/2 -translate-y-1/2 h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400" />
               <input
                 ref={desktopSearchInputRef}
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Buscar aulas, professores, disciplinas..."
-                className="w-full min-h-[42px] rounded-xl border border-slate-200 bg-slate-50 pl-10 pr-16 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#003B6D] focus:bg-white focus:outline-none transition-all shadow-2xs"
+                className="w-full h-8 sm:h-auto sm:min-h-[42px] rounded-lg sm:rounded-xl border border-slate-200 bg-slate-50 pl-8 sm:pl-10 pr-8 sm:pr-16 text-xs text-slate-800 placeholder:text-slate-400 focus:border-[#003B6D] focus:bg-white focus:outline-none transition-all shadow-2xs"
               />
-              <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
+              <div className="absolute right-2 sm:right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1.5">
                 {searchQuery && (
                   <button
                     type="button"
@@ -629,27 +629,27 @@ export function DashboardView({
         </div>
 
         {/* Linha de Ações Rápidas no Banner do Dashboard */}
-        <div className="border-t border-slate-100 pt-3.5 flex flex-wrap items-center gap-2.5">
+        <div className="border-t border-slate-100 pt-2.5 sm:pt-3.5 grid grid-cols-2 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-2.5">
           {/* Botão 'Grade de Agendamento' - Vermelho Institucional com animate-pulse para chamar a atenção */}
           <button
             type="button"
             onClick={() => onOpenGrid('all', selectedDate)}
-            className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-[#D9162A] px-4 py-2 text-xs font-bold text-white hover:bg-[#b81223] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer shrink-0 animate-pulse"
+            className="inline-flex sm:min-h-[40px] items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl bg-[#D9162A] px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs font-bold text-white hover:bg-[#b81223] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer sm:shrink-0 animate-pulse min-w-0"
             title="Acessar Grade de Agendamento"
           >
-            <Calendar className="h-4 w-4 text-white" />
-            <span>Grade de Agendamento</span>
+            <Calendar className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white shrink-0" />
+            <span className="truncate">Grade de Agendamento</span>
           </button>
 
           {/* Botão 'Banco de Cronogramas' - Azul Institucional com texto branco, sem efeito de pulsação */}
           <button
             type="button"
             onClick={() => onOpenCronogramas()}
-            className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-[#003B6D] px-4 py-2 text-xs font-bold text-white hover:bg-[#002e54] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer shrink-0"
+            className="inline-flex sm:min-h-[40px] items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl bg-[#003B6D] px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs font-bold text-white hover:bg-[#002e54] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer sm:shrink-0 min-w-0"
             title="Acessar Banco de Cronogramas"
           >
-            <FileSpreadsheet className="h-4 w-4 text-white" />
-            <span>Banco de Cronogramas</span>
+            <FileSpreadsheet className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white shrink-0" />
+            <span className="truncate">Banco de Cronogramas</span>
           </button>
 
           {/* Botão '+ Nova Aula' */}
@@ -657,11 +657,11 @@ export function DashboardView({
             <button
               type="button"
               onClick={() => onCreateBooking(selectedDate)}
-              className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl bg-[#003B6D] px-4 py-2 text-xs font-bold text-white hover:bg-[#002e54] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer shrink-0"
+              className="inline-flex sm:min-h-[40px] items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl bg-[#003B6D] px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs font-bold text-white hover:bg-[#002e54] transition-all shadow-sm hover:shadow active:scale-95 cursor-pointer sm:shrink-0 min-w-0"
               title="Cadastrar novo agendamento de aula"
             >
-              <Plus className="h-4 w-4 text-white" />
-              <span>Nova Aula</span>
+              <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-white shrink-0" />
+              <span className="truncate">Nova Aula</span>
             </button>
           )}
 
@@ -670,13 +670,13 @@ export function DashboardView({
             <button
               type="button"
               onClick={onOpenImport}
-              className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer shrink-0"
+              className="inline-flex sm:min-h-[40px] items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer sm:shrink-0 min-w-0"
               title="Importar cronogramas com Gemini IA"
             >
-              <div className="flex h-5 w-5 items-center justify-center rounded-lg bg-amber-50 text-amber-600 shrink-0">
-                <Sparkles className="h-3.5 w-3.5 text-amber-600" />
+              <div className="flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-md sm:rounded-lg bg-amber-50 text-amber-600 shrink-0">
+                <Sparkles className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-amber-600" />
               </div>
-              <span>Importar com IA</span>
+              <span className="truncate">Importar com IA</span>
             </button>
           )}
 
@@ -684,13 +684,13 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => setExportDropdownOpen(true)}
-            className="inline-flex min-h-[40px] items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer shrink-0"
+            className={`${canEdit ? 'col-span-2 sm:col-span-1' : ''} inline-flex sm:min-h-[40px] items-center justify-center gap-1.5 sm:gap-2 rounded-lg sm:rounded-xl border border-gray-200 bg-white px-2.5 py-1.5 sm:px-4 sm:py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors shadow-2xs cursor-pointer sm:shrink-0 min-w-0`}
             title="Salvar e baixar relatório de aulas e ocupação em PDF"
           >
-            <div className="flex h-5 w-5 items-center justify-center rounded-lg bg-rose-50 text-rose-600 shrink-0">
-              <Download className="h-3.5 w-3.5 text-rose-600" />
+            <div className="flex h-4 w-4 sm:h-5 sm:w-5 items-center justify-center rounded-md sm:rounded-lg bg-rose-50 text-rose-600 shrink-0">
+              <Download className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-rose-600" />
             </div>
-            <span>Exportar Relatório (PDF)</span>
+            <span className="truncate">Exportar Relatório (PDF)</span>
           </button>
         </div>
       </div>
@@ -763,32 +763,32 @@ export function DashboardView({
 
 
       {/* Bloco de Aulas Hoje e Aulas de Amanhã com Botão de Agendamento */}
-      <div className="space-y-3 sm:space-y-4">
+      <div className="space-y-2 sm:space-y-4">
         {/* KPI Metric Strip: 1 coluna no mobile, 2 colunas lado a lado no desktop (md:grid-cols-2) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-5">
           {/* Card 1: Aulas de Hoje com Navegação Rápida por Setor */}
           <div
             onClick={() => onOpenGrid('all', selectedDate)}
-            className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5 shadow-sm transition-all duration-200 hover:shadow-md hover:border-gray-300 flex flex-col justify-between cursor-pointer"
+            className="rounded-xl border border-gray-200 bg-white p-2.5 sm:p-5 shadow-sm transition-all duration-200 hover:shadow-md hover:border-gray-300 flex flex-col justify-between cursor-pointer"
             title="Clique no card para ver todas as aulas na Grade, ou selecione um setor abaixo para filtrar"
           >
             <div>
-              <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+              <div className="flex items-center justify-between text-slate-500 text-[11px] sm:text-xs font-semibold">
                 <span className="flex items-center gap-1.5">
-                  <Calendar className="h-4 w-4 text-slate-400" />
+                  <Calendar className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400" />
                   <span>Aulas de Hoje</span>
                 </span>
-                <span className="text-[11px] font-medium text-slate-400">
+                <span className="text-[10px] sm:text-[11px] font-medium text-slate-400">
                   {formatDateShortPT(selectedDate)}
                 </span>
               </div>
 
-              <div className="mt-2 flex items-baseline justify-between">
-                <div className="flex items-baseline gap-2">
-                  <span className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
+              <div className="mt-1 sm:mt-2 flex items-baseline justify-between">
+                <div className="flex items-baseline gap-1.5 sm:gap-2">
+                  <span className="text-xl sm:text-3xl font-bold tracking-tight text-slate-800 tabular-nums">
                     {dayBookings.length}
                   </span>
-                  <span className="text-xs font-medium text-slate-500">
+                  <span className="text-[11px] sm:text-xs font-medium text-slate-500">
                     {dayBookings.length === 1 ? 'aula agendada' : 'aulas agendadas'}
                   </span>
                 </div>
@@ -800,9 +800,9 @@ export function DashboardView({
             </div>
 
             {/* Navegação Rápida por Setor */}
-            <div className="mt-3.5 pt-3 border-t border-gray-100">
-              <div className="mb-2">
-                <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+            <div className="mt-2 pt-2 sm:mt-3.5 sm:pt-3 border-t border-gray-100">
+              <div className="mb-1.5 sm:mb-2">
+                <span className="text-[9px] sm:text-[10px] font-semibold uppercase tracking-wider text-slate-400">
                   Aulas por setor (Navegação rápida):
                 </span>
               </div>
@@ -816,22 +816,22 @@ export function DashboardView({
                       e.stopPropagation();
                       onOpenGrid(sec.id, selectedDate);
                     }}
-                    className={`group inline-flex items-center justify-between gap-1.5 p-2 rounded-lg border transition-all duration-150 active:scale-[0.98] cursor-pointer text-left ${sec.colorClasses}`}
+                    className={`group inline-flex h-7 sm:h-auto items-center justify-between gap-1 sm:gap-1.5 px-2 sm:p-2 rounded-md sm:rounded-lg border transition-all duration-150 active:scale-[0.98] cursor-pointer text-left ${sec.colorClasses}`}
                     title={`Ver grade de ${sec.name} (${sec.count} ${sec.count === 1 ? 'aula' : 'aulas'}) para ${formatDateShortPT(selectedDate)}`}
                   >
-                    <div className="flex items-center gap-1.5 min-w-0">
+                    <div className="flex items-center gap-1 sm:gap-1.5 min-w-0">
                       <span
-                        className={`h-2 w-2 rounded-full shrink-0 ${sec.dotClass}`}
+                        className={`h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full shrink-0 ${sec.dotClass}`}
                         aria-hidden="true"
                       />
-                      <span className="truncate text-xs font-semibold">{sec.name}</span>
+                      <span className="truncate text-[11px] sm:text-xs font-semibold">{sec.name}</span>
                       <span
-                        className={`shrink-0 inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none ${sec.badgeClasses}`}
+                        className={`shrink-0 inline-flex items-center justify-center rounded px-1 py-0.5 sm:px-1.5 text-[10px] sm:text-[11px] font-semibold tabular-nums leading-none ${sec.badgeClasses}`}
                       >
                         {sec.count}
                       </span>
                     </div>
-                    <ChevronRight className="h-3 w-3 shrink-0 opacity-60 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:opacity-90" />
+                    <ChevronRight className="h-2.5 w-2.5 sm:h-3 sm:w-3 shrink-0 opacity-60 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:opacity-90" />
                   </button>
                 ))}
               </div>
@@ -839,25 +839,25 @@ export function DashboardView({
           </div>
 
           {/* Card 2: Aulas de Amanhã */}
-          <div className="rounded-xl border border-gray-200 bg-white p-4 sm:p-5 shadow-sm flex flex-col justify-between">
+          <div className="rounded-xl border border-gray-200 bg-white p-2.5 sm:p-5 shadow-sm flex flex-col justify-between">
             <div>
-              <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
+              <div className="flex items-center justify-between text-slate-500 text-[11px] sm:text-xs font-semibold">
                 <span className="flex items-center gap-1.5">
-                  <Clock className="h-4 w-4 text-slate-400" />
+                  <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400" />
                   <span>Aulas de Amanhã</span>
                 </span>
-                <span className="text-[11px] font-medium text-slate-400">
+                <span className="text-[10px] sm:text-[11px] font-medium text-slate-400">
                   {formatDateShortPT(tomorrowISO)}
                 </span>
               </div>
 
               {proximasAulasAmanha.length === 0 ? (
-                <div className="mt-3 py-4 text-center">
-                  <p className="text-xs font-semibold text-slate-700">Não há aulas programadas para amanhã.</p>
-                  <p className="mt-0.5 text-[11px] text-slate-400">Não há registros futuros para o dia de amanhã.</p>
+                <div className="mt-2 py-2 sm:mt-3 sm:py-4 text-center">
+                  <p className="text-[11px] sm:text-xs font-semibold text-slate-700">Não há aulas programadas para amanhã.</p>
+                  <p className="mt-0.5 text-[10px] sm:text-[11px] text-slate-400">Não há registros futuros para o dia de amanhã.</p>
                 </div>
               ) : (
-                <div className="mt-3 space-y-2">
+                <div className="mt-2 sm:mt-3 space-y-1.5 sm:space-y-2">
                   {proximasAulasAmanha.map(({ booking, slot }) => {
                     const sec = sectorById.get(booking.sector_id);
                     return (
@@ -868,21 +868,21 @@ export function DashboardView({
                           e.stopPropagation();
                           onEditBooking(booking);
                         }}
-                        className="w-full flex items-center justify-between gap-3 p-2.5 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 cursor-pointer transition-colors text-xs text-left shadow-2xs group"
+                        className="w-full flex items-center justify-between gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 cursor-pointer transition-colors text-[11px] sm:text-xs text-left shadow-2xs group"
                         title={`Editar aula: ${booking.lab_nome} - ${booking.tema || booking.disciplina || 'Sem tema'}`}
                       >
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="inline-flex items-center gap-1 rounded bg-slate-50 group-hover:bg-white border border-slate-200 px-2 py-0.5 font-bold text-slate-800 tabular-nums shrink-0 transition-colors">
-                            <Clock className="h-3 w-3 text-slate-500" />
+                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                          <span className="inline-flex items-center gap-1 rounded bg-slate-50 group-hover:bg-white border border-slate-200 px-1.5 sm:px-2 py-0.5 font-bold text-slate-800 tabular-nums shrink-0 transition-colors">
+                            <Clock className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-slate-500" />
                             {slot?.rotulo || booking.periodo}
                           </span>
                           <div className="min-w-0">
                             <p className="font-bold text-slate-900 truncate">{booking.lab_nome}</p>
-                            <p className="text-[11px] text-slate-500 truncate">{booking.tema || booking.disciplina || 'Sem tema'}</p>
+                            <p className="text-[10px] sm:text-[11px] text-slate-500 truncate">{booking.tema || booking.disciplina || 'Sem tema'}</p>
                           </div>
                         </div>
                         <div className="text-right shrink-0">
-                          <span className="text-[10px] font-semibold text-slate-600 bg-slate-50 group-hover:bg-white border border-slate-200 px-2 py-0.5 rounded transition-colors">
+                          <span className="text-[10px] font-semibold text-slate-600 bg-slate-50 group-hover:bg-white border border-slate-200 px-1.5 sm:px-2 py-0.5 rounded transition-colors">
                             {sec?.nome || booking.curso || 'Geral'}
                           </span>
                         </div>
@@ -892,7 +892,7 @@ export function DashboardView({
                 </div>
               )}
             </div>
-            <div className="mt-3 pt-2.5 border-t border-gray-100 flex items-center justify-between text-[11px] text-slate-400">
+            <div className="mt-2 pt-2 sm:mt-3 sm:pt-2.5 border-t border-gray-100 flex items-center justify-between text-[10px] sm:text-[11px] text-slate-400">
               <span>Listando próximas aulas de amanhã</span>
               <button
                 type="button"
@@ -912,25 +912,25 @@ export function DashboardView({
       </div>
 
       {/* 2. Demanda por Turno */}
-      <div className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm flex flex-col justify-between space-y-3">
+      <div className="rounded-xl border border-gray-200 bg-white p-2.5 sm:p-5 shadow-sm flex flex-col justify-between space-y-2 sm:space-y-3">
         <div>
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-bold text-slate-800">Demanda por Turno</h3>
-              <p className="text-xs text-slate-500 mt-0.5">Ocupação das salas em {formatDateShortPT(selectedDate)}</p>
+              <h3 className="text-xs sm:text-sm font-bold text-slate-800">Demanda por Turno</h3>
+              <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">Ocupação das salas em {formatDateShortPT(selectedDate)}</p>
             </div>
-            <Clock className="h-4 w-4 text-slate-400" />
+            <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400" />
           </div>
 
           {/* 3 Barras Horizontais dos Turnos Principais */}
-          <div className="mt-3 space-y-2.5">
+          <div className="mt-2 sm:mt-3 space-y-1.5 sm:space-y-2.5">
             {shiftGroupStats.map((sh) => (
-              <div key={sh.id} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
+              <div key={sh.id} className="space-y-0.5 sm:space-y-1">
+                <div className="flex items-center justify-between text-[11px] sm:text-xs">
                   <span className="font-semibold text-slate-800">
                     {sh.label} <span className="text-slate-400 font-normal">({sh.period})</span>
                   </span>
-                  <span className="tabular-nums text-slate-600 font-medium text-[11px]">
+                  <span className="tabular-nums text-slate-600 font-medium text-[10px] sm:text-[11px]">
                     {sh.count > 0 ? (
                       <>
                         <strong className="text-slate-800 font-semibold">{sh.count}</strong> de {sh.total} salas ({sh.percent}%)
@@ -940,7 +940,7 @@ export function DashboardView({
                     )}
                   </span>
                 </div>
-                <div className="w-full bg-slate-100 rounded-full h-2 overflow-hidden">
+                <div className="w-full bg-slate-100 rounded-full h-1.5 sm:h-2 overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-500 ${
                       sh.percent > 75
@@ -959,7 +959,7 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs font-semibold">
+        <div className="pt-1.5 sm:pt-2 border-t border-gray-100 flex items-center justify-between text-[11px] sm:text-xs font-semibold">
           <button
             type="button"
             onClick={onOpenByProfessor}
@@ -973,7 +973,7 @@ export function DashboardView({
           <button
             type="button"
             onClick={() => setExportDropdownOpen(true)}
-            className="text-slate-600 hover:text-slate-900 inline-flex items-center gap-1.5 transition-colors text-xs font-semibold cursor-pointer"
+            className="text-slate-600 hover:text-slate-900 inline-flex items-center gap-1 sm:gap-1.5 transition-colors text-[11px] sm:text-xs font-semibold cursor-pointer"
             title="Salvar e baixar relatório em PDF diretamente"
           >
             <Download className="h-3.5 w-3.5 text-[#003B6D]" />
@@ -987,21 +987,21 @@ export function DashboardView({
       {/* 4. Ocupação por Categoria de Laboratório */}
       <div
         id="secao-ocupacao-categoria"
-        className="rounded-xl border border-gray-200 bg-white p-3.5 sm:p-5 shadow-sm space-y-4 scroll-mt-28"
+        className="rounded-xl border border-gray-200 bg-white p-2.5 sm:p-5 shadow-sm space-y-2.5 sm:space-y-4 scroll-mt-28"
       >
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => setCategorySectionOpen((v) => !v)}
-            className="flex items-start sm:items-center gap-2.5 text-left group cursor-pointer"
+            className="flex items-start sm:items-center gap-2 sm:gap-2.5 text-left group cursor-pointer"
             title={categorySectionOpen ? 'Recolher relação de categorias e laboratórios' : 'Abrir relação de categorias e laboratórios'}
           >
-            <div className="p-1.5 rounded-lg bg-slate-100 group-hover:bg-[#003B6D]/10 text-slate-700 group-hover:text-[#003B6D] transition-colors shrink-0 mt-0.5 sm:mt-0">
-              <Layers className="h-5 w-5" />
+            <div className="p-1 sm:p-1.5 rounded-lg bg-slate-100 group-hover:bg-[#003B6D]/10 text-slate-700 group-hover:text-[#003B6D] transition-colors shrink-0 mt-0.5 sm:mt-0">
+              <Layers className="h-4 w-4 sm:h-5 sm:w-5" />
             </div>
             <div>
               <div className="flex items-center gap-1.5">
-                <h3 className="text-base font-bold text-slate-800 group-hover:text-[#003B6D] transition-colors">
+                <h3 className="text-sm sm:text-base font-bold text-slate-800 group-hover:text-[#003B6D] transition-colors">
                   Ocupação por Categoria de Laboratório
                 </h3>
                 {/* Ícone principal para abrir/recolher a relação na secção */}
@@ -1009,19 +1009,19 @@ export function DashboardView({
                   <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${categorySectionOpen ? 'rotate-180' : ''}`} />
                 </span>
               </div>
-              <p className="text-xs text-slate-500 mt-0.5">
+              <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
                 Contagem total de aulas agrupada por categoria (excluindo reservas canceladas)
               </p>
             </div>
           </button>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             {/* Filtro do Período */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold max-w-full overflow-x-auto">
+            <div className="flex items-center gap-0.5 sm:gap-1 bg-slate-100 p-0.5 sm:p-1 rounded-lg text-[11px] sm:text-xs font-semibold max-w-full overflow-x-auto">
               <button
                 type="button"
                 onClick={() => setLabPeriodFilter('semester')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-2 py-1 sm:px-3 sm:py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   labPeriodFilter === 'semester'
                     ? 'bg-white text-slate-800 shadow-2xs font-bold'
                     : 'text-slate-600 hover:text-slate-800'
@@ -1032,7 +1032,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => setLabPeriodFilter('month')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-2 py-1 sm:px-3 sm:py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   labPeriodFilter === 'month'
                     ? 'bg-white text-slate-800 shadow-2xs font-bold'
                     : 'text-slate-600 hover:text-slate-800'
@@ -1043,7 +1043,7 @@ export function DashboardView({
               <button
                 type="button"
                 onClick={() => setLabPeriodFilter('all')}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                className={`px-2 py-1 sm:px-3 sm:py-1.5 rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                   labPeriodFilter === 'all'
                     ? 'bg-white text-slate-800 shadow-2xs font-bold'
                     : 'text-slate-600 hover:text-slate-800'
@@ -1059,7 +1059,7 @@ export function DashboardView({
                 <button
                   type="button"
                   onClick={() => handleOpenCategoryReport('all')}
-                  className="inline-flex items-center gap-1.5 px-3 sm:px-3.5 py-1.5 rounded-l-lg bg-[#003B6D] text-white hover:bg-[#002e54] text-xs font-bold transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1 sm:py-1.5 rounded-l-lg bg-[#003B6D] text-white hover:bg-[#002e54] text-[11px] sm:text-xs font-bold transition-colors cursor-pointer"
                   title="Gerar e personalizar relatório em PDF de ocupação por categoria"
                 >
                   <FileText className="h-3.5 w-3.5 text-white" />
@@ -1069,7 +1069,7 @@ export function DashboardView({
                   type="button"
                   onClick={() => setQuickPdfMenuOpen((v) => !v)}
                   aria-label="Mais opções de relatório PDF"
-                  className="px-2 py-1.5 rounded-r-lg bg-[#003B6D] text-white hover:bg-[#002e54] border-l border-white/20 text-xs transition-colors cursor-pointer"
+                  className="px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-r-lg bg-[#003B6D] text-white hover:bg-[#002e54] border-l border-white/20 text-xs transition-colors cursor-pointer"
                 >
                   <ChevronDown className={`h-3.5 w-3.5 transition-transform ${quickPdfMenuOpen ? 'rotate-180' : ''}`} />
                 </button>
@@ -1146,7 +1146,7 @@ export function DashboardView({
           categoryOccupancyStats.length === 0 ? (
             <p className="text-xs text-slate-500 py-6 text-center">Nenhuma categoria de laboratório cadastrada.</p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2">
               {categoryOccupancyStats.map(({ category, sector, labs: catLabs, total }) => {
                 const sectorColors = getCategorySectorColors(
                   category.id,
@@ -1162,11 +1162,11 @@ export function DashboardView({
                 return (
                   <div
                     key={category.id}
-                    className={`rounded-xl border border-slate-200 border-t-4 ${sectorColors.borderTop} bg-white p-3 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between ${
+                    className={`rounded-xl border border-slate-200 border-t-4 ${sectorColors.borderTop} bg-white p-2.5 sm:p-3 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between ${
                       isExpanded ? 'ring-1 ring-slate-300' : ''
                     }`}
                   >
-                    <div className="space-y-2">
+                    <div className="space-y-1.5 sm:space-y-2">
                       {/* Linha 1: Nome da Categoria (com pontinho colorido), Contagem de Aulas e Seta */}
                       <div
                         className="flex items-center justify-between gap-2 cursor-pointer select-none group/cardhead"
@@ -1179,10 +1179,10 @@ export function DashboardView({
                             : undefined
                         }
                       >
-                        <div className="min-w-0 flex-1 flex items-center gap-2">
-                          <span className={`h-2.5 w-2.5 rounded-full ${sectorColors.dot} shrink-0`} />
+                        <div className="min-w-0 flex-1 flex items-center gap-1.5 sm:gap-2">
+                          <span className={`h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full ${sectorColors.dot} shrink-0`} />
                           <h4
-                            className="text-sm font-bold text-slate-800 group-hover/cardhead:text-[#003B6D] transition-colors truncate"
+                            className="text-xs sm:text-sm font-bold text-slate-800 group-hover/cardhead:text-[#003B6D] transition-colors truncate"
                             title={category.nome}
                           >
                             {category.nome}
@@ -1190,7 +1190,7 @@ export function DashboardView({
                         </div>
 
                         <div className="flex items-center gap-1.5 shrink-0">
-                          <span className="text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                          <span className="text-[11px] sm:text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
                             {total} {total === 1 ? 'aula' : 'aulas'}
                           </span>
                           {catLabs.length > 0 && (
@@ -1227,14 +1227,14 @@ export function DashboardView({
                       </div>
 
                       {/* Linha 2: Barra de progresso com a cor do setor e percentagem */}
-                      <div className="flex items-center gap-2.5">
+                      <div className="flex items-center gap-2 sm:gap-2.5">
                         <div className="flex-1 bg-slate-100 rounded-full h-1.5 overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all duration-500 ${sectorColors.bar}`}
                             style={{ width: `${total > 0 ? Math.max(percent, 4) : 0}%` }}
                           />
                         </div>
-                        <span className="text-xs font-semibold text-slate-600 tabular-nums shrink-0 w-9 text-right">
+                        <span className="text-[11px] sm:text-xs font-semibold text-slate-600 tabular-nums shrink-0 w-9 text-right">
                           {percent}%
                         </span>
                       </div>
@@ -1242,11 +1242,11 @@ export function DashboardView({
 
                     {/* Linha separada: Link 'Ver detalhe das salas (X)' em text-xs */}
                     {catLabs.length > 0 && (
-                      <div className="mt-2.5 pt-2 border-t border-slate-100">
+                      <div className="mt-2 pt-1.5 sm:mt-2.5 sm:pt-2 border-t border-slate-100">
                         <button
                           type="button"
                           onClick={() => toggleCategoryExpanded(category.id)}
-                          className="w-full flex items-center justify-between text-xs font-medium text-slate-500 hover:text-[#003B6D] transition-colors cursor-pointer"
+                          className="w-full flex items-center justify-between text-[11px] sm:text-xs font-medium text-slate-500 hover:text-[#003B6D] transition-colors cursor-pointer"
                         >
                           <span className="inline-flex items-center gap-1.5">
                             <FlaskConical className="h-3.5 w-3.5 text-slate-400" />

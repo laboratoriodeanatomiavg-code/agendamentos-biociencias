@@ -142,11 +142,11 @@ export function ClassCard({
         borderLeftWidth: '4px',
         borderLeftStyle: 'solid',
       }}
-      className={`group relative flex flex-col gap-1 rounded-lg border border-l-4 ${statusConfig.border} ${statusConfig.bg} ${statusConfig.textColor} ${activeLabColor.borderLeft} !border-l-4 ${activeLabColor.borderLeft ? `!${activeLabColor.borderLeft}` : ''} p-2.5 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 print-break-inside-avoid shadow-2xs`}
+      className={`group relative flex flex-col gap-0.5 sm:gap-1 rounded-lg border border-l-4 ${statusConfig.border} ${statusConfig.bg} ${statusConfig.textColor} ${activeLabColor.borderLeft} !border-l-4 ${activeLabColor.borderLeft ? `!${activeLabColor.borderLeft}` : ''} p-2 sm:p-2.5 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 print-break-inside-avoid shadow-2xs`}
     >
       {/* Linha 1: Nome do Professor (em negrito, destaque) + Ícone do cronograma no canto superior direito */}
       <div className="flex items-start justify-between gap-1.5">
-        <p className={`text-xs font-bold ${statusConfig.textMain} ${isCanceled ? 'line-through opacity-85' : ''} leading-snug break-words`}>
+        <p className={`text-[11px] sm:text-xs font-bold ${statusConfig.textMain} ${isCanceled ? 'line-through opacity-85' : ''} leading-snug break-words`}>
           {displayProfessor}
         </p>
 
@@ -209,39 +209,39 @@ export function ClassCard({
 
       {/* Linha 2: Conteúdo da Aula (booking.tema || booking.aula), em negrito e maior destaque */}
       {displayTheme ? (
-        <p className={`text-[13px] font-extrabold ${statusConfig.textMain} ${statusConfig.themeLineThrough} leading-snug break-words`}>
+        <p className={`text-xs sm:text-[13px] font-extrabold ${statusConfig.textMain} ${statusConfig.themeLineThrough} leading-snug break-words`}>
           {displayTheme}
         </p>
       ) : (
-        <p className={`text-xs font-medium italic opacity-75 ${statusConfig.textMain} ${statusConfig.themeLineThrough} leading-snug break-words`}>
+        <p className={`text-[11px] sm:text-xs font-medium italic opacity-75 ${statusConfig.textMain} ${statusConfig.themeLineThrough} leading-snug break-words`}>
           Tema não informado
         </p>
       )}
 
       {/* Linha 3: Curso (booking.curso), em texto menor */}
       {displayCurso && (
-        <p className={`text-[11px] ${statusConfig.textSecondary} ${isCanceled ? 'line-through opacity-75' : ''} leading-snug break-words`} title={`Curso: ${displayCurso}`}>
+        <p className={`text-[10px] sm:text-[11px] ${statusConfig.textSecondary} ${isCanceled ? 'line-through opacity-75' : ''} leading-snug break-words`} title={`Curso: ${displayCurso}`}>
           {displayCurso}
         </p>
       )}
 
       {/* Linha 4: Disciplina (booking.disciplina), em texto menor */}
       {displayDisciplina && (
-        <p className={`text-[11px] ${statusConfig.textSecondary} ${isCanceled ? 'line-through opacity-75' : ''} leading-snug break-words`} title={`Disciplina: ${displayDisciplina}`}>
+        <p className={`text-[10px] sm:text-[11px] ${statusConfig.textSecondary} ${isCanceled ? 'line-through opacity-75' : ''} leading-snug break-words`} title={`Disciplina: ${displayDisciplina}`}>
           {displayDisciplina}
         </p>
       )}
 
       {/* Linha 5: Turma (booking.turma), em texto menor */}
       {displayTurma && (
-        <p className={`text-[11px] ${statusConfig.textSecondary} ${isCanceled ? 'line-through opacity-75' : ''} leading-snug break-words`} title={`Turma: ${displayTurma}`}>
+        <p className={`text-[10px] sm:text-[11px] ${statusConfig.textSecondary} ${isCanceled ? 'line-through opacity-75' : ''} leading-snug break-words`} title={`Turma: ${displayTurma}`}>
           {displayTurma}
         </p>
       )}
 
       {/* Rodapé: Quantidade de alunos, materiais e botões diretos de status */}
-      <div className={`mt-1 flex items-center justify-between gap-2 border-t ${statusConfig.border} pt-1.5`}>
-        <div className={`flex items-center gap-2 text-[11px] ${statusConfig.textSecondary} tabular-nums`}>
+      <div className={`mt-0.5 sm:mt-1 flex items-center justify-between gap-2 border-t ${statusConfig.border} pt-1 sm:pt-1.5`}>
+        <div className={`flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] ${statusConfig.textSecondary} tabular-nums`}>
           {booking.qtd_alunos > 0 && (
             <span className="inline-flex items-center gap-0.5 font-medium">
               <Users className="h-3 w-3" />

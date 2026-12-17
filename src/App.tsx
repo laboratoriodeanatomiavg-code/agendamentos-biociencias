@@ -514,10 +514,10 @@ function LabSchedulerWorkspace() {
       {/* Cabeçalho principal responsivo (Mobile e PC) com Azul Institucional UNINOVE */}
       <header className="no-print sticky top-0 z-30 border-b border-[#254B82] bg-[#1F4E79] text-white w-full max-w-full">
         {/* Linha 1: Identidade, Visão (Dashboard/Grade) e Ações Rápidas */}
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 px-3.5 sm:px-6 py-2.5 w-full min-w-0">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-6 py-1.5 sm:py-2.5 w-full min-w-0">
           {/* Esquerda: Identidade (com truncamento fluido para nunca forçar largura) */}
-          <div className="flex items-center gap-2.5 min-w-0 flex-1 sm:flex-initial">
-            <div className="flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg bg-white overflow-hidden p-0.5 shadow-2xs">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 sm:flex-initial">
+            <div className="flex h-7 w-7 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg bg-white overflow-hidden p-0.5 shadow-2xs">
               <img
                 src="/human-body-with-cells-blue-tones.jpg"
                 alt="Laboratórios de Saúde"
@@ -525,7 +525,7 @@ function LabSchedulerWorkspace() {
               />
             </div>
             <div className="min-w-0 truncate">
-              <h1 className="text-xs sm:text-sm font-bold text-white leading-tight truncate">
+              <h1 className="text-[11px] sm:text-sm font-bold text-white leading-tight truncate">
                 Laboratórios de Saúde · UNINOVE
               </h1>
               <div className="flex items-center gap-2">
@@ -588,14 +588,14 @@ function LabSchedulerWorkspace() {
           </div>
 
           {/* Direita: Ações, Status, Presença e Menu */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <div className="flex items-center gap-1 sm:gap-2 shrink-0">
             {/* Alternância Dashboard / Grade / Cadastros no Mobile */}
             <div className="inline-flex md:hidden rounded-lg border border-white/20 bg-white/10 p-0.5">
               <button
                 type="button"
                 onClick={() => setWorkspaceView('dashboard')}
                 title="Visão Dashboard"
-                className={`flex h-7 w-7 items-center justify-center rounded transition-colors ${
+                className={`flex h-6 w-6 items-center justify-center rounded transition-colors ${
                   workspaceView === 'dashboard'
                     ? 'bg-white text-[#003B6D] shadow-2xs'
                     : 'text-white hover:bg-white/10'
@@ -607,7 +607,7 @@ function LabSchedulerWorkspace() {
                 type="button"
                 onClick={() => setWorkspaceView('grid')}
                 title="Visão Grade"
-                className={`flex h-7 w-7 items-center justify-center rounded transition-colors ${
+                className={`flex h-6 w-6 items-center justify-center rounded transition-colors ${
                   workspaceView === 'grid'
                     ? 'bg-white text-[#003B6D] shadow-2xs'
                     : 'text-white hover:bg-white/10'
@@ -620,7 +620,7 @@ function LabSchedulerWorkspace() {
                   type="button"
                   onClick={() => setWorkspaceView('cadastros')}
                   title="Cadastros e Estrutura"
-                  className={`flex h-7 w-7 items-center justify-center rounded transition-colors ${
+                  className={`flex h-6 w-6 items-center justify-center rounded transition-colors ${
                     workspaceView === 'cadastros'
                       ? 'bg-white text-[#003B6D] shadow-2xs'
                       : 'text-white hover:bg-white/10'
@@ -1049,9 +1049,9 @@ function LabSchedulerWorkspace() {
         </div>
 
         {/* Linha 2: Navegador de Data e Modo Dia/Semana */}
-        <div className="border-t border-white/15 bg-[#002f56]/60 px-3.5 sm:px-6 py-1.5 w-full">
-          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-2 min-w-0">
-            <div className="flex items-center gap-2 min-w-0">
+        <div className="border-t border-white/15 bg-[#002f56]/60 px-2.5 sm:px-6 py-1 sm:py-1.5 w-full">
+          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-1.5 sm:gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
               <div className="relative flex items-center rounded-lg border border-white/20 bg-white/10 p-0.5 shadow-2xs min-w-0">
                 <button
                   type="button"
@@ -1059,7 +1059,7 @@ function LabSchedulerWorkspace() {
                     setSelectedDate((d) => addDaysISO(d, viewMode === 'week' ? -7 : -1))
                   }
                   aria-label="Dia ou semana anterior"
-                  className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded text-white hover:bg-white/20 transition-colors shrink-0"
+                  className="flex h-6 w-6 sm:h-8 sm:w-8 items-center justify-center rounded text-white hover:bg-white/20 transition-colors shrink-0"
                 >
                   <ChevronLeft className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </button>
@@ -1067,9 +1067,9 @@ function LabSchedulerWorkspace() {
                 <button
                   type="button"
                   onClick={() => setCalendarOpen((v) => !v)}
-                  className="flex h-7 sm:h-8 items-center gap-1.5 rounded px-2 sm:px-2.5 text-xs sm:text-sm font-bold text-white hover:bg-white/25 whitespace-nowrap tabular-nums transition-colors min-w-0"
+                  className="flex h-6 sm:h-8 items-center gap-1 sm:gap-1.5 rounded px-1.5 sm:px-2.5 text-[11px] sm:text-sm font-bold text-white hover:bg-white/25 whitespace-nowrap tabular-nums transition-colors min-w-0"
                 >
-                  <Calendar className="h-3.5 w-3.5 text-white/85 shrink-0" />
+                  <Calendar className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-white/85 shrink-0" />
                   <span className="hidden sm:inline">{formatDateLongPT(selectedDate)}</span>
                   <span className="sm:hidden">{formatDateShortPT(selectedDate)}</span>
                   <ChevronDown className="h-3 w-3 text-white/70 shrink-0" />
@@ -1081,7 +1081,7 @@ function LabSchedulerWorkspace() {
                     setSelectedDate((d) => addDaysISO(d, viewMode === 'week' ? 7 : 1))
                   }
                   aria-label="Próximo dia ou semana"
-                  className="flex h-7 w-7 sm:h-8 sm:w-8 items-center justify-center rounded text-white hover:bg-white/20 transition-colors shrink-0"
+                  className="flex h-6 w-6 sm:h-8 sm:w-8 items-center justify-center rounded text-white hover:bg-white/20 transition-colors shrink-0"
                 >
                   <ChevronRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
                 </button>
@@ -1105,10 +1105,10 @@ function LabSchedulerWorkspace() {
 
               {/* Relógio Digital */}
               <div
-                className="inline-flex h-7 sm:h-8 items-center gap-1.5 rounded-lg border border-white/20 bg-white/10 px-2 sm:px-2.5 text-xs font-semibold text-white/90 shadow-2xs tabular-nums select-none shrink-0"
+                className="inline-flex h-6 sm:h-8 items-center gap-1 sm:gap-1.5 rounded-lg border border-white/20 bg-white/10 px-1.5 sm:px-2.5 text-[11px] sm:text-xs font-semibold text-white/90 shadow-2xs tabular-nums select-none shrink-0"
                 title="Hora atual (atualizada a cada minuto)"
               >
-                <Clock className="h-3.5 w-3.5 text-white/75" />
+                <Clock className="h-3 w-3 sm:h-3.5 sm:w-3.5 text-white/75" />
                 <span>{currentTime}</span>
               </div>
             </div>
@@ -1118,7 +1118,7 @@ function LabSchedulerWorkspace() {
                 <button
                   type="button"
                   onClick={() => setViewMode('day')}
-                  className={`h-7 sm:h-8 rounded px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`h-6 sm:h-8 rounded px-2 sm:px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
                     viewMode === 'day'
                       ? 'bg-white text-[#003B6D]'
                       : 'text-white hover:bg-white/20'
@@ -1129,7 +1129,7 @@ function LabSchedulerWorkspace() {
                 <button
                   type="button"
                   onClick={() => setViewMode('week')}
-                  className={`h-7 sm:h-8 rounded px-2.5 text-xs font-semibold whitespace-nowrap transition-colors ${
+                  className={`h-6 sm:h-8 rounded px-2 sm:px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
                     viewMode === 'week'
                       ? 'bg-white text-[#003B6D]'
                       : 'text-white hover:bg-white/20'
@@ -1144,8 +1144,8 @@ function LabSchedulerWorkspace() {
 
         {/* Linha 3: Filtros da Grade */}
         {workspaceView === 'grid' && (
-          <div className="border-t border-white/15 bg-[#002f56]/80 px-3.5 sm:px-6 py-2 w-full max-w-full overflow-hidden">
-            <div className="mx-auto flex max-w-[1600px] flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 min-w-0">
+          <div className="border-t border-white/15 bg-[#002f56]/80 px-2.5 sm:px-6 py-1.5 sm:py-2 w-full max-w-full overflow-hidden">
+            <div className="mx-auto flex max-w-[1600px] flex-col lg:flex-row lg:items-center lg:justify-between gap-2 sm:gap-2.5 min-w-0">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 w-full min-w-0">
                 <button
                   ref={(el) => (sectorButtonRefs.current['all'] = el)}
@@ -1154,7 +1154,7 @@ function LabSchedulerWorkspace() {
                     setSelectedSectorId('all');
                     setSelectedCategoryId('all');
                   }}
-                  className={`h-8 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors scroll-mx-3 ${
+                  className={`h-7 sm:h-8 rounded-lg border px-2 sm:px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors scroll-mx-3 ${
                     selectedSectorId === 'all'
                       ? 'border-white bg-white text-[#003B6D] animate-pulse shadow-md'
                       : 'border-white/20 bg-transparent text-white hover:bg-white/10'
@@ -1176,7 +1176,7 @@ function LabSchedulerWorkspace() {
                         setSelectedSectorId(sector.id);
                         setSelectedCategoryId('all');
                       }}
-                      className={`h-8 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap shrink-0 transition-colors scroll-mx-3 ${
+                      className={`h-7 sm:h-8 inline-flex items-center gap-1.5 rounded-lg border px-2 sm:px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors scroll-mx-3 ${
                         active
                           ? `border-white bg-white ${textClass} animate-pulse shadow-md`
                           : 'border-white/20 bg-transparent text-white hover:bg-white/10'
@@ -1249,9 +1249,9 @@ function LabSchedulerWorkspace() {
       />
 
       {/* Área principal */}
-      <main className="no-print mx-auto w-full max-w-[1600px] flex-1 px-3.5 py-4 sm:px-6 sm:py-6 space-y-3">
+      <main className="no-print mx-auto w-full max-w-[1600px] flex-1 px-2 py-2 sm:px-6 sm:py-6 space-y-2 sm:space-y-3">
         {latestBooking && latestBooking.updated_by && latestBooking.updated_at && (
-          <div className="no-print text-xs text-slate-500 font-medium">
+          <div className="no-print px-1 sm:px-0 text-[11px] sm:text-xs text-slate-500 font-medium truncate">
             Última alteração na agenda: {latestBooking.updated_by} · {formatFullDateTime(latestBooking.updated_at)}
           </div>
         )}
