@@ -23,6 +23,7 @@ import {
   type HybridImportStats,
 } from '../utils/hybridScheduleParser';
 import { useToast } from './ToastProvider';
+import { SearchableSelect } from './SearchableSelect';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
 
@@ -1143,17 +1144,16 @@ export function ImportScheduleModal({
                   <label className="block text-xs font-semibold text-slate-700">
                     Setor de destino
                   </label>
-                  <select
-                    value={sectorId}
-                    onChange={(e) => setSectorId(e.target.value)}
-                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
-                  >
-                    {sectors.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.nome}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="mt-1">
+                    <SearchableSelect
+                      size="lg"
+                      ariaLabel="Setor de destino"
+                      value={sectorId}
+                      onChange={setSectorId}
+                      options={sectors.map((s) => ({ value: s.id, label: s.nome }))}
+                      placeholder="Selecione o setor..."
+                    />
+                  </div>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
@@ -1546,33 +1546,31 @@ export function ImportScheduleModal({
                               className="min-h-[36px] rounded border border-slate-300 px-2 font-mono text-xs"
                             />
                           </td>
-                          <td className="p-2">
-                            <select
+                          <td className="p-2 min-w-[160px]">
+                            <SearchableSelect
+                              size="sm"
+                              ariaLabel="Horário"
                               value={r.time_slot_id}
-                              onChange={(e) =>
-                                updateRow(r.localId, { time_slot_id: e.target.value })
-                              }
-                              className="min-h-[36px] rounded border border-slate-300 bg-white px-2 text-xs"
-                            >
-                              {timeSlots.map((t) => (
-                                <option key={t.id} value={t.id}>
-                                  {t.shift} · {t.rotulo}
-                                </option>
-                              ))}
-                            </select>
+                              onChange={(val) => updateRow(r.localId, { time_slot_id: val })}
+                              options={timeSlots.map((t) => ({
+                                value: t.id,
+                                label: `${t.shift} · ${t.rotulo}`,
+                              }))}
+                              placeholder="Horário..."
+                            />
                           </td>
-                          <td className="p-2">
-                            <select
+                          <td className="p-2 min-w-[170px]">
+                            <SearchableSelect
+                              size="sm"
+                              ariaLabel="Laboratório"
                               value={r.lab_id}
-                              onChange={(e) => updateRow(r.localId, { lab_id: e.target.value })}
-                              className="min-h-[36px] rounded border border-slate-300 bg-white px-2 text-xs"
-                            >
-                              {sectorLabs.map((l) => (
-                                <option key={l.id} value={l.id}>
-                                  {l.nome}
-                                </option>
-                              ))}
-                            </select>
+                              onChange={(val) => updateRow(r.localId, { lab_id: val })}
+                              options={sectorLabs.map((l) => ({
+                                value: l.id,
+                                label: l.nome,
+                              }))}
+                              placeholder="Laboratório..."
+                            />
                           </td>
                           <td className="p-2">
                             <input

@@ -28,6 +28,7 @@ import type {
 import { BOOKING_STATUS_OPTIONS } from '../utils/colorPalette';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useToast } from './ToastProvider';
+import { SearchableSelect } from './SearchableSelect';
 import { supabase } from '../lib/supabase';
 
 function formatFullDateTime(isoString?: string | null): string {
@@ -184,10 +185,15 @@ export function BookingModal({
   const [historyItems, setHistoryItems] = useState<any[]>([]);
 
   const [localCatalogItems, setLocalCatalogItems] = useState<CatalogItem[]>(catalogItems);
+  const [localCourses, setLocalCourses] = useState<Course[]>(courses);
 
   useEffect(() => {
     setLocalCatalogItems(catalogItems);
   }, [catalogItems]);
+
+  useEffect(() => {
+    setLocalCourses(courses);
+  }, [courses]);
 
   const handleToggleHistory = async () => {
     if (!historyOpen) {
@@ -238,12 +244,22 @@ export function BookingModal({
     // Recarregar opções do Supabase sempre que o modal for aberto
     async function fetchFreshCatalog() {
       try {
-        const { data: catData, error } = await supabase
-          .from('catalog_items')
-          .select('*')
-          .order('valor', { ascending: true });
-        if (!error && catData) {
-          setLocalCatalogItems(catData as CatalogItem[]);
+        if (!supabase) return;
+        const [catRes, coursesRes] = await Promise.all([
+          supabase
+            .from('catalog_items')
+            .select('*')
+            .order('valor', { ascending: true }),
+          supabase
+            .from('courses')
+            .select('*')
+            .order('name', { ascending: true }),
+        ]);
+        if (!catRes.error && catRes.data) {
+          setLocalCatalogItems(catRes.data as CatalogItem[]);
+        }
+        if (!coursesRes.error && coursesRes.data) {
+          setLocalCourses(coursesRes.data as Course[]);
         }
       } catch {
         // Fallback to prop
@@ -417,11 +433,27 @@ export function BookingModal({
       .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
   }, [disciplines, activeSectorId]);
   const courseOptions = useMemo(() => {
-    const set = new Set<string>();
-    courses.forEach((c) => set.add(c.name));
-    getOptionsFor('curso').forEach((v) => set.add(v));
-    return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-  }, [courses, localCatalogItems, activeSectorId]);
+    const byKey = new Map<string, string>();
+    localCourses.forEach((c) => {
+      const name = c.name?.trim();
+      if (name) {
+        const key = name.toLocaleLowerCase('pt-BR');
+        if (!byKey.has(key)) byKey.set(key, name);
+      }
+    });
+    localCatalogItems
+      .filter((i) => i.tipo === 'curso')
+      .forEach((i) => {
+        const val = i.valor?.trim();
+        if (val) {
+          const key = val.toLocaleLowerCase('pt-BR');
+          if (!byKey.has(key)) byKey.set(key, val);
+        }
+      });
+    return Array.from(byKey.values()).sort((a, b) =>
+      a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })
+    );
+  }, [localCourses, localCatalogItems]);
 
   const turmaOptions = useMemo(() => {
     const set = new Set<string>();
@@ -443,7 +475,7 @@ export function BookingModal({
     localCatalogItems
       .filter(
         (i) =>
-          (i.tipo === 'conteudo' || i.tipo === 'tema') &&
+          (i.tipo === 'conteudo' || (i.tipo as string) === 'tema') &&
           (!activeSectorId || !i.sector_id || i.sector_id === activeSectorId)
       )
       .forEach((i) => set.add(i.valor));
@@ -553,7 +585,11 @@ export function BookingModal({
   const handleQuickAdd = async (tipo: CatalogItemType, value: string) => {
     if (!value.trim()) return;
     try {
-      await onQuickAddCatalog(tipo, activeSectorId, value.trim());
+      await onQuickAddCatalog(
+        tipo,
+        tipo === 'curso' ? null : (activeSectorId ?? null),
+        value.trim()
+      );
       showToast('success', 'Item adicionado aos cadastros', value.trim());
     } catch (err) {
       showToast('error', 'Não foi possível cadastrar', err instanceof Error ? err.message : '');
@@ -679,77 +715,52 @@ export function BookingModal({
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700">Turno / Horário</label>
-              <select
-                required
-                disabled={!canEdit}
-                value={timeSlotId}
-                onChange={(e) => setTimeSlotId(e.target.value)}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-              >
-                {timeSlots.map((slot) => (
-                  <option key={slot.id} value={slot.id}>
-                    {slot.shift.toUpperCase()} — {slot.rotulo}
-                  </option>
-                ))}
-              </select>
+              <div className="mt-1">
+                <SearchableSelect
+                  required
+                  disabled={!canEdit}
+                  value={timeSlotId}
+                  onChange={setTimeSlotId}
+                  options={timeSlots.map((slot) => ({ value: slot.id, label: `${slot.shift.toUpperCase()} — ${slot.rotulo}` }))}
+                  placeholder="Selecione o horário..."
+                />
+              </div>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700">Setor</label>
-              <select
-                disabled={!canEdit}
-                value={bookingSectorId}
-                onChange={(e) => handleSectorChange(e.target.value)}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50 font-medium"
-              >
-                <option value="all">Todos os Setores (Todos os Labs)</option>
-                {sectors.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nome}
-                  </option>
-                ))}
-              </select>
+              <div className="mt-1">
+                <SearchableSelect
+                  disabled={!canEdit}
+                  value={bookingSectorId}
+                  onChange={handleSectorChange}
+                  options={[{ value: 'all', label: 'Todos os Setores (Todos os Labs)' }, ...sectors.map((s) => ({ value: s.id, label: s.nome }))]}
+                  placeholder="Todos os Setores"
+                />
+              </div>
             </div>
             <div>
               <label className="block text-xs font-semibold text-slate-700">Laboratório</label>
-              <select
-                required
-                disabled={!canEdit}
-                value={labId}
-                onChange={(e) => handleLabChange(e.target.value)}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50 font-medium"
-              >
-                <option value="">Selecione o laboratório...</option>
-                {bookingSectorId === 'all' ? (
-                  labsBySector.map((group) => (
-                    <optgroup key={group.sector.id} label={`Setor: ${group.sector.nome}`}>
-                      {group.labs.map((lab) => {
-                        const cat = categoryById.get(lab.category_id);
-                        return (
-                          <option key={lab.id} value={lab.id}>
-                            {lab.nome} {cat?.nome ? `(${cat.nome})` : ''}
-                          </option>
-                        );
-                      })}
-                    </optgroup>
-                  ))
-                ) : availableLabs.length === 0 ? (
-                  <option value="" disabled>
-                    Nenhum laboratório cadastrado neste setor
-                  </option>
-                ) : (
-                  availableLabs.map((lab) => {
+              <div className="mt-1">
+                <SearchableSelect
+                  required
+                  disabled={!canEdit}
+                  value={labId}
+                  onChange={handleLabChange}
+                  options={(bookingSectorId === 'all' ? labs : availableLabs).map((lab) => {
                     const cat = categoryById.get(lab.category_id);
-                    return (
-                      <option key={lab.id} value={lab.id}>
-                        {lab.nome} {cat?.nome ? `(${cat.nome})` : ''}
-                      </option>
-                    );
-                  })
-                )}
-              </select>
+                    const sec = sectors.find((s) => s.id === cat?.sector_id);
+                    return {
+                      value: lab.id,
+                      label: lab.nome,
+                      sublabel: [sec?.nome, cat?.nome].filter(Boolean).join(' · ') || lab.andar || '',
+                    };
+                  })}
+                  placeholder="Selecione o laboratório..."
+                />
+              </div>
             </div>
           </div>
 
@@ -761,25 +772,21 @@ export function BookingModal({
                   <button
                     type="button"
                     onClick={() => void handleQuickAdd('professor', professor)}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
                   >
                     <Plus className="h-3 w-3" /> Salvar no catálogo
                   </button>
                 )}
               </div>
-              <select
-                disabled={!canEdit}
-                value={professor}
-                onChange={(e) => setProfessor(e.target.value)}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-              >
-                <option value="">Selecione o professor...</option>
-                {professorOptions.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+              <div className="mt-1">
+                <SearchableSelect
+                  disabled={!canEdit}
+                  value={professor}
+                  onChange={setProfessor}
+                  options={[{ value: '', label: 'Selecione o professor...' }, ...professorOptions.map((opt) => ({ value: opt, label: opt }))]}
+                  placeholder="Selecione o professor..."
+                />
+              </div>
             </div>
 
             <div>
@@ -789,25 +796,21 @@ export function BookingModal({
                   <button
                     type="button"
                     onClick={() => void handleQuickAdd('curso', curso)}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
                   >
                     <Plus className="h-3 w-3" /> Salvar curso
                   </button>
                 )}
               </div>
-              <select
-                disabled={!canEdit}
-                value={curso}
-                onChange={(e) => setCurso(e.target.value)}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-              >
-                <option value="">Selecione o curso...</option>
-                {courseOptions.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+              <div className="mt-1">
+                <SearchableSelect
+                  disabled={!canEdit}
+                  value={curso}
+                  onChange={setCurso}
+                  options={[{ value: '', label: 'Selecione o curso...' }, ...courseOptions.map((opt) => ({ value: opt, label: opt }))]}
+                  placeholder="Selecione o curso..."
+                />
+              </div>
             </div>
           </div>
 
@@ -819,25 +822,21 @@ export function BookingModal({
                   <button
                     type="button"
                     onClick={() => void handleQuickAdd('disciplina', disciplina)}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
                   >
                     <Plus className="h-3 w-3" /> Salvar no catálogo
                   </button>
                 )}
               </div>
-              <select
-                disabled={!canEdit}
-                value={disciplina}
-                onChange={(e) => setDisciplina(e.target.value)}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-              >
-                <option value="">Selecione a disciplina...</option>
-                {disciplineOptions.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+              <div className="mt-1">
+                <SearchableSelect
+                  disabled={!canEdit}
+                  value={disciplina}
+                  onChange={setDisciplina}
+                  options={[{ value: '', label: 'Selecione a disciplina...' }, ...disciplineOptions.map((opt) => ({ value: opt, label: opt }))]}
+                  placeholder="Selecione a disciplina..."
+                />
+              </div>
             </div>
 
             <div>
@@ -847,25 +846,21 @@ export function BookingModal({
                   <button
                     type="button"
                     onClick={() => void handleQuickAdd('turma', turma)}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
                   >
                     <Plus className="h-3 w-3" /> Salvar
                   </button>
                 )}
               </div>
-              <select
-                disabled={!canEdit}
-                value={turma}
-                onChange={(e) => setTurma(e.target.value)}
-                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-              >
-                <option value="">Selecione a turma...</option>
-                {turmaOptions.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
+              <div className="mt-1">
+                <SearchableSelect
+                  disabled={!canEdit}
+                  value={turma}
+                  onChange={setTurma}
+                  options={[{ value: '', label: 'Selecione a turma...' }, ...turmaOptions.map((opt) => ({ value: opt, label: opt }))]}
+                  placeholder="Selecione a turma..."
+                />
+              </div>
             </div>
           </div>
 
@@ -878,43 +873,36 @@ export function BookingModal({
                 <button
                   type="button"
                   onClick={() => void handleQuickAdd('conteudo', tema)}
-                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline"
+                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
                 >
                   <Plus className="h-3 w-3" /> Salvar conteúdo
                 </button>
               )}
             </div>
-            <select
-              disabled={!canEdit}
-              value={tema}
-              onChange={(e) => setTema(e.target.value)}
-              className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-            >
-              <option value="">Selecione o tema / conteúdo...</option>
-              {themeOptions.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
+            <div className="mt-1">
+              <SearchableSelect
+                disabled={!canEdit}
+                value={tema}
+                onChange={setTema}
+                options={[{ value: '', label: 'Selecione o tema / conteúdo...' }, ...themeOptions.map((opt) => ({ value: opt, label: opt }))]}
+                placeholder="Selecione o tema / conteúdo..."
+              />
+            </div>
           </div>
 
           <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">Status</label>
-                  <select
-                    disabled={!canEdit}
-                    value={status}
-                    onChange={(e) => setStatus(e.target.value as BookingStatus)}
-                    className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-                  >
-                    {BOOKING_STATUS_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="mt-1">
+                    <SearchableSelect
+                      disabled={!canEdit}
+                      value={status}
+                      onChange={(val) => setStatus(val as BookingStatus)}
+                      options={BOOKING_STATUS_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
+                      placeholder="Status"
+                    />
+                  </div>
                 </div>
 
                 <div>
@@ -933,19 +921,15 @@ export function BookingModal({
                   <label className="block text-xs font-semibold text-slate-700">
                     Cronograma Vinculado
                   </label>
-                  <select
-                    disabled={!canEdit}
-                    value={cronogramaId}
-                    onChange={(e) => setCronogramaId(e.target.value)}
-                    className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-sm disabled:bg-slate-50"
-                  >
-                    <option value="">Nenhum</option>
-                    {cronogramas.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.titulo}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="mt-1">
+                    <SearchableSelect
+                      disabled={!canEdit}
+                      value={cronogramaId}
+                      onChange={setCronogramaId}
+                      options={[{ value: '', label: 'Nenhum' }, ...cronogramas.map((c) => ({ value: c.id, label: c.titulo }))]}
+                      placeholder="Nenhum"
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -1028,7 +1012,6 @@ export function BookingModal({
               </div>
             </div>
           )}
-
           </div>
 
           <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-6">

@@ -23,6 +23,7 @@ import { addDaysISO, formatDateLongPT, formatDateShortPT, getTodayISO } from '..
 import { exportCategoryOccupancyPDF } from '../utils/pdfExport';
 import { useToast } from './ToastProvider';
 import { CategoryReportModal } from './CategoryReportModal';
+import { SearchableSelect } from './SearchableSelect';
 
 interface DashboardViewProps {
   selectedDate: string;
@@ -1397,19 +1398,17 @@ export function DashboardView({
                   <Layers className="h-4 w-4 text-[#003B6D]" />
                   <span>Filtro de Setor</span>
                 </label>
-                <select
+                <SearchableSelect
                   id="export-sector-select"
+                  ariaLabel="Filtro de Setor"
                   value={reportSector}
-                  onChange={(e) => setReportSector(e.target.value)}
-                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-xs font-semibold text-slate-800 shadow-2xs focus:border-[#003B6D] focus:ring-1 focus:ring-[#003B6D]"
-                >
-                  <option value="all">Todos os Setores (Geral)</option>
-                  {sectors.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.nome}
-                    </option>
-                  ))}
-                </select>
+                  onChange={setReportSector}
+                  options={[
+                    { value: 'all', label: 'Todos os Setores (Geral)' },
+                    ...sectors.map((s) => ({ value: s.id, label: s.nome })),
+                  ]}
+                  placeholder="Todos os Setores (Geral)"
+                />
               </div>
 
               {/* Pré-visualização da Tabela / Aulas filtradas */}

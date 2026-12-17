@@ -5,6 +5,7 @@ import { supabase } from '../lib/supabase';
 import { ROLE_LABELS, type AppRole, type AuditLogEntry } from '../types';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useToast } from './ToastProvider';
+import { SearchableSelect } from './SearchableSelect';
 
 interface AuditLogModalProps {
   open: boolean;
@@ -171,17 +172,20 @@ export function AuditLogModal({ open, isAdmin: isAdminProp, onClose }: AuditLogM
             </div>
 
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <select
-                value={actionFilter}
-                onChange={(e) => setActionFilter(e.target.value)}
-                aria-label="Filtrar ações de auditoria"
-                className="min-h-[38px] flex-1 sm:flex-none rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-medium text-slate-800 focus:border-[#003B6D] focus:outline-none"
-              >
-                <option value="all">Todas as ações</option>
-                <option value="INSERT">Criações (INSERT)</option>
-                <option value="UPDATE">Alterações (UPDATE)</option>
-                <option value="DELETE">Exclusões (DELETE)</option>
-              </select>
+              <div className="flex-1 sm:flex-none sm:w-52">
+                <SearchableSelect
+                  ariaLabel="Filtrar ações de auditoria"
+                  value={actionFilter}
+                  onChange={setActionFilter}
+                  options={[
+                    { value: 'all', label: 'Todas as ações' },
+                    { value: 'INSERT', label: 'Criações (INSERT)' },
+                    { value: 'UPDATE', label: 'Alterações (UPDATE)' },
+                    { value: 'DELETE', label: 'Exclusões (DELETE)' },
+                  ]}
+                  placeholder="Todas as ações"
+                />
+              </div>
               <button
                 type="button"
                 onClick={() => void fetchAudit()}

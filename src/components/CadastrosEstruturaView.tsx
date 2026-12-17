@@ -15,13 +15,13 @@ import {
   Clock,
   X,
   FileText,
-  Calendar,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import type { LabCategory, Sector, Lab, Professor, Discipline, Turma, Course, PeriodItem, CatalogItem, CatalogItemType } from '../types';
+import type { LabCategory, Sector, Lab, Professor, Discipline, Turma, Course, CatalogItem, CatalogItemType } from '../types';
 import { useToast } from './ToastProvider';
 import { getColorTheme, getLabFixedColor } from '../utils/colorPalette';
 import { UserManagementPanel } from './UserManagementPanel';
+import { SearchableSelect } from './SearchableSelect';
 
 interface CadastrosEstruturaViewProps {
   sectors: Sector[];
@@ -31,7 +31,6 @@ interface CadastrosEstruturaViewProps {
   disciplines: Discipline[];
   turmas: Turma[];
   courses: Course[];
-  periods: PeriodItem[];
   catalogItems: CatalogItem[];
   actorName: string;
   isAdmin: boolean;
@@ -46,13 +45,11 @@ interface CadastrosEstruturaViewProps {
   onDeleteTurma: (id: string) => Promise<void>;
   onSaveCourse: (input: { name: string }, existingId?: string) => Promise<Course>;
   onDeleteCourse: (id: string) => Promise<void>;
-  onSavePeriod: (input: { name: string }, existingId?: string) => Promise<PeriodItem>;
-  onDeletePeriod: (id: string) => Promise<void>;
   onAddCatalogItem: (tipo: CatalogItemType, sectorId: string | null, valor: string) => Promise<CatalogItem>;
   onDeleteCatalogItem: (id: string) => Promise<void>;
 }
 
-export type SectionKey = 'sectors' | 'categories' | 'labs' | 'professors' | 'disciplines' | 'turmas' | 'temas' | 'cursos' | 'periods' | 'users';
+export type SectionKey = 'sectors' | 'categories' | 'labs' | 'professors' | 'disciplines' | 'turmas' | 'temas' | 'cursos' | 'users';
 
 export function CadastrosEstruturaView({
   sectors,
@@ -62,7 +59,6 @@ export function CadastrosEstruturaView({
   disciplines,
   turmas,
   courses,
-  periods,
   catalogItems,
   actorName,
   isAdmin,
@@ -77,8 +73,6 @@ export function CadastrosEstruturaView({
   onDeleteTurma,
   onSaveCourse,
   onDeleteCourse,
-  onSavePeriod,
-  onDeletePeriod,
   onAddCatalogItem,
   onDeleteCatalogItem,
 }: CadastrosEstruturaViewProps) {
@@ -128,11 +122,6 @@ export function CadastrosEstruturaView({
   const [editingCourseId, setEditingCourseId] = useState<string | null>(null);
   const [savingCourse, setSavingCourse] = useState(false);
 
-  // Períodos state
-  const [periodName, setPeriodName] = useState('');
-  const [editingPeriodId, setEditingPeriodId] = useState<string | null>(null);
-  const [savingPeriod, setSavingPeriod] = useState(false);
-
   // Temas / Conteúdo da Aula state
   const [themeName, setThemeName] = useState('');
   const [themeSectorId, setThemeSectorId] = useState<string>('');
@@ -140,7 +129,7 @@ export function CadastrosEstruturaView({
 
   // Deletion confirm state
   const [deleteTarget, setDeleteTarget] = useState<{
-    type: 'sector' | 'category' | 'lab' | 'professor' | 'discipline' | 'turma' | 'course' | 'period' | 'catalog';
+    type: 'sector' | 'category' | 'lab' | 'professor' | 'discipline' | 'turma' | 'course' | 'catalog';
     id: string;
     name: string;
   } | null>(null);
@@ -302,31 +291,13 @@ export function CadastrosEstruturaView({
     }
   };
 
-  // --- PERÍODOS ---
-  const handleSavePeriodSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!periodName.trim()) return;
-    setSavingPeriod(true);
-    try {
-      await onSavePeriod({ name: periodName.trim() }, editingPeriodId || undefined);
-      showToast('success', editingPeriodId ? 'Período atualizado' : 'Período cadastrado');
-      setPeriodName('');
-      setEditingPeriodId(null);
-      await onRefreshAll();
-    } catch (err) {
-      showToast('error', 'Erro ao salvar período', err instanceof Error ? err.message : '');
-    } finally {
-      setSavingPeriod(false);
-    }
-  };
-
   // --- TEMAS (Conteúdo da Aula) ---
   const handleSaveThemeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!themeName.trim()) return;
     setSavingTheme(true);
     try {
-      await onAddCatalogItem('tema', themeSectorId || null, themeName.trim());
+      await onAddCatalogItem('conteudo', themeSectorId || null, themeName.trim());
       showToast('success', 'Conteúdo da aula cadastrado');
       setThemeName('');
       setThemeSectorId('');
@@ -365,9 +336,6 @@ export function CadastrosEstruturaView({
       } else if (deleteTarget.type === 'course') {
         await onDeleteCourse(deleteTarget.id);
         showToast('success', 'Curso excluído');
-      } else if (deleteTarget.type === 'period') {
-        await onDeletePeriod(deleteTarget.id);
-        showToast('success', 'Período excluído');
       } else if (deleteTarget.type === 'catalog') {
         await onDeleteCatalogItem(deleteTarget.id);
         showToast('success', 'Item excluído');
@@ -380,7 +348,7 @@ export function CadastrosEstruturaView({
   };
 
   const themesList = useMemo(() => {
-    return catalogItems.filter((i) => i.tipo === 'tema' || i.tipo === 'conteudo');
+    return catalogItems.filter((i) => i.tipo === 'conteudo' || (i.tipo as string) === 'tema');
   }, [catalogItems]);
 
   return (
@@ -395,7 +363,7 @@ export function CadastrosEstruturaView({
             </div>
             <h2 className="mt-2 text-lg sm:text-xl font-bold text-slate-900">Cadastros e Estrutura</h2>
             <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Gestão centralizada de Setores, Cursos, Períodos, Conteúdos da Aula, Laboratórios e Usuários.
+              Gestão centralizada de Setores, Cursos, Conteúdos da Aula, Laboratórios e Usuários.
             </p>
           </div>
 
@@ -496,18 +464,6 @@ export function CadastrosEstruturaView({
             >
               <GraduationCap className="h-4 w-4" />
               <span>Cursos ({courses.length})</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSection('periods')}
-              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
-                activeSection === 'periods'
-                  ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              <Calendar className="h-4 w-4" />
-              <span>Períodos ({periods.length})</span>
             </button>
             {isAdmin && (
               <button
@@ -649,32 +605,38 @@ export function CadastrosEstruturaView({
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Setor Vinculado <span className="text-rose-500">*</span>
                     </label>
-                    <select
-                      value={categorySectorId}
-                      onChange={(e) => setCategorySectorId(e.target.value)}
-                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-                    >
-                      {sectors.map((s) => (
-                        <option key={s.id} value={s.id}>{s.nome}</option>
-                      ))}
-                    </select>
+                    <div className="mt-1.5">
+                      <SearchableSelect
+                        size="lg"
+                        ariaLabel="Setor Vinculado"
+                        value={categorySectorId}
+                        onChange={setCategorySectorId}
+                        options={sectors.map((s) => ({ value: s.id, label: s.nome }))}
+                        placeholder="Selecione o setor..."
+                      />
+                    </div>
                   </div>
                   <div>
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Cor do Tema
                     </label>
-                    <select
-                      value={categoryColor}
-                      onChange={(e) => setCategoryColor(e.target.value)}
-                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-                    >
-                      <option value="blue">Azul (Blue)</option>
-                      <option value="amber">Âmbar (Amber)</option>
-                      <option value="emerald">Esmeralda (Emerald)</option>
-                      <option value="violet">Violeta (Violet)</option>
-                      <option value="rose">Rosa (Rose)</option>
-                      <option value="cyan">Ciano (Cyan)</option>
-                    </select>
+                    <div className="mt-1.5">
+                      <SearchableSelect
+                        size="lg"
+                        ariaLabel="Cor do Tema"
+                        value={categoryColor}
+                        onChange={setCategoryColor}
+                        options={[
+                          { value: 'blue', label: 'Azul (Blue)' },
+                          { value: 'amber', label: 'Âmbar (Amber)' },
+                          { value: 'emerald', label: 'Esmeralda (Emerald)' },
+                          { value: 'violet', label: 'Violeta (Violet)' },
+                          { value: 'rose', label: 'Rosa (Rose)' },
+                          { value: 'cyan', label: 'Ciano (Cyan)' },
+                        ]}
+                        placeholder="Selecione a cor..."
+                      />
+                    </div>
                   </div>
                   <div className="flex items-center gap-2 pt-2">
                     <button
@@ -782,15 +744,19 @@ export function CadastrosEstruturaView({
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Categoria <span className="text-rose-500">*</span>
                     </label>
-                    <select
-                      value={labCategoryId}
-                      onChange={(e) => setLabCategoryId(e.target.value)}
-                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-                    >
-                      {categories.map((c) => (
-                        <option key={c.id} value={c.id}>{c.nome}</option>
-                      ))}
-                    </select>
+                    <div className="mt-1.5">
+                      <SearchableSelect
+                        size="lg"
+                        ariaLabel="Categoria"
+                        value={labCategoryId}
+                        onChange={setLabCategoryId}
+                        options={categories.map((c) => {
+                          const sec = sectorMap.get(c.sector_id);
+                          return { value: c.id, label: c.nome, sublabel: sec?.nome };
+                        })}
+                        placeholder="Selecione a categoria..."
+                      />
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
@@ -1304,16 +1270,19 @@ export function CadastrosEstruturaView({
                     <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Setor Vinculado (Opcional)
                     </label>
-                    <select
-                      value={themeSectorId}
-                      onChange={(e) => setThemeSectorId(e.target.value)}
-                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-                    >
-                      <option value="">Transversal (Todos os Setores)</option>
-                      {sectors.map((s) => (
-                        <option key={s.id} value={s.id}>{s.nome}</option>
-                      ))}
-                    </select>
+                    <div className="mt-1.5">
+                      <SearchableSelect
+                        size="lg"
+                        ariaLabel="Setor Vinculado"
+                        value={themeSectorId}
+                        onChange={setThemeSectorId}
+                        options={[
+                          { value: '', label: 'Transversal (Todos os Setores)' },
+                          ...sectors.map((s) => ({ value: s.id, label: s.nome })),
+                        ]}
+                        placeholder="Transversal (Todos os Setores)"
+                      />
+                    </div>
                   </div>
                   <button
                     type="submit"
@@ -1330,7 +1299,7 @@ export function CadastrosEstruturaView({
                 <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
                   <div>
                     <h3 className="text-base font-bold text-slate-900">Conteúdos Cadastrados</h3>
-                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">catalog_items</code> (tipo 'tema')</p>
+                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">catalog_items</code> (tipo 'conteudo')</p>
                   </div>
                   <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
                     {themesList.length}
@@ -1445,98 +1414,6 @@ export function CadastrosEstruturaView({
                           <button
                             type="button"
                             onClick={() => setDeleteTarget({ type: 'course', id: c.id, name: c.name })}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* SEÇÃO: PERÍODOS */}
-        {activeSection === 'periods' && (
-          <div className="space-y-6">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
-                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
-                  <Calendar className="h-5 w-5 text-slate-800" />
-                  <h3 className="text-base font-bold text-slate-900">
-                    {editingPeriodId ? 'Editar Período' : 'Novo Período'}
-                  </h3>
-                </div>
-                <form onSubmit={handleSavePeriodSubmit} className="mt-4 space-y-4">
-                  <div>
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
-                      Nome do Período <span className="text-rose-500">*</span>
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={periodName}
-                      onChange={(e) => setPeriodName(e.target.value)}
-                      placeholder="Ex.: 2º Período"
-                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-                    />
-                  </div>
-                  <div className="flex items-center gap-2 pt-2">
-                    <button
-                      type="submit"
-                      disabled={savingPeriod}
-                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
-                    >
-                      <Plus className="h-4 w-4" />
-                      <span>{editingPeriodId ? 'Salvar' : 'Cadastrar Período'}</span>
-                    </button>
-                    {editingPeriodId && (
-                      <button
-                        type="button"
-                        onClick={() => { setEditingPeriodId(null); setPeriodName(''); }}
-                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
-                      >
-                        Cancelar
-                      </button>
-                    )}
-                  </div>
-                </form>
-              </div>
-
-              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Períodos Cadastrados</h3>
-                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">periods</code> no Supabase</p>
-                  </div>
-                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
-                    {periods.length}
-                  </span>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {periods.length === 0 ? (
-                    <div className="p-8 text-center text-sm text-slate-500">Nenhum período cadastrado.</div>
-                  ) : (
-                    periods.map((p) => (
-                      <div key={p.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
-                        <div>
-                          <h4 className="text-sm font-bold text-slate-900">{p.name}</h4>
-                          <p className="text-xs text-slate-500 mt-0.5">ID: <code className="font-mono text-slate-600">{p.id}</code></p>
-                        </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => { setEditingPeriodId(p.id); setPeriodName(p.name); }}
-                            className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
-                          >
-                            <Edit2 className="h-3.5 w-3.5" /> Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget({ type: 'period', id: p.id, name: p.name })}
                             className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                           >
                             <Trash2 className="h-4 w-4" />

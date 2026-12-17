@@ -23,6 +23,7 @@ import type {
 import { getLabFixedColor } from '../utils/colorPalette';
 import { useToast } from './ToastProvider';
 import { UserManagementPanel } from './UserManagementPanel';
+import { SearchableSelect } from './SearchableSelect';
 
 interface CadastrosModalProps {
   open: boolean;
@@ -311,35 +312,35 @@ export function CadastrosModal({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">Setor</label>
-                  <select
-                    value={selectedSectorId}
-                    onChange={(e) => setSelectedSectorId(e.target.value)}
-                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
-                  >
-                    {sectors.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.nome}
-                      </option>
-                    ))}
-                    <option value="global">Todos os setores (Global)</option>
-                  </select>
+                  <div className="mt-1">
+                    <SearchableSelect
+                      size="lg"
+                      ariaLabel="Setor"
+                      value={selectedSectorId}
+                      onChange={setSelectedSectorId}
+                      options={[
+                        ...sectors.map((s) => ({ value: s.id, label: s.nome })),
+                        { value: 'global', label: 'Todos os setores (Global)' },
+                      ]}
+                      placeholder="Selecione o setor..."
+                    />
+                  </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-semibold text-slate-700">
                     Tipo de cadastro
                   </label>
-                  <select
-                    value={selectedCatalogType}
-                    onChange={(e) => setSelectedCatalogType(e.target.value as CatalogItemType)}
-                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
-                  >
-                    {CATALOG_TYPES.map((ct) => (
-                      <option key={ct.id} value={ct.id}>
-                        {ct.label}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="mt-1">
+                    <SearchableSelect
+                      size="lg"
+                      ariaLabel="Tipo de cadastro"
+                      value={selectedCatalogType}
+                      onChange={(val) => setSelectedCatalogType(val as CatalogItemType)}
+                      options={CATALOG_TYPES.map((ct) => ({ value: ct.id, label: ct.label }))}
+                      placeholder="Selecione o tipo..."
+                    />
+                  </div>
                 </div>
               </div>
 
@@ -423,18 +424,17 @@ export function CadastrosModal({
                     placeholder="Nome (ex.: Anatomia 8)"
                     className="sm:col-span-2 min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
                   />
-                  <select
-                    required
-                    value={labCategoryId}
-                    onChange={(e) => setLabCategoryId(e.target.value)}
-                    className="sm:col-span-2 min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.nome}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="sm:col-span-2">
+                    <SearchableSelect
+                      required
+                      size="lg"
+                      ariaLabel="Categoria do laboratório"
+                      value={labCategoryId}
+                      onChange={setLabCategoryId}
+                      options={categories.map((c) => ({ value: c.id, label: c.nome }))}
+                      placeholder="Selecione a categoria..."
+                    />
+                  </div>
                   <input
                     type="number"
                     min={0}
@@ -487,17 +487,14 @@ export function CadastrosModal({
                     placeholder="Nome da categoria"
                     className="sm:col-span-2 min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
                   />
-                  <select
+                  <SearchableSelect
+                    size="lg"
+                    ariaLabel="Setor da categoria"
                     value={catSectorId}
-                    onChange={(e) => setCatSectorId(e.target.value)}
-                    className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
-                  >
-                    {sectors.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.nome}
-                      </option>
-                    ))}
-                  </select>
+                    onChange={setCatSectorId}
+                    options={sectors.map((s) => ({ value: s.id, label: s.nome }))}
+                    placeholder="Selecione o setor..."
+                  />
                   <button
                     type="submit"
                     disabled={savingLab}
@@ -559,15 +556,20 @@ export function CadastrosModal({
               >
                 <div className="sm:col-span-3">
                   <label className="block text-xs font-semibold text-slate-700">Turno</label>
-                  <select
-                    value={slotShift}
-                    onChange={(e) => setSlotShift(e.target.value as ShiftId)}
-                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
-                  >
-                    <option value="manha">Manhã</option>
-                    <option value="tarde">Tarde</option>
-                    <option value="noite">Noite</option>
-                  </select>
+                  <div className="mt-1">
+                    <SearchableSelect
+                      size="lg"
+                      ariaLabel="Turno"
+                      value={slotShift}
+                      onChange={(val) => setSlotShift(val as ShiftId)}
+                      options={[
+                        { value: 'manha', label: 'Manhã' },
+                        { value: 'tarde', label: 'Tarde' },
+                        { value: 'noite', label: 'Noite' },
+                      ]}
+                      placeholder="Selecione o turno..."
+                    />
+                  </div>
                 </div>
                 <div className="sm:col-span-4">
                   <label className="block text-xs font-semibold text-slate-700">Rótulo</label>

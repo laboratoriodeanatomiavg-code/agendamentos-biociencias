@@ -3,6 +3,7 @@ import { AlertTriangle, Loader2, Trash2, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Sector } from '../types';
 import { useToast } from './ToastProvider';
+import { SearchableSelect } from './SearchableSelect';
 
 interface ClearDataModalProps {
   open: boolean;
@@ -83,18 +84,19 @@ export function ClearDataModal({
         <div className="mt-5 space-y-3">
           <div>
             <label className="block text-xs font-semibold text-slate-700">Setor</label>
-            <select
-              value={sectorId}
-              onChange={(e) => setSectorId(e.target.value)}
-              className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
-            >
-              <option value="all">Todos os setores</option>
-              {sectors.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.nome}
-                </option>
-              ))}
-            </select>
+            <div className="mt-1">
+              <SearchableSelect
+                size="lg"
+                ariaLabel="Setor"
+                value={sectorId}
+                onChange={setSectorId}
+                options={[
+                  { value: 'all', label: 'Todos os setores' },
+                  ...sectors.map((s) => ({ value: s.id, label: s.nome })),
+                ]}
+                placeholder="Todos os setores"
+              />
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

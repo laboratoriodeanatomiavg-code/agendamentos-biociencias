@@ -25,7 +25,6 @@ import {
   Printer,
   RefreshCw,
   Search,
-  Shield,
   Smartphone,
   Sparkles,
   Terminal,
@@ -38,7 +37,7 @@ import {
 import { AuditLogModal } from './components/AuditLogModal';
 import { BookingModal } from './components/BookingModal';
 import { ByProfessorModal } from './components/ByProfessorModal';
-import { CadastrosEstruturaView, type SectionKey } from './components/CadastrosEstruturaView';
+import { CadastrosEstruturaView } from './components/CadastrosEstruturaView';
 import { CalendarPopover } from './components/CalendarPopover';
 import { ChangePinModal } from './components/ChangePinModal';
 import { ClearDataModal } from './components/ClearDataModal';
@@ -51,6 +50,7 @@ import { SplashScreen } from './components/SplashScreen';
 import { OfflineBanner, PWAProvider, usePWA } from './components/PWAInstallButton';
 import { PrintableReport } from './components/PrintableReport';
 import { ScheduleGrid } from './components/ScheduleGrid';
+import { SearchableSelect } from './components/SearchableSelect';
 import { ToastProvider, useToast } from './components/ToastProvider';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { BookingConflictError, useLabData } from './hooks/useLabData';
@@ -114,8 +114,6 @@ function LabSchedulerWorkspace() {
     deleteTurma,
     saveCourse,
     deleteCourse,
-    savePeriod,
-    deletePeriod,
     addCatalogItem,
     deleteCatalogItem,
     toggleAutoReallocate,
@@ -177,7 +175,6 @@ function LabSchedulerWorkspace() {
   const [actionsMenuOpen, setActionsMenuOpen] = useState(false);
   const [presencePopoverOpen, setPresencePopoverOpen] = useState(false);
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
-  const [cadastrosInitialSection, setCadastrosInitialSection] = useState<SectionKey>('sectors');
 
   const actionsMenuRef = useRef<HTMLDivElement>(null);
   const notificationRef = useRef<HTMLDivElement>(null);
@@ -862,32 +859,17 @@ function LabSchedulerWorkspace() {
                   </button>
 
                   {isAdmin && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActionsMenuOpen(false);
-                          setCadastrosInitialSection('users');
-                          setWorkspaceView('cadastros');
-                        }}
-                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
-                      >
-                        <Shield className="h-4 w-4 text-slate-600" />
-                        <span>Usuários e Permissões</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActionsMenuOpen(false);
-                          setCadastrosInitialSection('sectors');
-                          setWorkspaceView('cadastros');
-                        }}
-                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
-                      >
-                        <FolderKanban className="h-4 w-4 text-slate-600" />
-                        <span>Cadastros e Estrutura</span>
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsMenuOpen(false);
+                        setWorkspaceView('cadastros');
+                      }}
+                      className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
+                    >
+                      <FolderKanban className="h-4 w-4 text-slate-600" />
+                      <span>Cadastros e Estrutura</span>
+                    </button>
                   )}
 
                   {canEdit && (
@@ -1207,36 +1189,38 @@ function LabSchedulerWorkspace() {
                 })}
 
                 {visibleCategories.length > 1 && (
-                  <select
-                    aria-label="Filtrar por categoria"
-                    value={selectedCategoryId}
-                    onChange={(e) => setSelectedCategoryId(e.target.value)}
-                    className="h-8 rounded-lg border border-white/20 bg-[#003B6D] px-2 text-xs font-medium text-white shrink-0"
-                  >
-                    <option value="all" className="bg-[#003B6D] text-white">Todas as áreas</option>
-                    {visibleCategories.map((c) => (
-                      <option key={c.id} value={c.id} className="bg-[#003B6D] text-white">
-                        {c.nome}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="w-48 shrink-0">
+                    <SearchableSelect
+                      variant="dark"
+                      size="sm"
+                      ariaLabel="Filtrar por categoria"
+                      value={selectedCategoryId}
+                      onChange={setSelectedCategoryId}
+                      options={[
+                        { value: 'all', label: 'Todas as áreas' },
+                        ...visibleCategories.map((c) => ({ value: c.id, label: c.nome })),
+                      ]}
+                      placeholder="Todas as áreas"
+                    />
+                  </div>
                 )}
               </div>
 
               <div className="flex items-center gap-2 w-full lg:w-auto min-w-0">
-                <select
-                  aria-label="Filtrar por status"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
-                  className="h-8 rounded-lg border border-white/20 bg-[#003B6D] px-2 text-xs font-medium text-white shrink-0 max-w-[130px] sm:max-w-none"
-                >
-                  <option value="all" className="bg-[#003B6D] text-white">Todos os status</option>
-                  {BOOKING_STATUS_OPTIONS.map((st) => (
-                    <option key={st.id} value={st.id} className="bg-[#003B6D] text-white">
-                      {st.label}
-                    </option>
-                  ))}
-                </select>
+                <div className="w-44 shrink-0">
+                  <SearchableSelect
+                    variant="dark"
+                    size="sm"
+                    ariaLabel="Filtrar por status"
+                    value={statusFilter}
+                    onChange={setStatusFilter}
+                    options={[
+                      { value: 'all', label: 'Todos os status' },
+                      ...BOOKING_STATUS_OPTIONS.map((st) => ({ value: st.id, label: st.label })),
+                    ]}
+                    placeholder="Todos os status"
+                  />
+                </div>
 
 
               </div>
@@ -1347,7 +1331,6 @@ function LabSchedulerWorkspace() {
             disciplines={disciplines}
             turmas={turmas}
             courses={courses}
-            periods={periods}
             catalogItems={catalogItems}
             actorName={sessionUser.nome}
             isAdmin={isAdmin}
@@ -1362,8 +1345,6 @@ function LabSchedulerWorkspace() {
             onDeleteTurma={deleteTurma}
             onSaveCourse={saveCourse}
             onDeleteCourse={deleteCourse}
-            onSavePeriod={savePeriod}
-            onDeletePeriod={deletePeriod}
             onAddCatalogItem={addCatalogItem}
             onDeleteCatalogItem={deleteCatalogItem}
           />
@@ -1434,6 +1415,9 @@ function LabSchedulerWorkspace() {
         catalogItems={catalogItems}
         professors={professors}
         disciplines={disciplines}
+        turmas={turmas}
+        courses={courses}
+        periods={periods}
         cronogramas={cronogramas}
         autoReallocate={autoReallocate}
         findFreeLabsForSlot={findFreeLabsForSlot}

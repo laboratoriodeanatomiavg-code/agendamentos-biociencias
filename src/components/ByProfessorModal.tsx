@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { AlertTriangle, Download, GraduationCap, X } from 'lucide-react';
 import type { Booking, BookingStatus, Sector, TimeSlot } from '../types';
 import { formatDateShortPT } from '../utils/dateUtils';
+import { SearchableSelect } from './SearchableSelect';
 
 interface ByProfessorModalProps {
   open: boolean;
@@ -42,23 +43,34 @@ export function ByProfessorModal({
   onExportPDF,
 }: ByProfessorModalProps) {
   const [sectorFilter, setSectorFilter] = useState('all');
-  const [searchProf, setSearchProf] = useState('');
+  const [profFilter, setProfFilter] = useState('all');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
 
   const slotMap = useMemo(() => new Map(timeSlots.map((t) => [t.id, t])), [timeSlots]);
 
+  const professorOptions = useMemo(() => {
+    const names = new Set<string>();
+    for (const b of bookings) {
+      if (b.status === 'cancelada') continue;
+      if (sectorFilter !== 'all' && b.sector_id !== sectorFilter) continue;
+      const name = (b.professor || 'Sem professor informado').trim();
+      if (name) names.add(name);
+    }
+    return Array.from(names).sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }, [bookings, sectorFilter]);
+
   const filtered = useMemo(() => {
-    const q = searchProf.trim().toLowerCase();
     return bookings.filter((b) => {
       if (b.status === 'cancelada') return false;
       if (sectorFilter !== 'all' && b.sector_id !== sectorFilter) return false;
       if (startDate && b.data < startDate) return false;
       if (endDate && b.data > endDate) return false;
-      if (q && !(b.professor || '').toLowerCase().includes(q)) return false;
+      const profName = (b.professor || 'Sem professor informado').trim();
+      if (profFilter !== 'all' && profName !== profFilter) return false;
       return true;
     });
-  }, [bookings, sectorFilter, startDate, endDate, searchProf]);
+  }, [bookings, sectorFilter, startDate, endDate, profFilter]);
 
   const professorGroups = useMemo(() => {
     const map = new Map<string, Booking[]>();
@@ -151,25 +163,33 @@ export function ByProfessorModal({
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 border-b border-slate-200 bg-slate-50 p-4">
-          <input
-            type="text"
-            value={searchProf}
-            onChange={(e) => setSearchProf(e.target.value)}
-            placeholder="Buscar professor..."
-            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-800 focus:border-[#003B6D] focus:outline-none"
-          />
-          <select
-            value={sectorFilter}
-            onChange={(e) => setSectorFilter(e.target.value)}
-            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-800 focus:border-[#003B6D] focus:outline-none"
-          >
-            <option value="all">Todos os setores</option>
-            {sectors.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.nome}
-              </option>
-            ))}
-          </select>
+          <div>
+            <SearchableSelect
+              ariaLabel="Filtrar por professor"
+              value={profFilter}
+              onChange={setProfFilter}
+              options={[
+                { value: 'all', label: 'Todos os professores' },
+                ...professorOptions.map((name) => ({ value: name, label: name })),
+              ]}
+              placeholder="Todos os professores"
+            />
+          </div>
+          <div>
+            <SearchableSelect
+              ariaLabel="Filtrar por setor"
+              value={sectorFilter}
+              onChange={(val) => {
+                setSectorFilter(val);
+                setProfFilter('all');
+              }}
+              options={[
+                { value: 'all', label: 'Todos os setores' },
+                ...sectors.map((s) => ({ value: s.id, label: s.nome })),
+              ]}
+              placeholder="Todos os setores"
+            />
+          </div>
           <input
             type="date"
             value={startDate}

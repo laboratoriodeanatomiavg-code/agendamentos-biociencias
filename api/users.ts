@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node';
 import bcrypt from 'bcryptjs';
 import crypto from 'crypto';
 import { createAdminSupabase, requireAuthenticatedActor } from './_supabaseAdmin.js';
+import { handleDeleteUser } from './_deleteUser.js';
 
 interface CreateUserBody {
   nome?: string;
@@ -198,45 +199,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === 'DELETE') {
-      const targetId = String(req.query.id || req.body?.id || '').trim();
-      if (!targetId) {
-        return res.status(400).json({ error: 'ID do usuário é obrigatório.' });
-      }
-
-      const { data: target, error: findError } = await admin
-        .from('app_users')
-        .select('id, auth_user_id, nome, papel, ativo')
-        .eq('id', targetId)
-        .maybeSingle();
-
-      if (findError || !target) {
-        return res.status(404).json({ error: 'Usuário não encontrado.' });
-      }
-
-      if (target.papel === 'admin') {
-        const { data: otherAdmins } = await admin
-          .from('app_users')
-          .select('id')
-          .eq('papel', 'admin')
-          .eq('ativo', true)
-          .neq('id', targetId)
-          .limit(1);
-
-        if (!otherAdmins || otherAdmins.length === 0) {
-          return res.status(400).json({ error: 'Não é possível excluir o único administrador ativo.' });
-        }
-      }
-
-      const { error: delError } = await admin.from('app_users').delete().eq('id', targetId);
-      if (delError) {
-        return res.status(500).json({ error: delError.message || 'Erro ao excluir usuário.' });
-      }
-
-      if (target.auth_user_id) {
-        await admin.auth.admin.deleteUser(target.auth_user_id).catch(() => {});
-      }
-
-      return res.status(200).json({ success: true });
+      return await handleDeleteUser(req, res);
     }
 
     res.setHeader('Allow', 'GET, POST, PATCH, DELETE');

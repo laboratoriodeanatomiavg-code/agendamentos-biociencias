@@ -20,6 +20,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { ROLE_LABELS, type AppRole, type AppUserRecord } from '../types';
 import { useToast } from './ToastProvider';
 import { ChangePinModal } from './ChangePinModal';
+import { SearchableSelect } from './SearchableSelect';
 
 export function UserManagementPanel() {
   const { isAdmin, sessionUser, refreshDirectory } = useAuth();
@@ -45,10 +46,17 @@ export function UserManagementPanel() {
   } | null>(null);
   const [copiedPin, setCopiedPin] = useState(false);
 
+  const [deleteTargetUser, setDeleteTargetUser] = useState<AppUserRecord | null>(null);
+  const [deletingUser, setDeletingUser] = useState(false);
+
   const getToken = useCallback(async () => {
     if (!supabase) return null;
     const { data } = await supabase.auth.getSession();
-    return data.session?.access_token || null;
+    if (data.session?.access_token) {
+      return data.session.access_token;
+    }
+    const { data: refreshed } = await supabase.auth.refreshSession();
+    return refreshed.session?.access_token || null;
   }, []);
 
   const loadUsers = useCallback(async () => {
@@ -213,16 +221,57 @@ export function UserManagementPanel() {
     }
   };
 
+  const handleConfirmDeleteUser = async () => {
+    if (!deleteTargetUser) return;
+    setDeletingUser(true);
+    try {
+      const token = await getToken();
+      if (!token) {
+        throw new Error('Sessão expirada. Faça login novamente.');
+      }
+
+      const res = await fetch('/api/delete-user', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ user_id: deleteTargetUser.id }),
+      });
+
+      const rawText = await res.text();
+      let data: { success?: boolean; error?: string } = {};
+      try {
+        data = rawText ? (JSON.parse(rawText) as { success?: boolean; error?: string }) : {};
+      } catch {
+        throw new Error(`Resposta inesperada do servidor (${res.status}).`);
+      }
+
+      if (!res.ok) {
+        throw new Error(data.error || 'Erro ao excluir usuário.');
+      }
+
+      showToast('success', 'Usuário excluído', `${deleteTargetUser.nome} foi removido com sucesso.`);
+      setDeleteTargetUser(null);
+      await Promise.all([loadUsers(), refreshDirectory()]);
+    } catch (err) {
+      showToast('error', 'Falha ao excluir', err instanceof Error ? err.message : '');
+    } finally {
+      setDeletingUser(false);
+    }
+  };
+
   useEffect(() => {
-    if (!generatedPinModal) return;
+    if (!generatedPinModal && !deleteTargetUser) return;
     const handleEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setGeneratedPinModal(null);
+        if (generatedPinModal) setGeneratedPinModal(null);
+        if (deleteTargetUser && !deletingUser) setDeleteTargetUser(null);
       }
     };
     window.addEventListener('keydown', handleEsc);
     return () => window.removeEventListener('keydown', handleEsc);
-  }, [generatedPinModal]);
+  }, [generatedPinModal, deleteTargetUser, deletingUser]);
 
   if (!isAdmin) return null;
 
@@ -268,15 +317,20 @@ export function UserManagementPanel() {
         </div>
         <div className="sm:col-span-3">
           <label className="block text-xs font-semibold text-slate-700">Papel</label>
-          <select
-            value={papel}
-            onChange={(e) => setPapel(e.target.value as AppRole)}
-            className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
-          >
-            <option value="coordenador">{ROLE_LABELS.coordenador}</option>
-            <option value="consulta">{ROLE_LABELS.consulta}</option>
-            <option value="admin">{ROLE_LABELS.admin}</option>
-          </select>
+          <div className="mt-1">
+            <SearchableSelect
+              size="lg"
+              ariaLabel="Papel do usuário"
+              value={papel}
+              onChange={(val) => setPapel(val as AppRole)}
+              options={[
+                { value: 'coordenador', label: ROLE_LABELS.coordenador },
+                { value: 'consulta', label: ROLE_LABELS.consulta },
+                { value: 'admin', label: ROLE_LABELS.admin },
+              ]}
+              placeholder="Selecione o papel..."
+            />
+          </div>
         </div>
         <div className="sm:col-span-2">
           <label className="block text-xs font-semibold text-slate-700">PIN</label>
@@ -330,19 +384,23 @@ export function UserManagementPanel() {
                     )}
                   </td>
                   <td className="py-3 pr-4">
-                    <select
-                      aria-label={`Papel de ${u.nome}`}
-                      value={u.papel}
-                      disabled={saving}
-                      onChange={(e) =>
-                        void handleUpdateUser(u.id, { papel: e.target.value as AppRole })
-                      }
-                      className="min-h-[36px] rounded-md border border-slate-200 bg-white px-2.5 text-xs font-medium text-slate-800"
-                    >
-                      <option value="admin">{ROLE_LABELS.admin}</option>
-                      <option value="coordenador">{ROLE_LABELS.coordenador}</option>
-                      <option value="consulta">{ROLE_LABELS.consulta}</option>
-                    </select>
+                    <div className="w-40">
+                      <SearchableSelect
+                        size="sm"
+                        ariaLabel={`Papel de ${u.nome}`}
+                        value={u.papel}
+                        disabled={saving}
+                        onChange={(val) =>
+                          void handleUpdateUser(u.id, { papel: val as AppRole })
+                        }
+                        options={[
+                          { value: 'admin', label: ROLE_LABELS.admin },
+                          { value: 'coordenador', label: ROLE_LABELS.coordenador },
+                          { value: 'consulta', label: ROLE_LABELS.consulta },
+                        ]}
+                        placeholder="Papel..."
+                      />
+                    </div>
                   </td>
                   <td className="py-3 pr-4 text-xs font-semibold">
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -471,28 +529,14 @@ export function UserManagementPanel() {
 
                       <button
                         type="button"
-                        disabled={saving}
-                        onClick={async () => {
-                          if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
-                          setSaving(true);
-                          try {
-                            const token = await getToken();
-                            const res = await fetch(`/api/users?id=${encodeURIComponent(u.id)}`, {
-                              method: 'DELETE',
-                              headers: { Authorization: `Bearer ${token}` },
-                            });
-                            const data = await res.json();
-                            if (!res.ok) throw new Error(data.error || 'Erro ao excluir usuário.');
-                            showToast('success', 'Usuário excluído');
-                            await Promise.all([loadUsers(), refreshDirectory()]);
-                          } catch (err) {
-                            showToast('error', 'Falha ao excluir', err instanceof Error ? err.message : '');
-                          } finally {
-                            setSaving(false);
-                          }
-                        }}
-                        className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50/50 px-2.5 text-xs font-medium text-rose-700 hover:bg-rose-100"
-                        title="Excluir usuário"
+                        disabled={saving || deletingUser || u.id === sessionUser?.id}
+                        onClick={() => setDeleteTargetUser(u)}
+                        className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50/50 px-2.5 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                        title={
+                          u.id === sessionUser?.id
+                            ? 'Você não pode excluir o próprio usuário'
+                            : 'Excluir usuário'
+                        }
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Excluir
@@ -598,6 +642,49 @@ export function UserManagementPanel() {
                   Fechar
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {deleteTargetUser && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !deletingUser) {
+              setDeleteTargetUser(null);
+            }
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-user-modal-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4"
+          >
+            <h3 id="delete-user-modal-title" className="text-lg font-bold text-slate-900">
+              Excluir "{deleteTargetUser.nome}"?
+            </h3>
+            <p className="text-sm text-slate-600">
+              Tem certeza que deseja excluir este usuário? Esta ação removerá o acesso permanentemente e não pode ser desfeita.
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={deletingUser}
+                onClick={() => setDeleteTargetUser(null)}
+                className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deletingUser}
+                onClick={() => void handleConfirmDeleteUser()}
+                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60 shadow-xs"
+              >
+                {deletingUser && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {deletingUser ? 'Excluindo...' : 'Excluir usuário'}
+              </button>
             </div>
           </div>
         </div>

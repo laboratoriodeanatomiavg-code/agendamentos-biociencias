@@ -26,6 +26,7 @@ import type {
 import { formatBytes, formatDateShortPT } from '../utils/dateUtils';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useToast } from './ToastProvider';
+import { SearchableSelect } from './SearchableSelect';
 
 interface CronogramasModalProps {
   open: boolean;
@@ -870,17 +871,16 @@ export function CronogramasModal({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">Setor</label>
-                    <select
-                      value={sectorId}
-                      onChange={(e) => setSectorId(e.target.value)}
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-[#003B6D] focus:outline-none"
-                    >
-                      {sectors.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.nome}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="mt-1">
+                      <SearchableSelect
+                        size="lg"
+                        ariaLabel="Setor"
+                        value={sectorId}
+                        onChange={setSectorId}
+                        options={sectors.map((s) => ({ value: s.id, label: s.nome }))}
+                        placeholder="Selecione o setor..."
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1032,17 +1032,16 @@ export function CronogramasModal({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">Setor</label>
-                    <select
-                      value={editSectorId}
-                      onChange={(e) => setEditSectorId(e.target.value)}
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-blue-600 focus:outline-none"
-                    >
-                      {sectors.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.nome}
-                        </option>
-                      ))}
-                    </select>
+                    <div className="mt-1">
+                      <SearchableSelect
+                        size="lg"
+                        ariaLabel="Setor"
+                        value={editSectorId}
+                        onChange={setEditSectorId}
+                        options={sectors.map((s) => ({ value: s.id, label: s.nome }))}
+                        placeholder="Selecione o setor..."
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1561,37 +1560,37 @@ export function CronogramasModal({
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block font-semibold text-slate-700">Horário / Turno</label>
-                  <select
-                    value={lessonModal.slot_id}
-                    onChange={(e) =>
-                      setLessonModal((prev) => (prev ? { ...prev, slot_id: e.target.value } : null))
-                    }
-                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-xs focus:border-blue-600 focus:outline-none"
-                  >
-                    <option value="">Não definido</option>
-                    {timeSlots.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.rotulo} ({s.horario})
-                      </option>
-                    ))}
-                  </select>
+                  <div className="mt-1">
+                    <SearchableSelect
+                      ariaLabel="Horário / Turno"
+                      value={lessonModal.slot_id}
+                      onChange={(val) =>
+                        setLessonModal((prev) => (prev ? { ...prev, slot_id: val } : null))
+                      }
+                      options={[
+                        { value: '', label: 'Não definido' },
+                        ...timeSlots.map((s) => ({ value: s.id, label: `${s.rotulo} (${s.horario})` })),
+                      ]}
+                      placeholder="Não definido"
+                    />
+                  </div>
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700">Laboratório</label>
-                  <select
-                    value={lessonModal.lab_id}
-                    onChange={(e) =>
-                      setLessonModal((prev) => (prev ? { ...prev, lab_id: e.target.value } : null))
-                    }
-                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 bg-white px-2 text-xs focus:border-blue-600 focus:outline-none"
-                  >
-                    <option value="">Não definido</option>
-                    {labs.map((l) => (
-                      <option key={l.id} value={l.id}>
-                        {l.nome}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="mt-1">
+                    <SearchableSelect
+                      ariaLabel="Laboratório"
+                      value={lessonModal.lab_id}
+                      onChange={(val) =>
+                        setLessonModal((prev) => (prev ? { ...prev, lab_id: val } : null))
+                      }
+                      options={[
+                        { value: '', label: 'Não definido' },
+                        ...labs.map((l) => ({ value: l.id, label: l.nome })),
+                      ]}
+                      placeholder="Não definido"
+                    />
+                  </div>
                 </div>
               </div>
 

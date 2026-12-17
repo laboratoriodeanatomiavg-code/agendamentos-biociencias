@@ -16,6 +16,7 @@ import {
 import type { Booking, Lab, LabCategory, Sector, TimeSlot } from '../types';
 import { exportCategoryOccupancyPDF } from '../utils/pdfExport';
 import { useToast } from './ToastProvider';
+import { SearchableSelect } from './SearchableSelect';
 
 export interface CategoryReportModalProps {
   isOpen: boolean;
@@ -308,19 +309,17 @@ export function CategoryReportModal({
                 <Building2 className="h-4 w-4 text-slate-500" />
                 <span>Setor Acadêmico</span>
               </label>
-              <select
+              <SearchableSelect
                 id="filter-setor"
+                ariaLabel="Setor Acadêmico"
                 value={sectorFilter}
-                onChange={(e) => handleSectorChange(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 shadow-2xs focus:border-[#003B6D] focus:ring-1 focus:ring-[#003B6D]"
-              >
-                <option value="all">Todos os Setores (Geral)</option>
-                {sectors.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.nome}
-                  </option>
-                ))}
-              </select>
+                onChange={handleSectorChange}
+                options={[
+                  { value: 'all', label: 'Todos os Setores (Geral)' },
+                  ...sectors.map((s) => ({ value: s.id, label: s.nome })),
+                ]}
+                placeholder="Todos os Setores (Geral)"
+              />
             </div>
 
             <div className="space-y-1.5">
@@ -328,19 +327,17 @@ export function CategoryReportModal({
                 <Layers className="h-4 w-4 text-slate-500" />
                 <span>Categoria de Laboratório</span>
               </label>
-              <select
+              <SearchableSelect
                 id="filter-categoria"
+                ariaLabel="Categoria de Laboratório"
                 value={categoryFilter}
-                onChange={(e) => setCategoryFilter(e.target.value)}
-                className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-800 shadow-2xs focus:border-[#003B6D] focus:ring-1 focus:ring-[#003B6D]"
-              >
-                <option value="all">Todas as Categorias ({availableCategories.length})</option>
-                {availableCategories.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.nome}
-                  </option>
-                ))}
-              </select>
+                onChange={setCategoryFilter}
+                options={[
+                  { value: 'all', label: `Todas as Categorias (${availableCategories.length})` },
+                  ...availableCategories.map((c) => ({ value: c.id, label: c.nome })),
+                ]}
+                placeholder="Todas as Categorias"
+              />
             </div>
           </div>
 
