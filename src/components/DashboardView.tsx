@@ -18,7 +18,7 @@ import {
   X,
 } from 'lucide-react';
 import type { Booking, BookingStatus, Cronograma, Lab, LabCategory, Sector, ShiftId, TimeSlot } from '../types';
-import { getColorTheme } from '../utils/colorPalette';
+import { getLabFixedColor } from '../utils/colorPalette';
 import { addDaysISO, formatDateLongPT, formatDateShortPT, getTodayISO } from '../utils/dateUtils';
 import { exportCategoryOccupancyPDF } from '../utils/pdfExport';
 import { useToast } from './ToastProvider';
@@ -220,25 +220,37 @@ export function DashboardView({
         key: 'anatomia',
         name: 'Anatomia',
         matchKeys: ['anatomia', 'anat'],
-        colorClasses: 'bg-orange-500 text-white hover:bg-orange-600',
+        colorClasses:
+          'bg-orange-50 border-orange-200 text-orange-700 hover:bg-orange-100/70 hover:border-orange-300',
+        dotClass: 'bg-orange-500',
+        badgeClasses: 'bg-orange-100/80 text-orange-700',
       },
       {
         key: 'biociencias',
         name: 'Biociências',
         matchKeys: ['biociencias', 'bioc'],
-        colorClasses: 'bg-teal-500 text-white hover:bg-teal-600',
+        colorClasses:
+          'bg-teal-50 border-teal-200 text-teal-700 hover:bg-teal-100/70 hover:border-teal-300',
+        dotClass: 'bg-teal-500',
+        badgeClasses: 'bg-teal-100/80 text-teal-700',
       },
       {
         key: 'odonto',
         name: 'Odontologia',
         matchKeys: ['odonto', 'odontologia', 'odont'],
-        colorClasses: 'bg-fuchsia-600 text-white hover:bg-fuchsia-700',
+        colorClasses:
+          'bg-fuchsia-50 border-fuchsia-200 text-fuchsia-700 hover:bg-fuchsia-100/70 hover:border-fuchsia-300',
+        dotClass: 'bg-fuchsia-600',
+        badgeClasses: 'bg-fuchsia-100/80 text-fuchsia-700',
       },
       {
         key: 'edfisica',
         name: 'Educação Física',
         matchKeys: ['edfisica', 'ed_fisica', 'educacao_fisica', 'educacao fisica', 'educação física', 'ed.fisica', 'ed fis'],
-        colorClasses: 'bg-lime-600 text-white hover:bg-lime-700',
+        colorClasses:
+          'bg-lime-50 border-lime-200 text-lime-700 hover:bg-lime-100/70 hover:border-lime-300',
+        dotClass: 'bg-lime-600',
+        badgeClasses: 'bg-lime-100/80 text-lime-700',
       },
     ];
 
@@ -319,6 +331,8 @@ export function DashboardView({
         name: cfg.name,
         count,
         colorClasses: cfg.colorClasses,
+        dotClass: cfg.dotClass,
+        badgeClasses: cfg.badgeClasses,
       };
     });
   }, [sectors, dayBookings, categoryById, labById]);
@@ -464,11 +478,51 @@ export function DashboardView({
     return categoryStatsList;
   }, [bookings, labs, sectors, categories, labPeriodFilter]);
 
-  const toggleAllCategoriesExpanded = () => {
-    if (expandedCategoryIds.size === categoryOccupancyStats.length) {
-      setExpandedCategoryIds(new Set());
-    } else {
-      setExpandedCategoryIds(new Set(categoryOccupancyStats.map((c) => c.category.id)));
+  const getCategorySectorColors = (
+    categoryId: string,
+    categoryName: string,
+    categoryColor?: string,
+    sectorId?: string,
+    sectorName?: string
+  ) => {
+    if (categoryId === 'uncategorized') {
+      return {
+        borderTop: 'border-t-slate-400',
+        dot: 'bg-slate-400',
+        bar: 'bg-slate-400',
+      };
+    }
+    const fixed = getLabFixedColor(
+      sectorId || sectorName || categoryColor,
+      categoryName,
+      categoryId
+    );
+    switch (fixed.id) {
+      case 'biociencias':
+        return {
+          borderTop: 'border-t-teal-500',
+          dot: 'bg-teal-500',
+          bar: 'bg-teal-500',
+        };
+      case 'odonto':
+        return {
+          borderTop: 'border-t-fuchsia-600',
+          dot: 'bg-fuchsia-600',
+          bar: 'bg-fuchsia-600',
+        };
+      case 'edfisica':
+        return {
+          borderTop: 'border-t-lime-600',
+          dot: 'bg-lime-600',
+          bar: 'bg-lime-600',
+        };
+      case 'anatomia':
+      default:
+        return {
+          borderTop: 'border-t-orange-500',
+          dot: 'bg-orange-500',
+          bar: 'bg-orange-500',
+        };
     }
   };
 
@@ -762,14 +816,22 @@ export function DashboardView({
                       e.stopPropagation();
                       onOpenGrid(sec.id, selectedDate);
                     }}
-                    className={`inline-flex items-center justify-between gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold shadow-xs transition-all hover:shadow hover:brightness-105 active:scale-95 cursor-pointer text-left ${sec.colorClasses}`}
+                    className={`group inline-flex items-center justify-between gap-1.5 p-2 rounded-lg border transition-all duration-150 active:scale-[0.98] cursor-pointer text-left ${sec.colorClasses}`}
                     title={`Ver grade de ${sec.name} (${sec.count} ${sec.count === 1 ? 'aula' : 'aulas'}) para ${formatDateShortPT(selectedDate)}`}
                   >
-                    <div className="flex items-center gap-1 min-w-0">
-                      <span className="truncate">{sec.name}</span>
-                      <span className="shrink-0 font-bold tabular-nums">({sec.count})</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span
+                        className={`h-2 w-2 rounded-full shrink-0 ${sec.dotClass}`}
+                        aria-hidden="true"
+                      />
+                      <span className="truncate text-xs font-semibold">{sec.name}</span>
+                      <span
+                        className={`shrink-0 inline-flex items-center justify-center rounded px-1.5 py-0.5 text-[11px] font-semibold tabular-nums leading-none ${sec.badgeClasses}`}
+                      >
+                        {sec.count}
+                      </span>
                     </div>
-                    <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-80" />
+                    <ChevronRight className="h-3 w-3 shrink-0 opacity-60 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:opacity-90" />
                   </button>
                 ))}
               </div>
@@ -954,21 +1016,6 @@ export function DashboardView({
           </button>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Botão de Expandir / Recolher Todas as Salas */}
-            {categorySectionOpen && categoryOccupancyStats.length > 0 && (
-              <button
-                type="button"
-                onClick={toggleAllCategoriesExpanded}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-2xs transition-colors cursor-pointer"
-                title={expandedCategoryIds.size === categoryOccupancyStats.length ? 'Recolher todas as salas' : 'Expandir todas as salas'}
-              >
-                <FlaskConical className="h-3.5 w-3.5 text-slate-500" />
-                <span>
-                  {expandedCategoryIds.size === categoryOccupancyStats.length ? 'Recolher Salas' : 'Expandir Salas'}
-                </span>
-              </button>
-            )}
-
             {/* Filtro do Período */}
             <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs font-semibold max-w-full overflow-x-auto">
               <button
@@ -1099,9 +1146,15 @@ export function DashboardView({
           categoryOccupancyStats.length === 0 ? (
             <p className="text-xs text-slate-500 py-6 text-center">Nenhuma categoria de laboratório cadastrada.</p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
               {categoryOccupancyStats.map(({ category, sector, labs: catLabs, total }) => {
-                const theme = getColorTheme(category.cor || sector?.cor || 'slate', category.id, sector?.id);
+                const sectorColors = getCategorySectorColors(
+                  category.id,
+                  category.nome,
+                  category.cor,
+                  sector?.id || category.sector_id,
+                  sector?.nome
+                );
                 const maxTotal = categoryOccupancyStats[0]?.total || 1;
                 const percent = maxTotal > 0 ? Math.round((total / maxTotal) * 100) : 0;
                 const isExpanded = expandedCategoryIds.has(category.id);
@@ -1109,35 +1162,37 @@ export function DashboardView({
                 return (
                   <div
                     key={category.id}
-                    className={`rounded-xl border-2 transition-all duration-200 bg-white ${theme.border} hover:shadow-md p-4 flex flex-col justify-between shadow-xs ${
-                      isExpanded
-                        ? 'ring-2 ring-slate-300'
-                        : ''
+                    className={`rounded-xl border border-slate-200 border-t-4 ${sectorColors.borderTop} bg-white p-3 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between ${
+                      isExpanded ? 'ring-1 ring-slate-300' : ''
                     }`}
                   >
-                    <div className="space-y-2.5">
-                      {/* Topo: Nome da Categoria, Contagem de Aulas e Ícone Principal para Abrir a Relação */}
+                    <div className="space-y-2">
+                      {/* Linha 1: Nome da Categoria (com pontinho colorido), Contagem de Aulas e Seta */}
                       <div
                         className="flex items-center justify-between gap-2 cursor-pointer select-none group/cardhead"
                         onClick={() => catLabs.length > 0 && toggleCategoryExpanded(category.id)}
-                        title={catLabs.length > 0 ? (isExpanded ? 'Recolher relação dos laboratórios' : `Abrir relação dos laboratórios (${catLabs.length})`) : undefined}
+                        title={
+                          catLabs.length > 0
+                            ? isExpanded
+                              ? 'Recolher relação dos laboratórios'
+                              : `Abrir relação dos laboratórios (${catLabs.length})`
+                            : undefined
+                        }
                       >
                         <div className="min-w-0 flex-1 flex items-center gap-2">
-                          <span className={`h-3 w-3 rounded-full ${theme.dot} shrink-0 shadow-2xs`} />
-                          <h4 className="text-xs sm:text-sm font-bold text-slate-900 group-hover/cardhead:text-[#003B6D] transition-colors truncate" title={category.nome}>
+                          <span className={`h-2.5 w-2.5 rounded-full ${sectorColors.dot} shrink-0`} />
+                          <h4
+                            className="text-sm font-bold text-slate-800 group-hover/cardhead:text-[#003B6D] transition-colors truncate"
+                            title={category.nome}
+                          >
                             {category.nome}
                           </h4>
                         </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <div className="text-right">
-                            <span className="text-xl sm:text-2xl font-bold tracking-tight text-slate-800 tabular-nums">
-                              {total}
-                            </span>
-                            <span className="text-[10px] font-medium text-slate-500 ml-0.5">aulas</span>
-                          </div>
-
-                          {/* Ícone principal para abrir/recolher essa relação de laboratórios */}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span className="text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
+                            {total} {total === 1 ? 'aula' : 'aulas'}
+                          </span>
                           {catLabs.length > 0 && (
                             <button
                               type="button"
@@ -1145,59 +1200,70 @@ export function DashboardView({
                                 e.stopPropagation();
                                 toggleCategoryExpanded(category.id);
                               }}
-                              className={`p-1 sm:p-1.5 rounded-lg border transition-all cursor-pointer ${
+                              className={`p-1 rounded-md transition-colors cursor-pointer ${
                                 isExpanded
-                                  ? 'bg-[#003B6D] text-white border-[#003B6D] shadow-2xs'
-                                  : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-[#003B6D] hover:text-white hover:border-[#003B6D]'
+                                  ? 'bg-[#003B6D] text-white'
+                                  : 'text-slate-400 hover:bg-slate-100 hover:text-slate-700'
                               }`}
-                              title={isExpanded ? 'Ocultar relação dos laboratórios' : `Abrir relação dos laboratórios (${catLabs.length})`}
-                              aria-label={isExpanded ? 'Ocultar relação dos laboratórios' : `Abrir relação dos laboratórios (${catLabs.length})`}
+                              title={
+                                isExpanded
+                                  ? 'Ocultar relação dos laboratórios'
+                                  : `Abrir relação dos laboratórios (${catLabs.length})`
+                              }
+                              aria-label={
+                                isExpanded
+                                  ? 'Ocultar relação dos laboratórios'
+                                  : `Abrir relação dos laboratórios (${catLabs.length})`
+                              }
                             >
-                              <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} />
+                              <ChevronDown
+                                className={`h-3.5 w-3.5 transition-transform duration-200 ${
+                                  isExpanded ? 'rotate-180' : ''
+                                }`}
+                              />
                             </button>
                           )}
                         </div>
                       </div>
 
-                      {/* Barra de progresso */}
-                      <div className="space-y-0.5 pt-0.5">
-                        <div className="flex items-center justify-between text-[10px] text-slate-500">
-                          <span>Ocupação relativa</span>
-                          <span className="tabular-nums font-semibold text-slate-700">{percent}%</span>
-                        </div>
-                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                      {/* Linha 2: Barra de progresso com a cor do setor e percentagem */}
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex-1 bg-slate-100 rounded-full h-1.5 overflow-hidden">
                           <div
-                            className={`h-full rounded-full transition-all duration-500 ${theme.dot}`}
-                            style={{ width: `${Math.max(percent, 4)}%` }}
+                            className={`h-full rounded-full transition-all duration-500 ${sectorColors.bar}`}
+                            style={{ width: `${total > 0 ? Math.max(percent, 4) : 0}%` }}
                           />
                         </div>
+                        <span className="text-xs font-semibold text-slate-600 tabular-nums shrink-0 w-9 text-right">
+                          {percent}%
+                        </span>
                       </div>
                     </div>
 
-                    {/* Rodapé / Botão secundário para expandir e ver detalhe de cada laboratório */}
+                    {/* Linha separada: Link 'Ver detalhe das salas (X)' em text-xs */}
                     {catLabs.length > 0 && (
-                      <div className="mt-2 pt-2 border-t border-slate-100">
+                      <div className="mt-2.5 pt-2 border-t border-slate-100">
                         <button
                           type="button"
                           onClick={() => toggleCategoryExpanded(category.id)}
-                          className="w-full flex items-center justify-between text-[10px] font-semibold text-slate-500 hover:text-slate-800 transition-colors py-0.5 cursor-pointer"
+                          className="w-full flex items-center justify-between text-xs font-medium text-slate-500 hover:text-[#003B6D] transition-colors cursor-pointer"
                         >
-                          <span className="inline-flex items-center gap-1">
-                            <FlaskConical className="h-3 w-3 text-slate-400" />
+                          <span className="inline-flex items-center gap-1.5">
+                            <FlaskConical className="h-3.5 w-3.5 text-slate-400" />
                             <span>
                               {isExpanded ? 'Ocultar salas' : `Ver detalhe das salas (${catLabs.length})`}
                             </span>
                           </span>
                           {isExpanded ? (
-                            <ChevronUp className="h-3 w-3 text-slate-500" />
+                            <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
                           ) : (
-                            <ChevronDown className="h-3 w-3 text-slate-400" />
+                            <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
                           )}
                         </button>
 
                         {/* Painel expandido com contagem individual de cada laboratório */}
                         {isExpanded && (
-                          <div className="mt-2.5 pt-2 border-t border-slate-100 space-y-1.5 bg-white">
+                          <div className="mt-2 pt-2 border-t border-slate-100 space-y-1 bg-white">
                             {catLabs.map(({ lab, count }) => {
                               const labShare = total > 0 ? Math.round((count / total) * 100) : 0;
                               return (
@@ -1207,13 +1273,13 @@ export function DashboardView({
                                 >
                                   <div className="min-w-0 pr-2">
                                     <div className="font-medium text-slate-800 truncate">{lab.nome}</div>
-                                    <div className="text-[10px] text-slate-400">
+                                    <div className="text-[11px] text-slate-400">
                                       {lab.andar ? `${lab.andar} · ` : ''}Cap: {lab.capacidade || 30}
                                     </div>
                                   </div>
                                   <div className="text-right shrink-0">
                                     <span className="font-bold text-slate-800 tabular-nums">{count}</span>
-                                    <span className="text-[10px] text-slate-500 ml-1">
+                                    <span className="text-[11px] text-slate-500 ml-1">
                                       {count === 1 ? 'aula' : 'aulas'} {total > 0 && `(${labShare}%)`}
                                     </span>
                                   </div>
