@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
   ArrowDownAZ,
+  ArrowLeft,
   CalendarPlus,
   Download,
   ExternalLink,
@@ -238,11 +239,13 @@ export function CronogramasModal({
         setSelectedId(initialCronogramaId);
         setShowNewForm(false);
         setIsEditing(false);
-      } else if (!selectedId && sortedCronogramas[0]) {
-        setSelectedId(sortedCronogramas[0].id);
+      } else {
+        setSelectedId(null);
+        setShowNewForm(false);
+        setIsEditing(false);
       }
     }
-  }, [open, initialCronogramaId, sortedCronogramas, selectedId]);
+  }, [open, initialCronogramaId]);
 
   const activeCronograma = useMemo(
     () => sortedCronogramas.find((c) => c.id === selectedId) || null,
@@ -734,7 +737,9 @@ export function CronogramasModal({
 
         <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
           {/* Lista lateral */}
-          <aside className="w-full md:w-1/3 shrink-0 border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto bg-slate-50/70 p-2.5 sm:p-3 space-y-2 max-h-60 md:max-h-none">
+          <aside className={`w-full md:w-1/3 shrink-0 border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto bg-slate-50/70 p-2.5 sm:p-3 space-y-2 max-h-60 md:max-h-none ${
+            (selectedId || showNewForm || isEditing) ? 'hidden md:block' : 'block'
+          }`}>
             {/* Indicador de Ordem Alfabética A-Z e Selecionar Todos */}
             <div className="flex items-center justify-between gap-2 px-1 pb-1.5 text-[11px] font-semibold text-slate-600 border-b border-slate-200/80">
               <label className="flex items-center gap-2 text-slate-700 min-w-0 cursor-pointer">
@@ -789,7 +794,7 @@ export function CronogramasModal({
                 Nenhum cronograma encontrado para &quot;{filterText}&quot;.
               </div>
             ) : (
-              filteredCronogramas.map((c) => {
+              filteredCronogramas.map((c, index) => {
                 const isSelected = c.id === activeCronograma?.id && !showNewForm;
                 const isChecked = selectedCronogramaIds.includes(c.id);
                 return (
@@ -825,7 +830,10 @@ export function CronogramasModal({
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-1">
-                        <p className="text-xs font-bold text-slate-900 line-clamp-2">{c.titulo}</p>
+                        <p className="text-xs font-bold text-slate-900 line-clamp-2">
+                          <span className="text-slate-400 font-normal mr-1">{index + 1} -</span>
+                          {c.titulo}
+                        </p>
                       </div>
                       <p className="mt-1 text-[11px] text-slate-500">
                         {sectorMap.get(c.sector_id) || c.sector_id}
@@ -844,7 +852,25 @@ export function CronogramasModal({
           </aside>
 
           {/* Conteúdo principal */}
-          <div className="w-full md:w-2/3 md:flex-1 min-w-0 md:overflow-y-auto p-3 sm:p-5">
+          <div className={`w-full md:w-2/3 md:flex-1 min-w-0 md:overflow-y-auto p-3 sm:p-5 ${
+            (!selectedId && !showNewForm && !isEditing) ? 'hidden md:block' : 'block'
+          }`}>
+            {(selectedId || showNewForm || isEditing) && (
+              <div className="flex md:hidden items-center mb-3 pb-2 border-b border-slate-200">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedId(null);
+                    setShowNewForm(false);
+                    setIsEditing(false);
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 cursor-pointer py-1.5 px-2.5 rounded-lg bg-slate-100 border border-slate-200 shadow-2xs"
+                >
+                  <ArrowLeft className="h-4 w-4" />
+                  <span>Voltar à lista de cronogramas</span>
+                </button>
+              </div>
+            )}
             {showNewForm ? (
               /* Formulário de Novo Cronograma */
               <form onSubmit={handleCreateCronograma} className="space-y-4">

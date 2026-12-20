@@ -135,8 +135,7 @@ export default defineConfig(() => {
           'human-body-with-cells-blue-tones.jpg',
         ],
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
         manifest: {
           id: '/',

@@ -8,10 +8,10 @@
 -- 1. Setores
 INSERT INTO public.sectors (id, nome, subtitulo, cor, ordem, updated_by)
 VALUES
-  ('anatomia', 'Anatomia Humana', '3º Subsolo', 'purple', 1, 'seed'),
-  ('biociencias', 'Biociências', '3º Subsolo + 3º Andar', 'blue', 2, 'seed'),
-  ('odonto', 'Odontologia', '3º Subsolo + 4º Andar', 'fuchsia', 3, 'seed'),
-  ('edfisica', 'Educação Física', '11º Andar', 'orange', 4, 'seed')
+  ('anatomia', 'ANATOMIA HUMANA', '3º Subsolo', 'purple', 1, 'seed'),
+  ('biociencias', 'BIOCIÊNCIAS', '3º Subsolo + 3º Andar', 'blue', 2, 'seed'),
+  ('odonto', 'ODONTOLOGIA', '3º Subsolo + 4º Andar', 'fuchsia', 3, 'seed'),
+  ('edfisica', 'EDUCAÇÃO FÍSICA', '11º Andar', 'orange', 4, 'seed')
 ON CONFLICT (id) DO NOTHING;
 
 -- 2. Categorias de Laboratórios

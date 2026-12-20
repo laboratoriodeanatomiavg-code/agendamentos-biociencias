@@ -134,7 +134,11 @@ const sanitizeSector = (s: Sector): Sector => {
   else if (s.id === 'biociencias') cor = 'teal';
   else if (s.id === 'odonto') cor = 'fuchsia';
   else if (s.id === 'edfisica') cor = 'lime';
-  return { ...s, cor };
+  return {
+    ...s,
+    nome: (s.nome || '').toLocaleUpperCase('pt-BR'),
+    cor,
+  };
 };
 
 const sanitizeCategory = (c: LabCategory): LabCategory => {

@@ -82,7 +82,7 @@ export function DashboardView({
   const { showToast } = useToast();
   const [labPeriodFilter, setLabPeriodFilter] = useState<'semester' | 'month' | 'all'>('semester');
   const [expandedCategoryIds, setExpandedCategoryIds] = useState<Set<string>>(new Set());
-  const [categorySectionOpen, setCategorySectionOpen] = useState(true);
+  const [isOcupacaoExpanded, setIsOcupacaoExpanded] = useState(false);
   // Mapeamentos rápidos
   const sectorById = useMemo(() => new Map(sectors.map((s) => [s.id, s])), [sectors]);
   const categoryById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
@@ -992,9 +992,9 @@ export function DashboardView({
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 sm:gap-3">
           <button
             type="button"
-            onClick={() => setCategorySectionOpen((v) => !v)}
+            onClick={() => setIsOcupacaoExpanded((v) => !v)}
             className="flex items-start sm:items-center gap-2 sm:gap-2.5 text-left group cursor-pointer"
-            title={categorySectionOpen ? 'Recolher relação de categorias e laboratórios' : 'Abrir relação de categorias e laboratórios'}
+            title={isOcupacaoExpanded ? 'Recolher relação de categorias e laboratórios' : 'Abrir relação de categorias e laboratórios'}
           >
             <div className="p-1 sm:p-1.5 rounded-lg bg-slate-100 group-hover:bg-[#003B6D]/10 text-slate-700 group-hover:text-[#003B6D] transition-colors shrink-0 mt-0.5 sm:mt-0">
               <Layers className="h-4 w-4 sm:h-5 sm:w-5" />
@@ -1006,7 +1006,7 @@ export function DashboardView({
                 </h3>
                 {/* Ícone principal para abrir/recolher a relação na secção */}
                 <span className="p-0.5 rounded text-slate-400 group-hover:text-[#003B6D] transition-colors">
-                  <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${categorySectionOpen ? 'rotate-180' : ''}`} />
+                  <ChevronDown className={`h-4 w-4 transition-transform duration-200 ${isOcupacaoExpanded ? 'rotate-180' : ''}`} />
                 </span>
               </div>
               <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
@@ -1124,25 +1124,33 @@ export function DashboardView({
         </div>
 
         {/* Notificação/Barra quando a relação estiver recolhida */}
-        {!categorySectionOpen && (
+        {!isOcupacaoExpanded && (
           <div
-            onClick={() => setCategorySectionOpen(true)}
-            className="flex items-center justify-between p-3.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/70 hover:bg-slate-100/70 cursor-pointer transition-colors text-xs text-slate-600"
+            onClick={() => setIsOcupacaoExpanded(true)}
+            className="flex items-center justify-between gap-2.5 p-3.5 rounded-xl border border-dashed border-[#D9162A]/35 bg-rose-50/30 hover:bg-rose-50/60 cursor-pointer transition-colors text-xs text-slate-700"
           >
-            <span className="flex items-center gap-2 font-medium">
-              <Layers className="h-4 w-4 text-[#003B6D]" />
+            <span className="flex items-center gap-2 font-medium min-w-0">
+              <Layers className="h-4 w-4 text-[#D9162A] shrink-0" />
               <span>
-                Relação recolhida — {categoryOccupancyStats.length} categorias cadastradas. Clique para abrir os laboratórios.
+                Relação recolhida — {categoryOccupancyStats.length}{' '}
+                {categoryOccupancyStats.length === 1 ? 'categoria cadastrada' : 'categorias cadastradas'}. Clique para abrir os laboratórios.
               </span>
             </span>
-            <span className="font-bold text-[#003B6D] hover:underline flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsOcupacaoExpanded(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#D9162A] hover:bg-[#b81223] text-white font-bold shadow-sm animate-pulse shrink-0 cursor-pointer transition-colors"
+            >
               <span>Abrir relação</span>
-              <ChevronDown className="h-3.5 w-3.5" />
-            </span>
+              <ChevronDown className="h-3.5 w-3.5 text-white" />
+            </button>
           </div>
         )}
 
-        {categorySectionOpen && (
+        {isOcupacaoExpanded && (
           categoryOccupancyStats.length === 0 ? (
             <p className="text-xs text-slate-500 py-6 text-center">Nenhuma categoria de laboratório cadastrada.</p>
           ) : (

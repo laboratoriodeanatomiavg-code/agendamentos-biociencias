@@ -143,13 +143,20 @@ export function CadastrosEstruturaView({
     if (!sectorName.trim()) return;
     setSavingSector(true);
     try {
-      const payload = { nome: sectorName.trim(), updated_by: actorName };
+      const normalizedName = sectorName.trim().toLocaleUpperCase('pt-BR');
+      const payload = { nome: normalizedName, updated_by: actorName };
       if (editingSectorId) {
         const { error } = await supabase.from('sectors').update(payload).eq('id', editingSectorId);
         if (error) throw new Error(error.message);
         showToast('success', 'Setor atualizado');
       } else {
-        const slug = sectorName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+        const slug =
+          normalizedName
+            .normalize('NFD')
+            .replace(/[\u0300-\u036f]/g, '')
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '') || `setor-${Date.now().toString(36)}`;
         const { error } = await supabase.from('sectors').insert({ id: slug, ...payload });
         if (error) throw new Error(error.message);
         showToast('success', 'Setor cadastrado');
@@ -505,8 +512,8 @@ export function CadastrosEstruturaView({
                       required
                       value={sectorName}
                       onChange={(e) => setSectorName(e.target.value)}
-                      placeholder="Ex.: Anatomia Humana"
-                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                      placeholder="Ex.: ANATOMIA HUMANA"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm uppercase text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
                   <div className="flex items-center gap-2 pt-2">
@@ -545,30 +552,34 @@ export function CadastrosEstruturaView({
                   {sectors.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhum setor cadastrado.</div>
                   ) : (
-                    sectors.map((s) => (
-                      <div key={s.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
-                        <div>
-                          <h4 className="text-sm font-bold text-slate-900">{s.nome}</h4>
-                          <p className="text-xs text-slate-500 mt-0.5">ID: <code className="font-mono text-slate-600">{s.id}</code></p>
+                    sectors.map((s) => {
+                      const displayNome = (s.nome || '').toLocaleUpperCase('pt-BR');
+                      const displayId = (s.id || '').toLocaleUpperCase('pt-BR');
+                      return (
+                        <div key={s.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
+                          <div>
+                            <h4 className="text-base font-bold text-slate-900">{displayNome}</h4>
+                            <p className="text-xs text-slate-500 mt-0.5 uppercase">ID: <code className="font-mono text-slate-600">{displayId}</code></p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => { setEditingSectorId(s.id); setSectorName(displayNome); }}
+                              className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" /> Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget({ type: 'sector', id: s.id, name: displayNome })}
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          </div>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => { setEditingSectorId(s.id); setSectorName(s.nome); }}
-                            className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
-                          >
-                            <Edit2 className="h-3.5 w-3.5" /> Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setDeleteTarget({ type: 'sector', id: s.id, name: s.nome })}
-                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>
