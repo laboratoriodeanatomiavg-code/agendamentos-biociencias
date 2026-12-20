@@ -10,6 +10,7 @@ import type {
 } from '../types';
 import { getLabFixedColor, SHIFT_LABELS, type LabFixedColor } from '../utils/colorPalette';
 import { formatWeekdayShortPT, getWeekDatesISO } from '../utils/dateUtils';
+import { toUppercaseTitle, toTitleCase } from '../utils/textUtils';
 import { ClassCard } from './ClassCard';
 
 interface ScheduleGridProps {
@@ -304,10 +305,10 @@ export function ScheduleGrid({
                         className="inline-block rounded-md px-3 py-1 text-xs font-bold uppercase tracking-wider text-white shadow-xs"
                         style={{ backgroundColor: labColor.hex }}
                       >
-                        {lab.nome.toUpperCase()}
+                        {toUppercaseTitle(lab.nome)}
                       </span>
                       <p className="mt-0.5 text-[11px] font-bold text-[#1E293B] text-center tabular-nums">
-                        {lab.andar || '3° Subsolo'}
+                        {toTitleCase(lab.andar || '3° Subsolo')}
                       </p>
                     </div>
                   </th>

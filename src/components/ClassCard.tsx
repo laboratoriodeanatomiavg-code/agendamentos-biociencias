@@ -8,6 +8,7 @@ import {
   type ColorTheme,
   type LabFixedColor,
 } from '../utils/colorPalette';
+import { toUppercaseTitle, toTitleCase } from '../utils/textUtils';
 
 interface ClassCardProps {
   booking: Booking;
@@ -32,7 +33,7 @@ function formatFullDateTime(isoString?: string | null): string {
     if (isNaN(dt.getTime())) return '—';
     const dateStr = dt.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric' });
     const timeStr = dt.toLocaleTimeString('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
-    return `${dateStr} às ${timeStr}`;
+    return toTitleCase(`Data: ${dateStr} às ${timeStr}`);
   } catch {
     return '—';
   }
@@ -52,11 +53,11 @@ export function ClassCard({
   onDragStart,
 }: ClassCardProps) {
   const statusStyle = getStatusStyle(booking.status);
-  const displayProfessor = (booking.professor || '').trim() || 'Professor não informado';
-  const displayTheme = (booking.tema || booking.aula || '').trim();
-  const displayCurso = (booking.curso || '').trim();
-  const displayDisciplina = (booking.disciplina || '').trim();
-  const displayTurma = (booking.turma || booking.periodo_academico || booking.periodo || '').trim();
+  const displayProfessor = toUppercaseTitle((booking.professor || '').trim() || 'Professor não informado');
+  const displayTheme = toUppercaseTitle((booking.tema || booking.aula || '').trim());
+  const displayCurso = toUppercaseTitle((booking.curso || '').trim());
+  const displayDisciplina = toUppercaseTitle((booking.disciplina || '').trim());
+  const displayTurma = toUppercaseTitle((booking.turma || booking.periodo_academico || booking.periodo || '').trim());
   const [cronogramaMenuOpen, setCronogramaMenuOpen] = useState(false);
 
   // Cor fixa do laboratório pelo setor ou nome

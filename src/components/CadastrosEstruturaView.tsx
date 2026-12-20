@@ -22,6 +22,7 @@ import { useToast } from './ToastProvider';
 import { getColorTheme, getLabFixedColor } from '../utils/colorPalette';
 import { UserManagementPanel } from './UserManagementPanel';
 import { SearchableSelect } from './SearchableSelect';
+import { toUppercaseTitle, toTitleCase } from '../utils/textUtils';
 
 interface CadastrosEstruturaViewProps {
   sectors: Sector[];
