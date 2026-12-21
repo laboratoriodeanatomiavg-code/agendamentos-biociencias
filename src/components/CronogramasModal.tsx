@@ -1,8 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowDownAZ,
   ArrowLeft,
   CalendarPlus,
+  CheckCircle2,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -15,6 +17,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { BookingConflictError } from '../hooks/useLabData';
 import { supabase } from '../lib/supabase';
 import { openCronogramaFile } from '../lib/openCronograma';
 import type {
@@ -42,6 +45,7 @@ interface CronogramasModalProps {
   lessons: CronogramaLesson[];
   onRefreshAll: () => Promise<void>;
   onScheduleLesson: (lesson: CronogramaLesson, cronograma: Cronograma) => void;
+  onScheduleLessonDirect: (lesson: CronogramaLesson, cronograma: Cronograma) => Promise<void>;
   onClose: () => void;
 }
 
@@ -60,6 +64,7 @@ export function CronogramasModal({
   lessons,
   onRefreshAll,
   onScheduleLesson,
+  onScheduleLessonDirect,
   onClose,
 }: CronogramasModalProps) {
   const { showToast } = useToast();
@@ -123,6 +128,20 @@ export function CronogramasModal({
   const [selectedCronogramaIds, setSelectedCronogramaIds] = useState<string[]>([]);
   const [showDeleteSelectedConfirm, setShowDeleteSelectedConfirm] = useState(false);
   const [deletingSelected, setDeletingSelected] = useState(false);
+
+  // Seleção múltipla e agendamento em lote de aulas do cronograma
+  const [selectedLessonIds, setSelectedLessonIds] = useState<string[]>([]);
+  const [batchProgress, setBatchProgress] = useState<{
+    current: number;
+    total: number;
+    label: string;
+  } | null>(null);
+  const [batchSummary, setBatchSummary] = useState<{
+    total: number;
+    successCount: number;
+    conflicts: Array<{ lesson: CronogramaLesson; reason: string }>;
+    errors: Array<{ lesson: CronogramaLesson; reason: string }>;
+  } | null>(null);
 
   const handleConfirmDeleteSelected = async () => {
     if (!supabase || !isAdmin || selectedCronogramaIds.length === 0) return;
@@ -259,6 +278,16 @@ export function CronogramasModal({
         : [],
     [activeCronograma, lessons]
   );
+
+  const schedulableLessons = useMemo(
+    () => activeLessons.filter((l) => !l.booking_id),
+    [activeLessons]
+  );
+
+  React.useEffect(() => {
+    setSelectedLessonIds([]);
+    setBatchSummary(null);
+  }, [selectedId, open]);
 
   const sectorMap = useMemo(() => new Map(sectors.map((s) => [s.id, s.nome])), [sectors]);
   const labMap = useMemo(() => new Map(labs.map((l) => [l.id, l.nome])), [labs]);
@@ -609,6 +638,93 @@ export function CronogramasModal({
       showToast('success', 'Aula removida do cronograma');
     } catch (err) {
       showToast('error', 'Erro ao excluir aula', err instanceof Error ? err.message : '');
+    }
+  };
+
+  const toggleLessonSelection = (lessonId: string) => {
+    setSelectedLessonIds((prev) =>
+      prev.includes(lessonId) ? prev.filter((id) => id !== lessonId) : [...prev, lessonId]
+    );
+  };
+
+  const handleBatchScheduleSelected = async () => {
+    if (!canEdit || !activeCronograma || batchProgress) return;
+    const targetLessons = activeLessons.filter(
+      (l) => !l.booking_id && selectedLessonIds.includes(l.id)
+    );
+    if (targetLessons.length === 0) return;
+
+    setBatchSummary(null);
+    const total = targetLessons.length;
+    let successCount = 0;
+    const conflicts: Array<{ lesson: CronogramaLesson; reason: string }> = [];
+    const errors: Array<{ lesson: CronogramaLesson; reason: string }> = [];
+    const succeededIds = new Set<string>();
+
+    for (let i = 0; i < targetLessons.length; i++) {
+      const lesson = targetLessons[i];
+      setBatchProgress({
+        current: i + 1,
+        total,
+        label: `Aula ${lesson.ordem} · ${lesson.tema || 'Sem tema'}`,
+      });
+
+      try {
+        await onScheduleLessonDirect(lesson, activeCronograma);
+        successCount += 1;
+        succeededIds.add(lesson.id);
+      } catch (err) {
+        if (err instanceof BookingConflictError) {
+          conflicts.push({
+            lesson,
+            reason: err.message,
+          });
+        } else {
+          errors.push({
+            lesson,
+            reason: err instanceof Error ? err.message : 'Erro ao agendar aula.',
+          });
+        }
+      }
+    }
+
+    setBatchProgress(null);
+
+    if (successCount > 0) {
+      await onRefreshAll();
+    }
+
+    setSelectedLessonIds((prev) => prev.filter((id) => !succeededIds.has(id)));
+    setBatchSummary({
+      total,
+      successCount,
+      conflicts,
+      errors,
+    });
+
+    const conflictCount = conflicts.length;
+    const errorCount = errors.length;
+
+    if (conflictCount === 0 && errorCount === 0) {
+      showToast(
+        'success',
+        `${successCount} ${successCount === 1 ? 'aula agendada' : 'aulas agendadas'} com sucesso`
+      );
+    } else {
+      const summaryParts = [
+        `${successCount} ${successCount === 1 ? 'agendada' : 'agendadas'} com sucesso`,
+      ];
+      if (conflictCount > 0) {
+        summaryParts.push(`${conflictCount} com conflito`);
+      }
+      if (errorCount > 0) {
+        summaryParts.push(`${errorCount} com erro`);
+      }
+      showToast(
+        successCount > 0 ? 'warning' : 'error',
+        'Resumo do agendamento em lote',
+        summaryParts.join(', ')
+      );
     }
   };
 
@@ -1346,19 +1462,177 @@ export function CronogramasModal({
 
                 {/* Lista de Aulas Estruturadas do Cronograma */}
                 <div className="w-full">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                      Aulas registradas no cronograma ({activeLessons.length})
-                    </h4>
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={handleStartAddLesson}
-                        className="inline-flex items-center gap-1 text-xs font-semibold text-blue-700 hover:text-blue-900 cursor-pointer"
+                  <div className="flex flex-col gap-2 mb-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 min-w-0">
+                        {canEdit && schedulableLessons.length > 0 && (
+                          <label
+                            className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-[32px] pr-2 -ml-1 pl-1.5 rounded-lg hover:bg-slate-100 cursor-pointer select-none"
+                            title="Selecionar todas as aulas disponíveis para agendamento"
+                          >
+                            <input
+                              type="checkbox"
+                              disabled={Boolean(batchProgress)}
+                              checked={
+                                schedulableLessons.length > 0 &&
+                                schedulableLessons.every((l) => selectedLessonIds.includes(l.id))
+                              }
+                              onChange={(e) => {
+                                if (e.target.checked) {
+                                  setSelectedLessonIds(schedulableLessons.map((l) => l.id));
+                                } else {
+                                  setSelectedLessonIds([]);
+                                }
+                              }}
+                              aria-label="Selecionar todas as aulas disponíveis"
+                              className="h-5 w-5 sm:h-4 sm:w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600 cursor-pointer disabled:cursor-not-allowed"
+                            />
+                            <span className="text-xs font-semibold text-slate-600 sm:hidden">
+                              Todas ({schedulableLessons.length})
+                            </span>
+                          </label>
+                        )}
+                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                          Aulas registradas no cronograma ({activeLessons.length})
+                        </h4>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                        {canEdit && selectedLessonIds.length > 0 && (
+                          <button
+                            type="button"
+                            disabled={Boolean(batchProgress)}
+                            onClick={() => void handleBatchScheduleSelected()}
+                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-75 transition-colors cursor-pointer shadow-xs"
+                          >
+                            {batchProgress ? (
+                              <>
+                                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                                <span>
+                                  Agendando {batchProgress.current} de {batchProgress.total}...
+                                </span>
+                              </>
+                            ) : (
+                              <>
+                                <CalendarPlus className="h-4 w-4 shrink-0" />
+                                <span>Agendar Selecionadas ({selectedLessonIds.length})</span>
+                              </>
+                            )}
+                          </button>
+                        )}
+                        {canEdit && (
+                          <button
+                            type="button"
+                            disabled={Boolean(batchProgress)}
+                            onClick={handleStartAddLesson}
+                            className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:text-blue-900 hover:bg-blue-50 disabled:opacity-50 cursor-pointer"
+                          >
+                            <Plus className="h-3.5 w-3.5" />
+                            Nova Aula
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    {batchProgress && (
+                      <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-950 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2 font-semibold min-w-0">
+                            <Loader2 className="h-4 w-4 animate-spin text-blue-700 shrink-0" />
+                            <span className="truncate">
+                              Agendando {batchProgress.current} de {batchProgress.total}...
+                            </span>
+                          </div>
+                          <span className="text-[11px] font-mono text-blue-700 shrink-0">
+                            {Math.round((batchProgress.current / batchProgress.total) * 100)}%
+                          </span>
+                        </div>
+                        {batchProgress.label && (
+                          <p className="text-[11px] text-blue-800 truncate">{batchProgress.label}</p>
+                        )}
+                        <progress
+                          value={batchProgress.current}
+                          max={batchProgress.total}
+                          className="w-full h-2 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-blue-200 [&::-webkit-progress-value]:bg-blue-700 [&::-moz-progress-bar]:bg-blue-700"
+                        />
+                      </div>
+                    )}
+
+                    {batchSummary && !batchProgress && (
+                      <div
+                        className={`rounded-xl border p-3 text-xs space-y-2 ${
+                          batchSummary.conflicts.length === 0 && batchSummary.errors.length === 0
+                            ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                            : 'border-amber-300 bg-amber-50 text-amber-950'
+                        }`}
                       >
-                        <Plus className="h-3.5 w-3.5" />
-                        Nova Aula
-                      </button>
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="flex items-start gap-2 min-w-0">
+                            {batchSummary.conflicts.length === 0 && batchSummary.errors.length === 0 ? (
+                              <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
+                            ) : (
+                              <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
+                            )}
+                            <div className="min-w-0">
+                              <p className="font-bold">
+                                {batchSummary.conflicts.length === 0 && batchSummary.errors.length === 0
+                                  ? `${batchSummary.successCount} ${batchSummary.successCount === 1 ? 'aula agendada' : 'aulas agendadas'} com sucesso.`
+                                  : [
+                                      `${batchSummary.successCount} ${batchSummary.successCount === 1 ? 'agendada' : 'agendadas'} com sucesso`,
+                                      batchSummary.conflicts.length > 0
+                                        ? `${batchSummary.conflicts.length} com conflito`
+                                        : null,
+                                      batchSummary.errors.length > 0
+                                        ? `${batchSummary.errors.length} com erro`
+                                        : null,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(', ')}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setBatchSummary(null)}
+                            aria-label="Fechar resumo"
+                            className="p-1 rounded hover:bg-black/5 cursor-pointer shrink-0"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+
+                        {(batchSummary.conflicts.length > 0 || batchSummary.errors.length > 0) && (
+                          <ul className="max-h-48 overflow-y-auto space-y-1.5 border-t border-amber-200/80 pt-2">
+                            {batchSummary.conflicts.map(({ lesson, reason }) => (
+                              <li
+                                key={`conflict-${lesson.id}`}
+                                className="rounded-lg border border-amber-200 bg-white/80 px-2.5 py-1.5 text-[11px]"
+                              >
+                                <p className="font-bold text-slate-900">
+                                  Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
+                                  <span className="ml-1.5 font-normal text-slate-500">
+                                    ({lesson.data ? formatDateShortPT(lesson.data) : 'Sem data'}
+                                    {lesson.slot_id ? ` · ${slotMap.get(lesson.slot_id) || ''}` : ''}
+                                    {lesson.lab_id ? ` · ${labMap.get(lesson.lab_id) || ''}` : ''})
+                                  </span>
+                                </p>
+                                <p className="text-amber-800 font-medium mt-0.5">{reason}</p>
+                              </li>
+                            ))}
+                            {batchSummary.errors.map(({ lesson, reason }) => (
+                              <li
+                                key={`error-${lesson.id}`}
+                                className="rounded-lg border border-rose-200 bg-white/80 px-2.5 py-1.5 text-[11px]"
+                              >
+                                <p className="font-bold text-slate-900">
+                                  Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
+                                </p>
+                                <p className="text-rose-700 font-medium mt-0.5">{reason}</p>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </div>
                     )}
                   </div>
 
@@ -1368,57 +1642,110 @@ export function CronogramasModal({
                     </p>
                   ) : (
                     <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden w-full">
-                      {activeLessons.map((lesson) => (
-                        <div
-                          key={lesson.id}
-                          className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 p-2.5 sm:p-3 text-xs hover:bg-slate-50/60 transition-colors"
-                        >
-                          <div className="w-full sm:w-auto sm:flex-1 min-w-0 break-words">
-                            <p className="font-bold text-slate-900 break-words">
-                              Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
-                            </p>
-                            <p className="mt-0.5 text-slate-600 tabular-nums break-words">
-                              {lesson.data ? formatDateShortPT(lesson.data) : 'Sem data'}
-                              {lesson.slot_id ? ` · ${slotMap.get(lesson.slot_id) || ''}` : ''}
-                              {lesson.lab_id ? ` · ${labMap.get(lesson.lab_id) || ''}` : ''}
-                              {lesson.professor ? ` · ${lesson.professor}` : ''}
-                            </p>
-                          </div>
-                          <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0">
-                            {canEdit && (
-                              <>
-                                <button
-                                  type="button"
-                                  onClick={() => handleStartEditLesson(lesson)}
-                                  className="min-h-[32px] sm:min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 sm:px-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                                  title="Editar tema, data ou professor desta aula"
+                      {activeLessons.map((lesson) => {
+                        const isScheduled = Boolean(lesson.booking_id);
+                        const isChecked = selectedLessonIds.includes(lesson.id);
+                        const isBusy = Boolean(batchProgress);
+                        return (
+                          <div
+                            key={lesson.id}
+                            className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 p-2.5 sm:p-3 text-xs transition-colors ${
+                              isChecked ? 'bg-blue-50/50' : 'hover:bg-slate-50/60'
+                            }`}
+                          >
+                            <div className="flex items-start gap-2 sm:gap-2.5 w-full sm:w-auto sm:flex-1 min-w-0">
+                              {canEdit && (
+                                <label
+                                  className={`inline-flex items-center justify-center min-w-[44px] min-h-[44px] -ml-2 -my-1.5 sm:min-w-[32px] sm:min-h-[32px] sm:ml-0 sm:my-0 shrink-0 rounded-lg ${
+                                    isScheduled || isBusy
+                                      ? 'cursor-not-allowed opacity-45'
+                                      : 'cursor-pointer hover:bg-slate-100 active:bg-slate-200'
+                                  }`}
+                                  title={
+                                    isScheduled
+                                      ? 'Aula já agendada na grade'
+                                      : isChecked
+                                        ? 'Desmarcar aula'
+                                        : 'Selecionar aula para agendamento'
+                                  }
                                 >
-                                  <Pencil className="h-3 w-3 text-slate-500" />
-                                  <span>Editar</span>
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => setDeleteLessonTarget(lesson)}
-                                  className="min-h-[32px] sm:min-h-[34px] inline-flex items-center justify-center rounded-lg border border-rose-100 bg-rose-50/60 p-1.5 sm:p-2 text-rose-600 hover:bg-rose-100 cursor-pointer"
-                                  title="Remover aula deste cronograma"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </>
-                            )}
-                            {canEdit && (
-                              <button
-                                type="button"
-                                onClick={() => onScheduleLesson(lesson, activeCronograma)}
-                                className="min-h-[32px] sm:min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2 py-1 sm:px-2.5 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    disabled={isScheduled || isBusy}
+                                    onChange={() => toggleLessonSelection(lesson.id)}
+                                    aria-label={`Selecionar Aula ${lesson.ordem}: ${lesson.tema || 'Sem tema'}`}
+                                    className="h-5 w-5 sm:h-4 sm:w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600 cursor-pointer disabled:cursor-not-allowed"
+                                  />
+                                </label>
+                              )}
+                              <div
+                                onClick={() => {
+                                  if (canEdit && !isScheduled && !isBusy) {
+                                    toggleLessonSelection(lesson.id);
+                                  }
+                                }}
+                                className={`flex-1 min-w-0 break-words ${
+                                  canEdit && !isScheduled && !isBusy ? 'cursor-pointer' : ''
+                                }`}
                               >
-                                <CalendarPlus className="h-3.5 w-3.5" />
-                                {lesson.booking_id ? 'Ver na grade' : 'Agendar'}
-                              </button>
-                            )}
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="font-bold text-slate-900 break-words">
+                                    Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
+                                  </p>
+                                  {isScheduled && (
+                                    <span className="inline-flex items-center rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                      Agendada
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="mt-0.5 text-slate-600 tabular-nums break-words">
+                                  {lesson.data ? formatDateShortPT(lesson.data) : 'Sem data'}
+                                  {lesson.slot_id ? ` · ${slotMap.get(lesson.slot_id) || ''}` : ''}
+                                  {lesson.lab_id ? ` · ${labMap.get(lesson.lab_id) || ''}` : ''}
+                                  {lesson.professor ? ` · ${lesson.professor}` : ''}
+                                </p>
+                              </div>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0 pl-10 sm:pl-0">
+                              {canEdit && (
+                                <>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleStartEditLesson(lesson)}
+                                    className="min-h-[36px] sm:min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                                    title="Editar tema, data ou professor desta aula"
+                                  >
+                                    <Pencil className="h-3 w-3 text-slate-500" />
+                                    <span>Editar</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => setDeleteLessonTarget(lesson)}
+                                    className="min-h-[36px] sm:min-h-[34px] inline-flex items-center justify-center rounded-lg border border-rose-100 bg-rose-50/60 p-2 text-rose-600 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+                                    title="Remover aula deste cronograma"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </>
+                              )}
+                              {canEdit && (
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => onScheduleLesson(lesson, activeCronograma)}
+                                  className="min-h-[36px] sm:min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
+                                >
+                                  <CalendarPlus className="h-3.5 w-3.5" />
+                                  {lesson.booking_id ? 'Ver na grade' : 'Agendar'}
+                                </button>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   )}
                 </div>

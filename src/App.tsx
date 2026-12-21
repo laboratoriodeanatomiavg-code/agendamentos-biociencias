@@ -382,6 +382,69 @@ function LabSchedulerWorkspace() {
     });
   };
 
+  const handleScheduleCronogramaLessonDirect = async (
+    lesson: CronogramaLesson,
+    crono: Cronograma
+  ): Promise<void> => {
+    if (!lesson.data) {
+      throw new Error('Data não definida nesta aula.');
+    }
+
+    const targetSlot = timeSlots.find((t) => t.id === lesson.slot_id);
+    if (!targetSlot) {
+      throw new Error('Horário/turno não definido ou inválido nesta aula.');
+    }
+
+    const targetLab =
+      labs.find((l) => l.id === lesson.lab_id) ||
+      labs.find((l) => l.ativo && categoryById.get(l.category_id)?.sector_id === crono.sector_id) ||
+      labs.find((l) => categoryById.get(l.category_id)?.sector_id === crono.sector_id) ||
+      labs[0];
+
+    if (!targetLab) {
+      throw new Error('Nenhum laboratório disponível encontrado.');
+    }
+
+    const cat = categoryById.get(targetLab.category_id);
+    const sectorId = cat?.sector_id || crono.sector_id;
+
+    const saved = await saveBooking({
+      data: lesson.data,
+      shift: targetSlot.shift,
+      time_slot_id: targetSlot.id,
+      categoria: targetLab.category_id,
+      lab_id: targetLab.id,
+      lab_nome: targetLab.nome,
+      disciplina: lesson.disciplina || crono.disciplina || '',
+      professor: lesson.professor || crono.professor || '',
+      curso: crono.curso || '',
+      turma: lesson.turma || crono.turma || '',
+      periodo: targetSlot.rotulo,
+      periodo_academico: crono.periodo_academico || crono.periodo || '',
+      aula: lesson.tema || '',
+      tema: lesson.tema || '',
+      qtd_alunos: 0,
+      status: 'agendada',
+      status_presenca: 'pendente',
+      observacoes: lesson.observacoes || '',
+      materiais: lesson.materiais || [],
+      cronograma_id: crono.id,
+      batch_id: null,
+      sector_id: sectorId,
+    });
+
+    if (supabase) {
+      await supabase
+        .from('cronograma_lessons')
+        .update({
+          booking_id: saved.id,
+          updated_by: sessionUser.nome,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', lesson.id);
+    }
+  };
+
   const handleOpenSignedCronograma = async (cronoId: string, download = false) => {
     const crono = cronogramas.find((c) => c.id === cronoId);
     if (!crono) {
@@ -523,7 +586,7 @@ function LabSchedulerWorkspace() {
               />
             </div>
             <div className="min-w-0 truncate">
-              <h1 className="text-[11px] sm:text-sm font-bold text-white leading-tight truncate">
+              <h1 className="text-sm sm:text-base font-bold text-white leading-tight truncate">
                 Laboratórios de Saúde · UNINOVE
               </h1>
               <div className="flex items-center gap-2">
@@ -1491,6 +1554,7 @@ function LabSchedulerWorkspace() {
         lessons={cronogramaLessons}
         onRefreshAll={() => refreshAll(true)}
         onScheduleLesson={handleScheduleCronogramaLesson}
+        onScheduleLessonDirect={handleScheduleCronogramaLessonDirect}
         onClose={() => setCronogramasState({ open: false, initialId: null })}
       />
 
