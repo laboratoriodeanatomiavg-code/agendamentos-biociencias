@@ -955,11 +955,56 @@ export function useLabData(sessionUser: AppUserSummary | null) {
 
   const deleteBooking = useCallback(async (bookingId: string): Promise<void> => {
     if (!supabase) throw new Error('Supabase não configurado.');
+
+    const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+    if (sessionError) {
+      console.error('[useLabData] Erro ao obter sessão Supabase antes da exclusão:', sessionError);
+      throw new Error(`Erro ao validar sessão: ${sessionError.message}`);
+    }
+
+    let session = sessionData?.session ?? null;
+    const expiresAtMs = session?.expires_at ? session.expires_at * 1000 : 0;
+    const needsRefresh =
+      !session?.access_token || (expiresAtMs > 0 && expiresAtMs - Date.now() < 60_000);
+
+    if (needsRefresh) {
+      const { data: refreshed, error: refreshError } = await supabase.auth.refreshSession();
+      if (refreshError || !refreshed?.session?.access_token) {
+        console.error('[useLabData] Sessão inválida ou expirada ao excluir agendamento:', refreshError);
+        throw new Error('Sessão expirada ou inválida. Faça login novamente para excluir o agendamento.');
+      }
+      session = refreshed.session;
+    }
+
     const previous = bookings.find((b) => b.id === bookingId);
-    const { error } = await supabase.from('bookings').delete().eq('id', bookingId);
+    const { data, error } = await supabase
+      .from('bookings')
+      .delete()
+      .eq('id', bookingId)
+      .select('id');
+
     if (error) {
+      console.error('[useLabData] Erro do Supabase ao excluir agendamento:', {
+        bookingId,
+        code: error.code,
+        message: error.message,
+        details: error.details,
+        hint: error.hint,
+      });
       throw new Error(error.message);
     }
+
+    if (!data || data.length === 0) {
+      console.error('[useLabData] Exclusão retornou 0 registros (possível bloqueio de RLS ou sessão):', {
+        bookingId,
+        hasSession: Boolean(session?.access_token),
+        userId: session?.user?.id,
+      });
+      throw new Error(
+        'Não foi possível excluir o agendamento (nenhum registro removido — verifique suas permissões ou se a aula já foi excluída).'
+      );
+    }
+
     if (previous && previous.status !== 'cancelada') {
       void notifyCoordinatorsAndAdmins(
         'Vaga Livre (Remoção)',

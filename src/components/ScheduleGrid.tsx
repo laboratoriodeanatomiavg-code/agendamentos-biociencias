@@ -13,6 +13,26 @@ import { formatWeekdayShortPT, getWeekDatesISO } from '../utils/dateUtils';
 import { toUppercaseTitle, toTitleCase } from '../utils/textUtils';
 import { ClassCard } from './ClassCard';
 
+function parseSlotTimeMinutes(slot: TimeSlot): number {
+  const source = `${slot.horario || ''} ${slot.rotulo || ''}`;
+  const match = source.match(/(\d{1,2})\s*[:h]\s*(\d{2})/i);
+  if (match) {
+    const hours = Number(match[1]);
+    const minutes = Number(match[2]);
+    if (!Number.isNaN(hours) && !Number.isNaN(minutes)) {
+      return hours * 60 + minutes;
+    }
+  }
+  return Number.MAX_SAFE_INTEGER;
+}
+
+function extractSlotDisplayTime(slot: TimeSlot): string {
+  const raw = (slot.horario || slot.rotulo || '').trim();
+  const match = raw.match(/(\d{1,2}:\d{2})/);
+  if (match) return match[1];
+  return raw.replace(/^extra\s*[—–\-·:]?\s*/i, '').trim();
+}
+
 interface ScheduleGridProps {
   viewMode: 'day' | 'week';
   selectedDate: string;
@@ -106,6 +126,44 @@ export function ScheduleGrid({
     });
   }, [bookings, visibleLabIds, statusFilter]);
 
+  const sortedTimeSlots = useMemo(() => {
+    return [...timeSlots].sort((a, b) => {
+      const aIsMonitoria = a.tipo === 'monitoria' ? 1 : 0;
+      const bIsMonitoria = b.tipo === 'monitoria' ? 1 : 0;
+      if (aIsMonitoria !== bIsMonitoria) return aIsMonitoria - bIsMonitoria;
+      const timeDiff = parseSlotTimeMinutes(a) - parseSlotTimeMinutes(b);
+      if (timeDiff !== 0) return timeDiff;
+      return (a.ordem ?? 0) - (b.ordem ?? 0);
+    });
+  }, [timeSlots]);
+
+  const renderSlotCellContent = (slot: TimeSlot) => {
+    const shiftMeta = SHIFT_LABELS[slot.shift] || SHIFT_LABELS.manha;
+    const isMonitoria = slot.tipo === 'monitoria';
+
+    if (isMonitoria) {
+      return (
+        <span className="inline-block whitespace-nowrap text-[10px] sm:text-[11px] font-bold text-[#1E293B] bg-[#D9E2F3] px-1.5 py-0.5 rounded text-center border border-[#B4C6E7]">
+          Monitoria - {slot.curso || 'Geral'}
+        </span>
+      );
+    }
+
+    const badgeText = slot.extra ? 'EXTRA' : shiftMeta.label.toUpperCase();
+    const displayTime = extractSlotDisplayTime(slot);
+    const pillLabel = displayTime ? `${badgeText} · ${displayTime}` : badgeText;
+
+    return (
+      <span
+        className={`inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-white tabular-nums ${
+          slot.extra ? 'bg-red-600' : shiftMeta.headerClass
+        }`}
+      >
+        {pillLabel}
+      </span>
+    );
+  };
+
   const dayBookingsCount = useMemo(
     () => filteredBookings.filter((b) => b.data === selectedDate).length,
     [filteredBookings, selectedDate]
@@ -170,7 +228,7 @@ export function ScheduleGrid({
           <table className="w-full min-w-[920px] border-collapse">
             <thead>
               <tr className="border-b border-[#B4C6E7] bg-[#1F4E79] text-white">
-                <th className="sticky left-0 z-20 w-36 border-r border-[#B4C6E7] bg-[#1F4E79] px-3 py-3 text-left text-xs font-bold uppercase tracking-wider text-white">
+                <th className="sticky left-0 z-20 w-32 min-w-[128px] sm:w-36 sm:min-w-[136px] border-r border-[#B4C6E7] bg-[#1F4E79] px-2.5 sm:px-3 py-3 text-left text-xs font-bold uppercase tracking-wider text-white whitespace-nowrap">
                   Turno / Horário
                 </th>
                 {weekDates.map((iso) => {
@@ -189,32 +247,13 @@ export function ScheduleGrid({
               </tr>
             </thead>
             <tbody>
-              {timeSlots.map((slot, rowIndex) => {
-                const shiftMeta = SHIFT_LABELS[slot.shift] || SHIFT_LABELS.manha;
+              {sortedTimeSlots.map((slot, rowIndex) => {
                 const isMonitoria = slot.tipo === 'monitoria';
                 const isZebra = rowIndex % 2 === 1;
                 return (
                   <tr key={slot.id} className={`border-b border-[#B4C6E7] last:border-b-0 align-top ${isZebra ? 'bg-[#F5F8FC]' : 'bg-white'} ${isMonitoria ? 'bg-[radial-gradient(#B4C6E7_1px,transparent_1px)] [background-size:8px_8px]' : ''}`}>
-                    <td className={`sticky left-0 z-10 border-r border-[#B4C6E7] p-2.5 bg-[#D9E2F3]`}>
-                      {!isMonitoria && (
-                        <span
-                          className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white ${
-                            slot.extra ? 'bg-red-600' : shiftMeta.headerClass
-                          }`}
-                        >
-                          {slot.extra ? slot.rotulo.toUpperCase() : shiftMeta.label}
-                        </span>
-                      )}
-                      {!slot.extra && !isMonitoria && (
-                        <p className="mt-1.5 font-mono text-xs font-semibold tabular-nums text-[#1E293B] text-center">
-                          {slot.rotulo}
-                        </p>
-                      )}
-                      {isMonitoria && (
-                        <span className="mt-1 block text-[11px] font-bold text-[#1E293B] bg-[#D9E2F3] px-1.5 py-0.5 rounded text-center border border-[#B4C6E7]">
-                          Monitoria - {slot.curso || 'Geral'}
-                        </span>
-                      )}
+                    <td className="sticky left-0 z-10 border-r border-[#B4C6E7] px-2 sm:px-2.5 py-2.5 bg-[#D9E2F3] whitespace-nowrap">
+                      {renderSlotCellContent(slot)}
                     </td>
                     {weekDates.map((iso) => {
                       const cellBookings = filteredBookings.filter(
@@ -287,7 +326,7 @@ export function ScheduleGrid({
         <table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-[#B4C6E7] bg-[#1F4E79] text-white">
-              <th className="sticky left-0 z-20 w-36 min-w-[140px] border-r border-[#B4C6E7] bg-[#1F4E79] px-3 py-3 text-left text-xs font-bold uppercase tracking-wider text-white">
+              <th className="sticky left-0 z-20 w-32 min-w-[128px] sm:w-36 sm:min-w-[136px] border-r border-[#B4C6E7] bg-[#1F4E79] px-2.5 sm:px-3 py-3 text-left text-xs font-bold uppercase tracking-wider text-white whitespace-nowrap">
                 Turno / Horário
               </th>
               {visibleLabs.map((lab) => {
@@ -318,32 +357,13 @@ export function ScheduleGrid({
           </thead>
 
           <tbody>
-            {timeSlots.map((slot, rowIndex) => {
-              const shiftMeta = SHIFT_LABELS[slot.shift] || SHIFT_LABELS.manha;
+            {sortedTimeSlots.map((slot, rowIndex) => {
               const isMonitoria = slot.tipo === 'monitoria';
               const isZebra = rowIndex % 2 === 1;
               return (
                 <tr key={slot.id} className={`border-b border-[#B4C6E7] last:border-b-0 align-top ${isZebra ? 'bg-[#F5F8FC]' : 'bg-white'} ${isMonitoria ? 'bg-[radial-gradient(#B4C6E7_1px,transparent_1px)] [background-size:8px_8px]' : ''}`}>
-                  <td className={`sticky left-0 z-10 border-r border-[#B4C6E7] p-3 text-center bg-[#D9E2F3]`}>
-                    {!isMonitoria && (
-                      <span
-                        className={`inline-block rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white ${
-                          slot.extra ? 'bg-red-600' : shiftMeta.headerClass
-                        }`}
-                      >
-                        {slot.extra ? slot.rotulo.toUpperCase() : shiftMeta.label}
-                      </span>
-                    )}
-                    {!slot.extra && !isMonitoria && (
-                      <p className="mt-1.5 font-mono text-xs font-semibold tabular-nums text-[#1E293B] text-center">
-                        {slot.rotulo}
-                      </p>
-                    )}
-                    {isMonitoria && (
-                      <span className="mt-1 block text-[11px] font-bold text-[#1E293B] bg-[#D9E2F3] px-1.5 py-0.5 rounded text-center border border-[#B4C6E7]">
-                        Monitoria - {slot.curso || 'Geral'}
-                      </span>
-                    )}
+                  <td className="sticky left-0 z-10 border-r border-[#B4C6E7] px-2 sm:px-2.5 py-3 text-center bg-[#D9E2F3] whitespace-nowrap">
+                    {renderSlotCellContent(slot)}
                   </td>
 
                   {visibleLabs.map((lab) => {

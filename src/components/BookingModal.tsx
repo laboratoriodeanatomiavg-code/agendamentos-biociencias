@@ -745,13 +745,19 @@ export function BookingModal({
 
   const handleDelete = async () => {
     if (!initialBooking) return;
-    if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
     try {
       await onDelete(initialBooking.id);
       showToast('success', 'Agendamento excluído');
       onClose();
     } catch (err) {
-      showToast('error', 'Falha ao excluir', err instanceof Error ? err.message : '');
+      console.error('[BookingModal] Erro ao excluir agendamento:', err);
+      const message =
+        err instanceof Error
+          ? err.message
+          : typeof err === 'string'
+            ? err
+            : 'Erro desconhecido ao excluir o agendamento.';
+      showToast('error', 'Falha ao excluir', message);
     }
   };
 
