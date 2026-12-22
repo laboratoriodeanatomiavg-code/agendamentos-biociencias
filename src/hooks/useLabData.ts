@@ -410,6 +410,13 @@ export function useLabData(sessionUser: AppUserSummary | null) {
       categoriesRef.current = sanitizedCategories;
       const sanitizedLabs = fetchedLabs.map((l) => sanitizeLab(l, sanitizedCategories));
 
+      if (turmaRes.error) {
+        console.warn('[useLabData] Erro ao recarregar turmas em refreshAll:', turmaRes.error.message);
+      }
+      if (courseRes.error) {
+        console.warn('[useLabData] Erro ao recarregar cursos em refreshAll:', courseRes.error.message);
+      }
+
       setSectors(sanitizedSectors);
       setCategories(sanitizedCategories);
       setLabs(sanitizedLabs);
@@ -423,6 +430,15 @@ export function useLabData(sessionUser: AppUserSummary | null) {
       setCronogramaLessons((lessonRes.data ?? []) as CronogramaLesson[]);
       setBookings((bookRes.data ?? []) as Booking[]);
       setAutoReallocate(Boolean(settingRes.data?.valor === true));
+
+      console.log('[useLabData] fetchAll recarregou dados do Supabase:', {
+        silent,
+        professors: fetchedProfessors.length,
+        disciplines: fetchedDisciplines.length,
+        turmas: fetchedTurmas.length,
+        courses: (courseRes.data ?? []).length,
+        catalogItems: (catalogRes.data ?? []).length,
+      });
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Erro ao carregar dados do Supabase.');
     } finally {

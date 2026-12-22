@@ -55,7 +55,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { BookingConflictError, useLabData } from './hooks/useLabData';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { openCronogramaFile } from './lib/openCronograma';
-import type { Booking, BookingStatus, Cronograma, CronogramaLesson, Lab } from './types';
+import type { Booking, BookingStatus, CatalogItem, CatalogItemType, Cronograma, CronogramaLesson, Lab } from './types';
 import { BOOKING_STATUS_OPTIONS, getColorTheme } from './utils/colorPalette';
 import {
   addDaysISO,
@@ -176,6 +176,25 @@ function LabSchedulerWorkspace() {
   const actionsMenuRef = useRef<HTMLDivElement>(null);
   const notificationRef = useRef<HTMLDivElement>(null);
   const presenceRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const [headerHeight, setHeaderHeight] = useState(112);
+
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const next = Math.ceil(el.getBoundingClientRect().height);
+      if (next > 0) setHeaderHeight(next);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [workspaceView, sessionUser]);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent | TouchEvent) => {
@@ -379,6 +398,41 @@ function LabSchedulerWorkspace() {
     });
   };
 
+  const handleQuickAddCatalog = async (
+    tipo: CatalogItemType,
+    sectorId: string | null,
+    valor: string
+  ): Promise<CatalogItem> => {
+    const clean = valor.trim();
+    const created = await addCatalogItem(tipo, sectorId, clean);
+    const normalized = clean.toLocaleLowerCase('pt-BR');
+    try {
+      if (tipo === 'professor' && !professors.some((p) => p.name.trim().toLocaleLowerCase('pt-BR') === normalized)) {
+        await saveProfessor({ name: clean, sector_ids: sectorId ? [sectorId] : [] });
+      } else if (tipo === 'disciplina' && !disciplines.some((d) => d.name.trim().toLocaleLowerCase('pt-BR') === normalized)) {
+        await saveDiscipline({ name: clean, sector_ids: sectorId ? [sectorId] : [] });
+      } else if (tipo === 'turma' && !turmas.some((t) => t.name.trim().toLocaleLowerCase('pt-BR') === normalized)) {
+        await saveTurma({ name: clean, sector_ids: sectorId ? [sectorId] : [] });
+      } else if (tipo === 'curso' && !courses.some((c) => c.name.trim().toLocaleLowerCase('pt-BR') === normalized)) {
+        await saveCourse({ name: clean });
+      }
+      console.log('[App] Cadastro rápido sincronizado na tabela estruturada:', {
+        tipo,
+        sectorId,
+        valor: clean,
+      });
+    } catch (err) {
+      // Mantém o cadastro rápido bem-sucedido caso a tabela estruturada já possua o item ou restrinja escrita
+      console.warn('[App] Falha ao sincronizar cadastro rápido na tabela estruturada:', {
+        tipo,
+        sectorId,
+        valor: clean,
+        error: err instanceof Error ? err.message : err,
+      });
+    }
+    return created;
+  };
+
   const handleScheduleCronogramaLessonDirect = async (
     lesson: CronogramaLesson,
     crono: Cronograma
@@ -565,11 +619,12 @@ function LabSchedulerWorkspace() {
 
   return (
     <div className="min-h-screen bg-slate-200 flex flex-col w-full max-w-full overflow-x-hidden">
-      <OfflineBanner />
-
-
-      {/* Cabeçalho principal responsivo (Mobile e PC) com Azul Institucional UNINOVE */}
-      <header className="no-print sticky top-0 z-30 border-b border-[#254B82] bg-[#1F4E79] text-white w-full max-w-full">
+      {/* Cabeçalho principal fixo responsivo (Mobile, Chromebook e PC) com Azul Institucional UNINOVE */}
+      <header
+        ref={headerRef}
+        className="no-print fixed top-0 left-0 right-0 z-30 border-b border-[#254B82] bg-[#1F4E79] text-white w-full max-w-full"
+      >
+        <OfflineBanner />
         {/* Linha 1: Identidade, Visão (Dashboard/Grade) e Ações Rápidas */}
         <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-6 py-1.5 sm:py-2.5 w-full min-w-0">
           {/* Esquerda: Identidade (com truncamento fluido para nunca forçar largura) */}
@@ -1294,7 +1349,8 @@ function LabSchedulerWorkspace() {
         userName={sessionUser?.nome}
       />
 
-      {/* Área principal */}
+      {/* Área principal com compensação dinâmica para o cabeçalho fixo */}
+      <div className="no-print flex-1 flex flex-col w-full" style={{ paddingTop: `${headerHeight}px` }}>
       <main className="no-print mx-auto w-full max-w-[1600px] flex-1 px-2 py-2 sm:px-6 sm:py-6 space-y-2 sm:space-y-3">
         {latestBooking && latestBooking.updated_by && latestBooking.updated_at && (
           <div className="no-print px-1 sm:px-0 text-[11px] sm:text-xs text-slate-500 font-medium truncate">
@@ -1443,6 +1499,7 @@ function LabSchedulerWorkspace() {
           />
         )}
       </main>
+      </div>
 
       {/* Modal de Agendamento */}
       <BookingModal
@@ -1468,7 +1525,13 @@ function LabSchedulerWorkspace() {
         findFreeLabsForSlot={findFreeLabsForSlot}
         onSave={saveBooking}
         onDelete={deleteBooking}
-        onQuickAddCatalog={addCatalogItem}
+        onQuickAddCatalog={handleQuickAddCatalog}
+        onDeleteProfessor={deleteProfessor}
+        onDeleteDiscipline={deleteDiscipline}
+        onDeleteTurma={deleteTurma}
+        onDeleteCourse={deleteCourse}
+        onDeleteCatalogItem={deleteCatalogItem}
+        onRefreshAll={() => refreshAll(true)}
         onClose={() => setBookingModalState({ open: false, booking: null })}
       />
 

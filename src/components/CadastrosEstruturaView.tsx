@@ -16,6 +16,7 @@ import {
   X,
   FileText,
   Loader2,
+  Search,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { LabCategory, Sector, Lab, Professor, Discipline, Turma, Course, CatalogItem, CatalogItemType } from '../types';
@@ -138,7 +139,8 @@ export function CadastrosEstruturaView({
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Pesquisa por seção
+  // Pesquisa global e por seção
+  const [globalSearch, setGlobalSearch] = useState('');
   const [searchBySection, setSearchBySection] = useState<Partial<Record<SectionKey, string>>>({});
   const getSectionSearch = (key: SectionKey) => searchBySection[key] || '';
   const setSectionSearch = (key: SectionKey, value: string) => {
@@ -444,29 +446,125 @@ export function CadastrosEstruturaView({
     return courses.filter((c) => matchesSearch(q, c.name, c.id));
   }, [courses, searchBySection.cursos]);
 
+  const trimmedGlobalSearch = globalSearch.trim();
+  const isGlobalSearching = trimmedGlobalSearch.length > 0;
+
+  const globalResults = useMemo(() => {
+    const q = globalSearch.trim();
+    if (!q) {
+      return {
+        sectors: [] as Sector[],
+        categories: [] as LabCategory[],
+        labs: [] as Lab[],
+        professors: [] as Professor[],
+        disciplines: [] as Discipline[],
+        turmas: [] as Turma[],
+        courses: [] as Course[],
+        themes: [] as CatalogItem[],
+        total: 0,
+      };
+    }
+
+    const matchedSectors = sectors.filter((s) => matchesSearch(q, s.nome, s.id));
+    const matchedCategories = categories.filter((c) => {
+      const sec = sectorMap.get(c.sector_id);
+      return matchesSearch(q, c.nome, c.id, c.cor, sec?.nome);
+    });
+    const matchedLabs = labs.filter((l) => {
+      const cat = categoryMap.get(l.category_id);
+      const sec = cat ? sectorMap.get(cat.sector_id) : undefined;
+      return matchesSearch(q, l.nome, l.id, l.andar, cat?.nome, sec?.nome);
+    });
+    const matchedProfessors = professors.filter((p) => {
+      const sectorNames = (p.sector_ids || []).map((id) => sectorMap.get(id)?.nome);
+      return matchesSearch(q, p.name, p.id, ...sectorNames);
+    });
+    const matchedDisciplines = disciplines.filter((d) => {
+      const sectorNames = (d.sector_ids || []).map((id) => sectorMap.get(id)?.nome);
+      return matchesSearch(q, d.name, d.id, ...sectorNames);
+    });
+    const matchedTurmas = turmas.filter((t) => {
+      const sectorNames = (t.sector_ids || []).map((id) => sectorMap.get(id)?.nome);
+      return matchesSearch(q, t.name, t.id, ...sectorNames);
+    });
+    const matchedCourses = courses.filter((c) => matchesSearch(q, c.name, c.id));
+    const matchedThemes = themesList.filter((item) => {
+      const sec = item.sector_id ? sectorMap.get(item.sector_id) : null;
+      return matchesSearch(q, item.valor, item.id, sec?.nome || 'Transversal');
+    });
+
+    const total =
+      matchedSectors.length +
+      matchedCategories.length +
+      matchedLabs.length +
+      matchedProfessors.length +
+      matchedDisciplines.length +
+      matchedTurmas.length +
+      matchedCourses.length +
+      matchedThemes.length;
+
+    return {
+      sectors: matchedSectors,
+      categories: matchedCategories,
+      labs: matchedLabs,
+      professors: matchedProfessors,
+      disciplines: matchedDisciplines,
+      turmas: matchedTurmas,
+      courses: matchedCourses,
+      themes: matchedThemes,
+      total,
+    };
+  }, [globalSearch, sectors, categories, labs, professors, disciplines, turmas, courses, themesList, sectorMap, categoryMap]);
+
+  const handleOpenSectionFromGlobal = (section: SectionKey, prefillSearch = true) => {
+    const q = globalSearch.trim();
+    if (prefillSearch && q && section !== 'users') {
+      setSectionSearch(section, q);
+    }
+    setGlobalSearch('');
+    setActiveSection(section);
+  };
+
+  const handleTabClick = (section: SectionKey) => {
+    if (isGlobalSearching) {
+      setGlobalSearch('');
+    }
+    setActiveSection(section);
+  };
+
   return (
     <div className="flex flex-col max-w-6xl mx-auto rounded-2xl border border-slate-200 bg-slate-50/40 shadow-xs">
       {/* Cabeçalho */}
-      <div className="border-b border-slate-200 bg-white px-4 py-4 sm:px-6 sm:py-5 shadow-xs">
+      <div className="border-b border-slate-200 bg-white px-4 py-4 sm:px-6 sm:py-5 shadow-xs rounded-t-2xl">
         <div className="flex flex-col gap-3.5">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white">
-              <FolderKanban className="h-3.5 w-3.5" />
-              <span>Painel Administrativo</span>
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white">
+                <FolderKanban className="h-3.5 w-3.5" />
+                <span>Painel Administrativo</span>
+              </div>
+              <h2 className="mt-2 text-lg sm:text-xl font-bold text-slate-900">Cadastros e Estrutura</h2>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
+                Gestão centralizada de Setores, Cursos, Conteúdos da Aula, Laboratórios e Usuários.
+              </p>
             </div>
-            <h2 className="mt-2 text-lg sm:text-xl font-bold text-slate-900">Cadastros e Estrutura</h2>
-            <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-              Gestão centralizada de Setores, Cursos, Conteúdos da Aula, Laboratórios e Usuários.
-            </p>
+            <div className="w-full md:w-80 lg:w-96 shrink-0">
+              <ListSearchBar
+                value={globalSearch}
+                onChange={setGlobalSearch}
+                placeholder="Buscar em todas as seções (ex.: Anatomia)..."
+                ariaLabel="Pesquisa global em todos os cadastros"
+              />
+            </div>
           </div>
 
           {/* Abas internas com hover */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-xl border border-slate-200 bg-slate-50 p-1.5 md:flex-wrap">
             <button
               type="button"
-              onClick={() => setActiveSection('sectors')}
+              onClick={() => handleTabClick('sectors')}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
-                activeSection === 'sectors'
+                !isGlobalSearching && activeSection === 'sectors'
                   ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -476,9 +574,9 @@ export function CadastrosEstruturaView({
             </button>
             <button
               type="button"
-              onClick={() => setActiveSection('categories')}
+              onClick={() => handleTabClick('categories')}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
-                activeSection === 'categories'
+                !isGlobalSearching && activeSection === 'categories'
                   ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -488,9 +586,9 @@ export function CadastrosEstruturaView({
             </button>
             <button
               type="button"
-              onClick={() => setActiveSection('labs')}
+              onClick={() => handleTabClick('labs')}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
-                activeSection === 'labs'
+                !isGlobalSearching && activeSection === 'labs'
                   ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -500,9 +598,9 @@ export function CadastrosEstruturaView({
             </button>
             <button
               type="button"
-              onClick={() => setActiveSection('professors')}
+              onClick={() => handleTabClick('professors')}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
-                activeSection === 'professors'
+                !isGlobalSearching && activeSection === 'professors'
                   ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -512,9 +610,9 @@ export function CadastrosEstruturaView({
             </button>
             <button
               type="button"
-              onClick={() => setActiveSection('disciplines')}
+              onClick={() => handleTabClick('disciplines')}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
-                activeSection === 'disciplines'
+                !isGlobalSearching && activeSection === 'disciplines'
                   ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -524,9 +622,9 @@ export function CadastrosEstruturaView({
             </button>
             <button
               type="button"
-              onClick={() => setActiveSection('turmas')}
+              onClick={() => handleTabClick('turmas')}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
-                activeSection === 'turmas'
+                !isGlobalSearching && activeSection === 'turmas'
                   ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -536,9 +634,9 @@ export function CadastrosEstruturaView({
             </button>
             <button
               type="button"
-              onClick={() => setActiveSection('temas')}
+              onClick={() => handleTabClick('temas')}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
-                activeSection === 'temas'
+                !isGlobalSearching && activeSection === 'temas'
                   ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -548,9 +646,9 @@ export function CadastrosEstruturaView({
             </button>
             <button
               type="button"
-              onClick={() => setActiveSection('cursos')}
+              onClick={() => handleTabClick('cursos')}
               className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
-                activeSection === 'cursos'
+                !isGlobalSearching && activeSection === 'cursos'
                   ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
@@ -561,9 +659,9 @@ export function CadastrosEstruturaView({
             {isAdmin && (
               <button
                 type="button"
-                onClick={() => setActiveSection('users')}
+                onClick={() => handleTabClick('users')}
                 className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
-                  activeSection === 'users'
+                  !isGlobalSearching && activeSection === 'users'
                     ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
@@ -577,8 +675,477 @@ export function CadastrosEstruturaView({
       </div>
 
       <div className="px-4 pt-6 pb-10 sm:px-6 sm:pt-6 space-y-6">
+        {/* RESULTADOS DA BUSCA GLOBAL */}
+        {isGlobalSearching && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+              <div className="flex items-center gap-2.5 text-sm text-slate-700">
+                <Search className="h-4 w-4 text-slate-500 shrink-0" />
+                <span>
+                  <strong className="text-slate-900 tabular-nums">{globalResults.total}</strong>{' '}
+                  {globalResults.total === 1 ? 'resultado encontrado' : 'resultados encontrados'} para{' '}
+                  <strong className="text-slate-900">&ldquo;{trimmedGlobalSearch}&rdquo;</strong>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGlobalSearch('')}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+              >
+                <X className="h-3.5 w-3.5" />
+                <span>Limpar busca global</span>
+              </button>
+            </div>
+
+            {globalResults.total === 0 ? (
+              <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-xs">
+                <Search className="h-8 w-8 text-slate-300 mx-auto mb-3" />
+                <h3 className="text-sm font-bold text-slate-900">Nenhum registro encontrado</h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  Não encontramos itens em nenhuma seção contendo &ldquo;{trimmedGlobalSearch}&rdquo;.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-6">
+                {globalResults.sectors.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <Building2 className="h-4 w-4 text-slate-800" />
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Setores')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                          {globalResults.sectors.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSectionFromGlobal('sectors')}
+                        className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
+                      >
+                        Abrir seção
+                      </button>
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
+                      {globalResults.sectors.map((s) => {
+                        const displayNome = (s.nome || '').toLocaleUpperCase('pt-BR');
+                        return (
+                          <div key={s.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
+                            <div>
+                              <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(s.nome)}</h4>
+                              <p className="text-xs text-slate-500 mt-0.5">ID: <code className="font-mono text-slate-600">{(s.id || '').toLowerCase()}</code></p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingSectorId(s.id);
+                                  setSectorName(displayNome);
+                                  handleOpenSectionFromGlobal('sectors');
+                                }}
+                                className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                              >
+                                <Edit2 className="h-3.5 w-3.5" /> Editar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget({ type: 'sector', id: s.id, name: displayNome })}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {globalResults.categories.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <Layers className="h-4 w-4 text-slate-800" />
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Categorias')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                          {globalResults.categories.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSectionFromGlobal('categories')}
+                        className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
+                      >
+                        Abrir seção
+                      </button>
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
+                      {globalResults.categories.map((c) => {
+                        const sec = sectorMap.get(c.sector_id);
+                        return (
+                          <div key={c.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
+                            <div>
+                              <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(c.nome)}</h4>
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                {sec ? `Setor: ${toTitleCase(sec.nome)}` : ''} · Cor: {c.cor || 'default'} · ID: <code className="font-mono text-slate-600">{c.id}</code>
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCategoryId(c.id);
+                                  setCategoryName(c.nome);
+                                  setCategorySectorId(c.sector_id);
+                                  setCategoryColor(c.cor || 'blue');
+                                  handleOpenSectionFromGlobal('categories');
+                                }}
+                                className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                              >
+                                <Edit2 className="h-3.5 w-3.5" /> Editar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget({ type: 'category', id: c.id, name: c.nome })}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {globalResults.labs.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <FlaskConical className="h-4 w-4 text-slate-800" />
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Laboratórios')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                          {globalResults.labs.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSectionFromGlobal('labs')}
+                        className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
+                      >
+                        Abrir seção
+                      </button>
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
+                      {globalResults.labs.map((l) => {
+                        const cat = categoryMap.get(l.category_id);
+                        return (
+                          <div key={l.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
+                            <div>
+                              <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(l.nome)}</h4>
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                {cat ? `Categoria: ${toTitleCase(cat.nome)}` : ''} {l.andar ? `· ${toTitleCase(l.andar)}` : ''} · {l.capacidade} vagas
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingLabId(l.id);
+                                  setLabName(l.nome);
+                                  setLabAndar(l.andar || '');
+                                  setLabCapacidade(l.capacidade || 30);
+                                  setLabCategoryId(l.category_id);
+                                  handleOpenSectionFromGlobal('labs');
+                                }}
+                                className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                              >
+                                <Edit2 className="h-3.5 w-3.5" /> Editar
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setDeleteTarget({ type: 'lab', id: l.id, name: l.nome })}
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {globalResults.professors.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <GraduationCap className="h-4 w-4 text-slate-800" />
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Professores')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                          {globalResults.professors.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSectionFromGlobal('professors')}
+                        className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
+                      >
+                        Abrir seção
+                      </button>
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
+                      {globalResults.professors.map((p) => (
+                        <div key={p.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
+                          <div>
+                            <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(p.name)}</h4>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {p.sector_ids && p.sector_ids.length > 0
+                                ? `Setores: ${p.sector_ids.map((id) => toTitleCase(sectorMap.get(id)?.nome)).filter(Boolean).join(', ')}`
+                                : 'Sem setor restrito'}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingProfId(p.id);
+                                setProfName(p.name);
+                                setProfSectorIds(p.sector_ids || []);
+                                handleOpenSectionFromGlobal('professors');
+                              }}
+                              className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" /> Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget({ type: 'professor', id: p.id, name: p.name })}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {globalResults.disciplines.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <BookOpen className="h-4 w-4 text-slate-800" />
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Disciplinas')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                          {globalResults.disciplines.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSectionFromGlobal('disciplines')}
+                        className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
+                      >
+                        Abrir seção
+                      </button>
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
+                      {globalResults.disciplines.map((d) => (
+                        <div key={d.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
+                          <div>
+                            <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(d.name)}</h4>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {d.sector_ids && d.sector_ids.length > 0
+                                ? `Setores: ${d.sector_ids.map((id) => toTitleCase(sectorMap.get(id)?.nome)).filter(Boolean).join(', ')}`
+                                : 'Transversal'}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingDiscId(d.id);
+                                setDiscName(d.name);
+                                setDiscSectorIds(d.sector_ids || []);
+                                handleOpenSectionFromGlobal('disciplines');
+                              }}
+                              className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" /> Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget({ type: 'discipline', id: d.id, name: d.name })}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {globalResults.turmas.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <Users className="h-4 w-4 text-slate-800" />
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Turmas')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                          {globalResults.turmas.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSectionFromGlobal('turmas')}
+                        className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
+                      >
+                        Abrir seção
+                      </button>
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
+                      {globalResults.turmas.map((t) => (
+                        <div key={t.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
+                          <div>
+                            <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(t.name)}</h4>
+                            <p className="text-xs text-slate-500 mt-0.5">
+                              {t.sector_ids && t.sector_ids.length > 0
+                                ? `Setores: ${t.sector_ids.map((id) => toTitleCase(sectorMap.get(id)?.nome)).filter(Boolean).join(', ')}`
+                                : 'Transversal'}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingTurmaId(t.id);
+                                setTurmaName(t.name);
+                                setTurmaSectorIds(t.sector_ids || []);
+                                handleOpenSectionFromGlobal('turmas');
+                              }}
+                              className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" /> Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget({ type: 'turma', id: t.id, name: t.name })}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {globalResults.courses.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <GraduationCap className="h-4 w-4 text-slate-800" />
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Cursos')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                          {globalResults.courses.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSectionFromGlobal('cursos')}
+                        className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
+                      >
+                        Abrir seção
+                      </button>
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
+                      {globalResults.courses.map((c) => (
+                        <div key={c.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
+                          <div>
+                            <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(c.name)}</h4>
+                            <p className="text-xs text-slate-500 mt-0.5">ID: <code className="font-mono text-slate-600">{c.id}</code></p>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCourseId(c.id);
+                                setCourseName(c.name);
+                                handleOpenSectionFromGlobal('cursos');
+                              }}
+                              className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
+                            >
+                              <Edit2 className="h-3.5 w-3.5" /> Editar
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget({ type: 'course', id: c.id, name: c.name })}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {globalResults.themes.length > 0 && (
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
+                      <div className="flex items-center gap-2.5">
+                        <FileText className="h-4 w-4 text-slate-800" />
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Conteúdos da Aula')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
+                          {globalResults.themes.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenSectionFromGlobal('temas')}
+                        className="text-xs font-semibold text-slate-700 hover:text-slate-900 underline"
+                      >
+                        Abrir seção
+                      </button>
+                    </div>
+                    <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
+                      {globalResults.themes.map((item) => {
+                        const sec = item.sector_id ? sectorMap.get(item.sector_id) : null;
+                        return (
+                          <div key={item.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
+                            <div>
+                              <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(item.valor)}</h4>
+                              <p className="text-xs text-slate-500 mt-0.5">
+                                {sec ? `Setor: ${toTitleCase(sec.nome)}` : 'Transversal'} · ID: <code className="font-mono text-slate-600">{item.id}</code>
+                              </p>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => setDeleteTarget({ type: 'catalog', id: item.id, name: item.valor })}
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors shrink-0"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* SEÇÃO: SETORES */}
-        {activeSection === 'sectors' && (
+        {!isGlobalSearching && activeSection === 'sectors' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
@@ -633,8 +1200,8 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Setores Cadastrados')}</h3>
@@ -653,7 +1220,7 @@ export function CadastrosEstruturaView({
                     ariaLabel="Pesquisar setores cadastrados"
                   />
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                   {sectors.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhum setor cadastrado.</div>
                   ) : filteredSectors.length === 0 ? (
@@ -697,7 +1264,7 @@ export function CadastrosEstruturaView({
         )}
 
         {/* SEÇÃO: CATEGORIAS */}
-        {activeSection === 'categories' && (
+        {!isGlobalSearching && activeSection === 'categories' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
@@ -789,8 +1356,8 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Categorias Cadastradas')}</h3>
@@ -809,7 +1376,7 @@ export function CadastrosEstruturaView({
                     ariaLabel="Pesquisar categorias cadastradas"
                   />
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                   {categories.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhuma categoria cadastrada.</div>
                   ) : filteredCategories.length === 0 ? (
@@ -859,7 +1426,7 @@ export function CadastrosEstruturaView({
         )}
 
         {/* SEÇÃO: LABORATÓRIOS */}
-        {activeSection === 'labs' && (
+        {!isGlobalSearching && activeSection === 'labs' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
@@ -958,8 +1525,8 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Laboratórios Cadastrados')}</h3>
@@ -978,7 +1545,7 @@ export function CadastrosEstruturaView({
                     ariaLabel="Pesquisar laboratórios cadastrados"
                   />
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                   {labs.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhum laboratório cadastrado.</div>
                   ) : filteredLabs.length === 0 ? (
@@ -1029,7 +1596,7 @@ export function CadastrosEstruturaView({
         )}
 
         {/* SEÇÃO: PROFESSORES */}
-        {activeSection === 'professors' && (
+        {!isGlobalSearching && activeSection === 'professors' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
@@ -1111,8 +1678,8 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Professores Cadastrados')}</h3>
@@ -1131,7 +1698,7 @@ export function CadastrosEstruturaView({
                     ariaLabel="Pesquisar professores cadastrados"
                   />
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                   {professors.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhum professor cadastrado.</div>
                   ) : filteredProfessors.length === 0 ? (
@@ -1179,7 +1746,7 @@ export function CadastrosEstruturaView({
         )}
 
         {/* SEÇÃO: DISCIPLINAS */}
-        {activeSection === 'disciplines' && (
+        {!isGlobalSearching && activeSection === 'disciplines' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
@@ -1261,8 +1828,8 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Disciplinas Cadastradas')}</h3>
@@ -1281,7 +1848,7 @@ export function CadastrosEstruturaView({
                     ariaLabel="Pesquisar disciplinas cadastradas"
                   />
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                   {disciplines.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhuma disciplina cadastrada.</div>
                   ) : filteredDisciplines.length === 0 ? (
@@ -1329,7 +1896,7 @@ export function CadastrosEstruturaView({
         )}
 
         {/* SEÇÃO: TURMAS */}
-        {activeSection === 'turmas' && (
+        {!isGlobalSearching && activeSection === 'turmas' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
@@ -1411,8 +1978,8 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Turmas Cadastradas')}</h3>
@@ -1431,7 +1998,7 @@ export function CadastrosEstruturaView({
                     ariaLabel="Pesquisar turmas cadastradas"
                   />
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                   {turmas.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhuma turma cadastrada.</div>
                   ) : filteredTurmas.length === 0 ? (
@@ -1479,7 +2046,7 @@ export function CadastrosEstruturaView({
         )}
 
         {/* SEÇÃO: CONTEÚDO DA AULA (TEMAS) */}
-        {activeSection === 'temas' && (
+        {!isGlobalSearching && activeSection === 'temas' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
@@ -1539,8 +2106,8 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Conteúdos Cadastrados')}</h3>
@@ -1559,7 +2126,7 @@ export function CadastrosEstruturaView({
                     ariaLabel="Pesquisar conteúdos cadastrados"
                   />
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                   {themesList.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhum conteúdo cadastrado.</div>
                   ) : filteredThemes.length === 0 ? (
@@ -1595,7 +2162,7 @@ export function CadastrosEstruturaView({
         )}
 
         {/* SEÇÃO: CURSOS */}
-        {activeSection === 'cursos' && (
+        {!isGlobalSearching && activeSection === 'cursos' && (
           <div className="space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
@@ -1650,8 +2217,8 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
                       <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Cursos Cadastrados')}</h3>
@@ -1670,7 +2237,7 @@ export function CadastrosEstruturaView({
                     ariaLabel="Pesquisar cursos cadastrados"
                   />
                 </div>
-                <div className="divide-y divide-slate-100">
+                <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                   {courses.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhum curso cadastrado.</div>
                   ) : filteredCourses.length === 0 ? (
@@ -1710,7 +2277,7 @@ export function CadastrosEstruturaView({
         )}
 
         {/* SEÇÃO: USUÁRIOS */}
-        {activeSection === 'users' && isAdmin && (
+        {!isGlobalSearching && activeSection === 'users' && isAdmin && (
           <UserManagementPanel />
         )}
 

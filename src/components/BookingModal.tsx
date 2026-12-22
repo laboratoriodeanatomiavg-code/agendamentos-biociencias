@@ -107,6 +107,12 @@ interface BookingModalProps {
     sectorId: string | null,
     valor: string
   ) => Promise<CatalogItem>;
+  onDeleteProfessor?: (id: string) => Promise<void>;
+  onDeleteDiscipline?: (id: string) => Promise<void>;
+  onDeleteTurma?: (id: string) => Promise<void>;
+  onDeleteCourse?: (id: string) => Promise<void>;
+  onDeleteCatalogItem?: (id: string) => Promise<void>;
+  onRefreshAll?: () => Promise<void>;
   onClose: () => void;
 }
 
@@ -134,6 +140,12 @@ export function BookingModal({
   onSave,
   onDelete,
   onQuickAddCatalog,
+  onDeleteProfessor,
+  onDeleteDiscipline,
+  onDeleteTurma,
+  onDeleteCourse,
+  onDeleteCatalogItem,
+  onRefreshAll,
   onClose,
 }: BookingModalProps) {
   const { showToast } = useToast();
@@ -601,12 +613,133 @@ export function BookingModal({
         if (prev.some((i) => i.id === created.id)) return prev;
         return [...prev, created].sort((a, b) => a.valor.localeCompare(b.valor));
       });
+      if (tipo === 'curso') {
+        setLocalCourses((prev) => {
+          const normalized = clean.toLocaleLowerCase('pt-BR');
+          if (prev.some((c) => c.name.trim().toLocaleLowerCase('pt-BR') === normalized)) return prev;
+          return [...prev, { id: `temp-${created.id}`, name: clean }].sort((a, b) =>
+            a.name.localeCompare(b.name, 'pt-BR', { sensitivity: 'base' })
+          );
+        });
+      }
+      if (onRefreshAll) {
+        try {
+          await onRefreshAll();
+          console.log('[BookingModal] onRefreshAll() chamado e dados recarregados após cadastro rápido:', {
+            tipo,
+            valor: clean,
+            sectorId: tipo === 'curso' ? null : (activeSectorId ?? null),
+            createdId: created?.id,
+          });
+        } catch (refreshErr) {
+          console.error('[BookingModal] Erro ao executar onRefreshAll() após cadastro rápido:', refreshErr);
+        }
+      } else {
+        console.warn('[BookingModal] onRefreshAll não foi fornecido ao BookingModal.');
+      }
       showToast('success', 'Item adicionado aos cadastros', clean);
     } catch (err) {
       showToast('error', 'Não foi possível cadastrar', err instanceof Error ? err.message : '');
       if (rethrow) throw err;
     } finally {
       setSavingQuickAddType(null);
+    }
+  };
+
+  const handleQuickDelete = async (tipo: CatalogItemType, value: string) => {
+    const clean = value.trim();
+    if (!clean) return;
+    const normalized = clean.toLocaleLowerCase('pt-BR');
+
+    try {
+      const removedCatalogIds: string[] = [];
+      const matchingCatalog = localCatalogItems.filter((item) => {
+        const typeMatches =
+          tipo === 'conteudo'
+            ? item.tipo === 'conteudo' || (item.tipo as string) === 'tema'
+            : item.tipo === tipo;
+        if (!typeMatches) return false;
+        if (tipo !== 'curso' && activeSectorId && item.sector_id && item.sector_id !== activeSectorId) {
+          return false;
+        }
+        return item.valor.trim().toLocaleLowerCase('pt-BR') === normalized;
+      });
+
+      const tasks: Promise<void>[] = [];
+
+      if (tipo === 'professor' && onDeleteProfessor) {
+        professors
+          .filter((p) => {
+            const matchesSector =
+              !activeSectorId ||
+              !p.sector_ids ||
+              p.sector_ids.length === 0 ||
+              p.sector_ids.includes(activeSectorId);
+            return matchesSector && p.name.trim().toLocaleLowerCase('pt-BR') === normalized;
+          })
+          .forEach((p) => tasks.push(onDeleteProfessor(p.id)));
+      } else if (tipo === 'disciplina' && onDeleteDiscipline) {
+        disciplines
+          .filter((d) => {
+            const matchesSector =
+              !activeSectorId ||
+              !d.sector_ids ||
+              d.sector_ids.length === 0 ||
+              d.sector_ids.includes(activeSectorId);
+            return matchesSector && d.name.trim().toLocaleLowerCase('pt-BR') === normalized;
+          })
+          .forEach((d) => tasks.push(onDeleteDiscipline(d.id)));
+      } else if (tipo === 'turma' && onDeleteTurma) {
+        turmas
+          .filter((t) => {
+            const matchesSector =
+              !activeSectorId ||
+              !t.sector_ids ||
+              t.sector_ids.length === 0 ||
+              t.sector_ids.includes(activeSectorId);
+            return matchesSector && t.name.trim().toLocaleLowerCase('pt-BR') === normalized;
+          })
+          .forEach((t) => tasks.push(onDeleteTurma(t.id)));
+      } else if (tipo === 'curso' && onDeleteCourse) {
+        localCourses
+          .filter((c) => c.name.trim().toLocaleLowerCase('pt-BR') === normalized)
+          .forEach((c) => {
+            if (!c.id.startsWith('temp-')) {
+              tasks.push(onDeleteCourse(c.id));
+            }
+          });
+      }
+
+      if (onDeleteCatalogItem) {
+        matchingCatalog.forEach((item) => {
+          removedCatalogIds.push(item.id);
+          tasks.push(onDeleteCatalogItem(item.id));
+        });
+      }
+
+      if (tasks.length === 0) {
+        throw new Error('Registro não encontrado para exclusão.');
+      }
+
+      await Promise.all(tasks);
+
+      if (removedCatalogIds.length > 0) {
+        const removedSet = new Set(removedCatalogIds);
+        setLocalCatalogItems((prev) => prev.filter((item) => !removedSet.has(item.id)));
+      }
+      if (tipo === 'curso') {
+        setLocalCourses((prev) =>
+          prev.filter((c) => c.name.trim().toLocaleLowerCase('pt-BR') !== normalized)
+        );
+      }
+
+      if (onRefreshAll) {
+        await onRefreshAll();
+      }
+      showToast('success', 'Item excluído dos cadastros', clean);
+    } catch (err) {
+      showToast('error', 'Não foi possível excluir', err instanceof Error ? err.message : '');
+      throw err;
     }
   };
 
@@ -804,6 +937,7 @@ export function BookingModal({
                   placeholder="Selecione o professor..."
                   onCreateNew={canEdit ? (val) => handleQuickAdd('professor', val, true) : undefined}
                   createNewLabel="Cadastrar"
+                  onDeleteItem={canEdit && (onDeleteProfessor || onDeleteCatalogItem) ? (val) => handleQuickDelete('professor', val) : undefined}
                 />
               </div>
             </div>
@@ -831,6 +965,7 @@ export function BookingModal({
                   placeholder="Selecione o curso..."
                   onCreateNew={canEdit ? (val) => handleQuickAdd('curso', val, true) : undefined}
                   createNewLabel="Cadastrar curso"
+                  onDeleteItem={canEdit && (onDeleteCourse || onDeleteCatalogItem) ? (val) => handleQuickDelete('curso', val) : undefined}
                 />
               </div>
             </div>
@@ -860,6 +995,7 @@ export function BookingModal({
                   placeholder="Selecione a disciplina..."
                   onCreateNew={canEdit ? (val) => handleQuickAdd('disciplina', val, true) : undefined}
                   createNewLabel="Cadastrar"
+                  onDeleteItem={canEdit && (onDeleteDiscipline || onDeleteCatalogItem) ? (val) => handleQuickDelete('disciplina', val) : undefined}
                 />
               </div>
             </div>
@@ -887,6 +1023,7 @@ export function BookingModal({
                   placeholder="Selecione a turma..."
                   onCreateNew={canEdit ? (val) => handleQuickAdd('turma', val, true) : undefined}
                   createNewLabel="Cadastrar"
+                  onDeleteItem={canEdit && (onDeleteTurma || onDeleteCatalogItem) ? (val) => handleQuickDelete('turma', val) : undefined}
                 />
               </div>
             </div>
@@ -917,6 +1054,7 @@ export function BookingModal({
                 placeholder="Selecione o tema / conteúdo..."
                 onCreateNew={canEdit ? (val) => handleQuickAdd('conteudo', val, true) : undefined}
                 createNewLabel="Cadastrar conteúdo"
+                onDeleteItem={canEdit && onDeleteCatalogItem ? (val) => handleQuickDelete('conteudo', val) : undefined}
               />
             </div>
           </div>

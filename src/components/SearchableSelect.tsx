@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Loader2, Plus, Search, X } from 'lucide-react';
+import { AlertTriangle, Check, ChevronDown, Loader2, Plus, Search, Trash2, X } from 'lucide-react';
 
 export interface SelectOption {
   value: string;
@@ -25,6 +25,7 @@ interface SearchableSelectProps {
   ariaLabel?: string;
   onCreateNew?: (value: string) => Promise<void> | void;
   createNewLabel?: string;
+  onDeleteItem?: (value: string) => Promise<void> | void;
 }
 
 const normalizeText = (str: string) =>
@@ -49,11 +50,14 @@ export function SearchableSelect({
   ariaLabel,
   onCreateNew,
   createNewLabel,
+  onDeleteItem,
 }: SearchableSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
   const [creating, setCreating] = useState(false);
+  const [pendingDeleteOption, setPendingDeleteOption] = useState<SelectOption | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [dropdownStyle, setDropdownStyle] = useState<{
     top?: number;
     bottom?: number;
@@ -65,6 +69,7 @@ export function SearchableSelect({
   const containerRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const confirmDialogRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const selectedOption = useMemo(
@@ -153,11 +158,13 @@ export function SearchableSelect({
   useEffect(() => {
     if (!isOpen) return;
     const handleClickOutside = (e: MouseEvent) => {
+      if (pendingDeleteOption) return;
       const target = e.target as Node;
       if (
         containerRef.current &&
         !containerRef.current.contains(target) &&
-        (!dropdownRef.current || !dropdownRef.current.contains(target))
+        (!dropdownRef.current || !dropdownRef.current.contains(target)) &&
+        (!confirmDialogRef.current || !confirmDialogRef.current.contains(target))
       ) {
         setIsOpen(false);
         setQuery('');
@@ -165,7 +172,7 @@ export function SearchableSelect({
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, [isOpen]);
+  }, [isOpen, pendingDeleteOption]);
 
   useEffect(() => {
     if (isOpen) {
@@ -202,6 +209,31 @@ export function SearchableSelect({
       // Caller is expected to show feedback on failure
     } finally {
       setCreating(false);
+    }
+  };
+
+  const handleRequestDelete = (e: React.MouseEvent, opt: SelectOption) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!onDeleteItem || !opt.value || deleting) return;
+    setPendingDeleteOption(opt);
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!pendingDeleteOption || !onDeleteItem || deleting) return;
+    const target = pendingDeleteOption;
+    setDeleting(true);
+    try {
+      await onDeleteItem(target.value);
+      if (value === target.value) {
+        onChange('');
+      }
+      setPendingDeleteOption(null);
+    } catch {
+      // Caller displays toast/error feedback
+      setPendingDeleteOption(null);
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -366,37 +398,59 @@ export function SearchableSelect({
                 filteredOptions.map((opt, idx) => {
                   const isSelected = opt.value === value;
                   const isHighlighted = idx === highlightedIndex;
+                  const canDelete = Boolean(onDeleteItem && opt.value && !opt.disabled);
                   return (
-                    <button
+                    <div
                       key={`${opt.value}__${idx}`}
-                      type="button"
-                      role="option"
-                      aria-selected={isSelected}
-                      disabled={opt.disabled}
                       onMouseEnter={() => setHighlightedIndex(idx)}
-                      onClick={() => handleSelect(opt)}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left transition-colors cursor-pointer ${
+                      className={`w-full flex items-center gap-1 rounded-lg transition-colors ${
                         isSelected
                           ? 'bg-[#1F4E79] text-white font-semibold'
                           : isHighlighted
                           ? 'bg-[#D9E2F3]/80 text-[#1F4E79]'
                           : 'text-slate-700 hover:bg-[#D9E2F3]/60 hover:text-[#1F4E79]'
-                      } ${opt.disabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                      } ${opt.disabled ? 'opacity-50' : ''}`}
                     >
-                      <div className="min-w-0">
-                        <div className="truncate">{opt.label}</div>
-                        {opt.sublabel && (
-                          <div
-                            className={`text-[10px] truncate ${
-                              isSelected ? 'text-white/80' : 'text-slate-400'
-                            }`}
-                          >
-                            {opt.sublabel}
-                          </div>
-                        )}
-                      </div>
-                      {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-white" />}
-                    </button>
+                      <button
+                        type="button"
+                        role="option"
+                        aria-selected={isSelected}
+                        disabled={opt.disabled}
+                        onClick={() => handleSelect(opt)}
+                        className={`flex-1 min-w-0 flex items-center justify-between gap-2 px-2.5 py-2 text-left cursor-pointer ${
+                          opt.disabled ? 'cursor-not-allowed' : ''
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="truncate">{opt.label}</div>
+                          {opt.sublabel && (
+                            <div
+                              className={`text-[10px] truncate ${
+                                isSelected ? 'text-white/80' : 'text-slate-400'
+                              }`}
+                            >
+                              {opt.sublabel}
+                            </div>
+                          )}
+                        </div>
+                        {isSelected && <Check className="h-3.5 w-3.5 shrink-0 text-white" />}
+                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={(e) => handleRequestDelete(e, opt)}
+                          title={`Excluir "${opt.label}"`}
+                          aria-label={`Excluir ${opt.label}`}
+                          className={`mr-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-md transition-colors cursor-pointer ${
+                            isSelected
+                              ? 'text-white/75 hover:bg-white/20 hover:text-white'
+                              : 'text-slate-400 hover:bg-rose-50 hover:text-rose-600'
+                          }`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                    </div>
                   );
                 })
               )}
@@ -430,6 +484,68 @@ export function SearchableSelect({
                 </button>
               </div>
             )}
+          </div>,
+          document.body
+        )}
+
+      {/* Confirmation dialog for deleting an item from dropdown */}
+      {pendingDeleteOption &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            ref={confirmDialogRef}
+            className="fixed inset-0 z-[10000] flex items-center justify-center bg-slate-950/50 p-4 backdrop-blur-[1px]"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="searchable-select-delete-title"
+            onMouseDown={(e) => {
+              e.stopPropagation();
+              if (e.target === e.currentTarget && !deleting) {
+                setPendingDeleteOption(null);
+              }
+            }}
+          >
+            <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl">
+              <div className="flex items-start gap-3">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-rose-100 text-rose-700">
+                  <AlertTriangle className="h-4.5 w-4.5" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h3
+                    id="searchable-select-delete-title"
+                    className="text-sm font-bold text-slate-900"
+                  >
+                    Excluir item da lista?
+                  </h3>
+                  <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                    Tem certeza que deseja excluir{' '}
+                    <span className="font-semibold text-slate-900">
+                      &ldquo;{pendingDeleteOption.label}&rdquo;
+                    </span>
+                    ? Ele também será removido dos cadastros.
+                  </p>
+                </div>
+              </div>
+              <div className="mt-5 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setPendingDeleteOption(null)}
+                  className="min-h-[38px] rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => void handleConfirmDelete()}
+                  className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-[#D9162A] hover:bg-[#b51222] px-3.5 text-xs font-semibold text-white cursor-pointer disabled:opacity-50"
+                >
+                  {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Excluir
+                </button>
+              </div>
+            </div>
           </div>,
           document.body
         )}
