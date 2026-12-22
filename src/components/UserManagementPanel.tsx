@@ -288,15 +288,15 @@ export function UserManagementPanel() {
   if (!isAdmin) return null;
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-5 sm:p-6">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
+    <section className="rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 shadow-2xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5">
+        <div className="flex items-center gap-2">
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-slate-100 text-slate-800">
             <Shield className="h-4 w-4" />
           </div>
           <div>
-            <h2 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Usuários e Permissões')}</h2>
-            <p className="text-xs text-slate-500">
+            <h2 className="text-sm sm:text-base font-semibold text-slate-900">{toUppercaseTitle('Usuários e Permissões')}</h2>
+            <p className="text-[11px] text-slate-500 mt-0.5">
               PINs armazenados com hash bcrypt; troca de papel ou desativação aplica imediatamente
               via RLS.
             </p>
@@ -305,7 +305,7 @@ export function UserManagementPanel() {
         <button
           type="button"
           onClick={() => void loadUsers()}
-          className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
+          className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] sm:text-xs font-semibold text-slate-700 hover:bg-slate-50 whitespace-nowrap shrink-0"
         >
           <RefreshCw className="h-3.5 w-3.5" />
           Atualizar
@@ -314,24 +314,24 @@ export function UserManagementPanel() {
 
       <form
         onSubmit={handleCreateUser}
-        className="mt-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+        className="mt-3 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end"
       >
         <div className="sm:col-span-5">
-          <label className="block text-xs font-semibold text-slate-700">Nome completo</label>
+          <label className="block text-[11px] sm:text-xs font-semibold text-slate-700">Nome completo</label>
           <input
             type="text"
             required
             value={nome}
             onChange={(e) => setNome(e.target.value)}
             placeholder="Ex.: Profa. Marina Costa"
-            className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+            className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-200/80 px-2.5 text-xs text-slate-900 focus:border-[#003B6D] focus:outline-none"
           />
         </div>
         <div className="sm:col-span-3">
-          <label className="block text-xs font-semibold text-slate-700">Papel</label>
+          <label className="block text-[11px] sm:text-xs font-semibold text-slate-700">Papel</label>
           <div className="mt-1">
             <SearchableSelect
-              size="lg"
+              size="sm"
               ariaLabel="Papel do usuário"
               value={papel}
               onChange={(val) => setPapel(val as AppRole)}
@@ -345,7 +345,7 @@ export function UserManagementPanel() {
           </div>
         </div>
         <div className="sm:col-span-2">
-          <label className="block text-xs font-semibold text-slate-700">PIN</label>
+          <label className="block text-[11px] sm:text-xs font-semibold text-slate-700">PIN</label>
           <input
             type="password"
             inputMode="numeric"
@@ -355,23 +355,23 @@ export function UserManagementPanel() {
             value={pin}
             onChange={(e) => setPin(e.target.value)}
             placeholder="6+ dígitos"
-            className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 font-mono text-sm focus:border-slate-900 focus:outline-none"
+            className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-200/80 px-2.5 font-mono text-xs focus:border-[#003B6D] focus:outline-none"
           />
         </div>
         <div className="sm:col-span-2">
           <button
             type="submit"
             disabled={saving}
-            className="w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 whitespace-nowrap"
+            className="w-full min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 whitespace-nowrap"
           >
             {saving ? (
               <>
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
                 Salvando...
               </>
             ) : (
               <>
-                <Plus className="h-4 w-4" />
+                <Plus className="h-3.5 w-3.5" />
                 Adicionar
               </>
             )}
@@ -379,7 +379,7 @@ export function UserManagementPanel() {
         </div>
       </form>
 
-      <div className="mt-5 flex flex-col sm:flex-row sm:items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5">
+      <div className="mt-3 flex flex-col sm:flex-row sm:items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50 px-2.5 py-2">
         <ListSearchBar
           value={searchQuery}
           onChange={setSearchQuery}
@@ -387,40 +387,40 @@ export function UserManagementPanel() {
           ariaLabel="Pesquisar usuários cadastrados"
           className="flex-1"
         />
-        <span className="inline-flex h-7 px-2.5 items-center justify-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0 self-start sm:self-center">
+        <span className="inline-flex h-6 px-2 items-center justify-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-800 tabular-nums shrink-0 self-start sm:self-center">
           {searchQuery.trim() ? `${filteredUsers.length} / ${users.length}` : users.length}
         </span>
       </div>
 
-      <div className="mt-4 overflow-x-auto">
+      <div className="mt-3 overflow-x-auto">
         {loading ? (
-          <div className="flex items-center gap-2 py-6 text-sm text-slate-500">
+          <div className="flex items-center gap-1.5 py-5 text-xs text-slate-500">
             <Loader2 className="h-4 w-4 animate-spin" />
             Carregando usuários...
           </div>
         ) : users.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">Nenhum usuário cadastrado.</div>
+          <div className="p-6 text-center text-xs text-slate-500">Nenhum usuário cadastrado.</div>
         ) : filteredUsers.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500">
+          <div className="p-6 text-center text-xs text-slate-500">
             Nenhum item encontrado para &ldquo;{searchQuery.trim()}&rdquo;.
           </div>
         ) : (
-          <table className="w-full border-collapse text-left text-sm">
+          <table className="w-full border-collapse text-left text-xs">
             <thead>
-              <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
-                <th className="py-2.5 pr-4">Nome</th>
-                <th className="py-2.5 pr-4">Papel</th>
-                <th className="py-2.5 pr-4">Status</th>
-                <th className="py-2.5 text-right">Ações</th>
+              <tr className="border-b border-slate-200 text-[11px] font-semibold uppercase tracking-normal text-slate-500">
+                <th className="py-2 pr-3">Nome</th>
+                <th className="py-2 pr-3">Papel</th>
+                <th className="py-2 pr-3">Status</th>
+                <th className="py-2 text-right">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredUsers.map((u) => (
                 <tr key={u.id} className="hover:bg-slate-50/70">
-                  <td className="py-3 pr-4 text-sm font-semibold text-slate-900">
+                  <td className="py-2 pr-3 text-xs font-semibold text-slate-900">
                     {toTitleCase(u.nome)}
                     {u.id === sessionUser?.id && (
-                      <span className="ml-2 text-xs font-normal text-slate-500">(você)</span>
+                      <span className="ml-1.5 text-[11px] font-normal text-slate-500">(você)</span>
                     )}
                   </td>
                   <td className="py-3 pr-4">
@@ -478,14 +478,14 @@ export function UserManagementPanel() {
                       })()}
                     </div>
                   </td>
-                  <td className="py-3 text-right">
-                    <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                  <td className="py-2 text-right">
+                    <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
                       {isAdmin && (
                         <button
                           type="button"
                           disabled={saving || resettingUserId === u.id}
                           onClick={() => void handleAdminResetPin(u)}
-                          className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2.5 text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60 transition-colors"
+                          className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 text-[11px] sm:text-xs font-semibold text-amber-900 hover:bg-amber-100 disabled:opacity-60 transition-colors"
                         >
                           {resettingUserId === u.id ? (
                             <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -499,7 +499,7 @@ export function UserManagementPanel() {
                         <button
                           type="button"
                           onClick={() => setChangePinModalOpen(true)}
-                          className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-[#003B6D]/30 bg-[#003B6D]/10 px-2.5 text-xs font-semibold text-[#003B6D] hover:bg-[#003B6D]/20 transition-colors"
+                          className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1 rounded-lg border border-[#003B6D]/25 bg-[#003B6D]/10 px-2.5 text-[11px] sm:text-xs font-semibold text-[#003B6D] hover:bg-[#003B6D]/15 transition-colors"
                         >
                           <KeyRound className="h-3.5 w-3.5" />
                           Alterar meu PIN
@@ -514,13 +514,13 @@ export function UserManagementPanel() {
                             value={resetPin}
                             onChange={(e) => setResetPin(e.target.value)}
                             placeholder="Novo PIN (6+)"
-                            className="w-24 min-h-[36px] rounded-md border border-slate-300 px-2 font-mono text-xs"
+                            className="w-24 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-200 px-2 font-mono text-xs"
                           />
                           <button
                             type="button"
                             disabled={saving || resetPin.trim().length < 6}
                             onClick={() => void handleUpdateUser(u.id, { pin: resetPin.trim() })}
-                            className="min-h-[36px] inline-flex items-center gap-1 rounded-md bg-slate-900 px-2.5 text-xs font-semibold text-white disabled:opacity-50"
+                            className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-50"
                           >
                             {saving && <Loader2 className="h-3 w-3 animate-spin" />}
                             {saving ? 'Salvando...' : 'Salvar'}
@@ -531,7 +531,7 @@ export function UserManagementPanel() {
                               setResetTargetId(null);
                               setResetPin('');
                             }}
-                            className="min-h-[36px] rounded-md border border-slate-200 px-2 text-xs text-slate-600"
+                            className="min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] sm:text-xs text-slate-700 hover:bg-slate-50"
                           >
                             Cancelar
                           </button>
@@ -543,7 +543,7 @@ export function UserManagementPanel() {
                             setResetTargetId(u.id);
                             setResetPin('');
                           }}
-                          className="min-h-[36px] rounded-md border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50"
                         >
                           Redefinir PIN
                         </button>
@@ -553,7 +553,7 @@ export function UserManagementPanel() {
                         type="button"
                         disabled={saving}
                         onClick={() => void handleUpdateUser(u.id, { ativo: !u.ativo })}
-                        className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                        className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50"
                       >
                         {u.ativo ? (
                           <>
@@ -572,7 +572,7 @@ export function UserManagementPanel() {
                         type="button"
                         disabled={saving || deletingUser || u.id === sessionUser?.id}
                         onClick={() => setDeleteTargetUser(u)}
-                        className="min-h-[36px] inline-flex items-center gap-1 rounded-md border border-rose-200 bg-rose-50/50 px-2.5 text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed"
+                        className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50/60 px-2.5 text-[11px] sm:text-xs font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed"
                         title={
                           u.id === sessionUser?.id
                             ? 'Você não pode excluir o próprio usuário'
@@ -609,18 +609,18 @@ export function UserManagementPanel() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="temp-pin-modal-title"
-            className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-2xl text-slate-800"
+            className="w-full max-w-md rounded-xl border border-slate-200/80 bg-white p-3 sm:p-4 shadow-2xs text-slate-800"
           >
-            <div className="flex items-start justify-between border-b border-slate-100 pb-3.5">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-amber-100 text-amber-800">
-                  <KeyRound className="h-5 w-5" />
+            <div className="flex items-start justify-between border-b border-slate-100 pb-2.5">
+              <div className="flex items-center gap-2">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
+                  <KeyRound className="h-4 w-4" />
                 </div>
                 <div>
-                  <h3 id="temp-pin-modal-title" className="text-base font-bold text-slate-900">
+                  <h3 id="temp-pin-modal-title" className="text-sm sm:text-base font-semibold text-slate-900">
                     PIN Temporário Gerado
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-[11px] text-slate-500">
                     Usuário: <span className="font-semibold text-slate-700">{generatedPinModal.userName}</span>
                   </p>
                 </div>
@@ -631,22 +631,22 @@ export function UserManagementPanel() {
                 aria-label="Fechar"
                 className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
-            <div className="mt-4 space-y-4">
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="mt-3 space-y-2.5">
+              <div className="rounded-lg border border-slate-200/80 bg-slate-50 p-3 text-center">
+                <p className="text-[10px] font-semibold uppercase tracking-normal text-slate-500">
                   PIN temporário de 6 dígitos
                 </p>
-                <div className="mt-2 font-mono text-3xl font-bold tracking-[0.35em] text-slate-900 select-all">
+                <div className="mt-1.5 font-mono text-2xl font-semibold tracking-[0.3em] text-slate-900 select-all">
                   {generatedPinModal.temporaryPin}
                 </div>
                 <button
                   type="button"
                   onClick={() => void handleCopyTemporaryPin()}
-                  className="mt-3 min-h-[38px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
+                  className="mt-2 min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] sm:text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                 >
                   {copiedPin ? (
                     <>
@@ -662,7 +662,7 @@ export function UserManagementPanel() {
                 </button>
               </div>
 
-              <div className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950 leading-relaxed">
+              <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-950 leading-relaxed">
                 <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
                 <div>
                   <p className="font-semibold">
@@ -678,7 +678,7 @@ export function UserManagementPanel() {
                 <button
                   type="button"
                   onClick={() => setGeneratedPinModal(null)}
-                  className="min-h-[40px] rounded-xl bg-slate-900 px-5 text-xs font-semibold text-white hover:bg-slate-800 transition-colors"
+                  className="min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] transition-colors"
                 >
                   Fechar
                 </button>
@@ -700,20 +700,20 @@ export function UserManagementPanel() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="delete-user-modal-title"
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md rounded-xl border border-slate-200/80 bg-white p-3 sm:p-4 shadow-2xs space-y-2.5"
           >
-            <h3 id="delete-user-modal-title" className="text-lg font-bold text-slate-900">
+            <h3 id="delete-user-modal-title" className="text-sm sm:text-base font-semibold text-slate-900">
               Excluir "{deleteTargetUser.nome}"?
             </h3>
-            <p className="text-sm text-slate-600">
+            <p className="text-xs text-slate-600">
               Tem certeza que deseja excluir este usuário? Esta ação removerá o acesso permanentemente e não pode ser desfeita.
             </p>
-            <div className="flex items-center justify-end gap-2 pt-2">
+            <div className="flex items-center justify-end gap-1.5 pt-1">
               <button
                 type="button"
                 disabled={deletingUser}
                 onClick={() => setDeleteTargetUser(null)}
-                className="min-h-[40px] px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancelar
               </button>
@@ -721,7 +721,7 @@ export function UserManagementPanel() {
                 type="button"
                 disabled={deletingUser}
                 onClick={() => void handleConfirmDeleteUser()}
-                className="min-h-[40px] inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60 shadow-xs"
+                className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg bg-[#D9162A]/90 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#D9162A] disabled:opacity-60 shadow-none"
               >
                 {deletingUser && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 {deletingUser ? 'Excluindo...' : 'Excluir usuário'}

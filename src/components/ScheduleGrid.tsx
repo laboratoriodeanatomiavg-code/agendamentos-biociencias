@@ -143,7 +143,7 @@ export function ScheduleGrid({
 
     if (isMonitoria) {
       return (
-        <span className="inline-block whitespace-nowrap text-[10px] sm:text-[11px] font-bold text-[#1E293B] bg-[#D9E2F3] px-1.5 py-0.5 rounded text-center border border-[#B4C6E7]">
+        <span className="inline-block whitespace-nowrap text-[10px] sm:text-[11px] font-semibold text-[#1E293B] bg-[#D9E2F3] px-1.5 py-0.5 rounded text-center border border-[#B4C6E7]">
           Monitoria - {slot.curso || 'Geral'}
         </span>
       );
@@ -155,8 +155,8 @@ export function ScheduleGrid({
 
     return (
       <span
-        className={`inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-white tabular-nums ${
-          slot.extra ? 'bg-red-600' : shiftMeta.headerClass
+        className={`inline-block whitespace-nowrap rounded-md px-1.5 py-0.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-normal text-white tabular-nums ${
+          slot.extra ? 'bg-red-600/90' : shiftMeta.headerClass
         }`}
       >
         {pillLabel}
@@ -199,8 +199,8 @@ export function ScheduleGrid({
 
   if (isLoading) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-16 text-center">
-        <div className="mx-auto h-7 w-7 animate-spin rounded-full border-2 border-[#003B6D] border-t-transparent mb-3" />
+      <div className="rounded-lg border border-slate-200/80 bg-white p-10 text-center">
+        <div className="mx-auto h-6 w-6 animate-spin rounded-full border-2 border-[#003B6D] border-t-transparent mb-2" />
         <p className="text-xs font-semibold text-slate-600">A carregar resultados da pesquisa...</p>
       </div>
     );
@@ -210,8 +210,8 @@ export function ScheduleGrid({
 
   if (visibleLabs.length === 0) {
     return (
-      <div className="rounded-xl border border-slate-200 bg-white p-10 text-center">
-        <p className="text-sm font-bold text-slate-900">
+      <div className="rounded-lg border border-slate-200/80 bg-white p-6 text-center">
+        <p className="text-sm font-semibold text-slate-900">
           Nenhum laboratório ativo para este filtro.
         </p>
         <p className="mt-1 text-xs text-slate-500">
@@ -223,12 +223,12 @@ export function ScheduleGrid({
 
   if (viewMode === 'week') {
     return (
-      <div className="space-y-3">
-        <div className="overflow-x-auto rounded-xl border border-[#B4C6E7] bg-white">
+      <div className="space-y-2">
+        <div className="overflow-x-auto rounded-lg border border-[#B4C6E7] bg-white">
           <table className="w-full min-w-[920px] border-collapse">
             <thead>
               <tr className="border-b border-[#B4C6E7] bg-[#1F4E79] text-white">
-                <th className="sticky left-0 z-20 w-32 min-w-[128px] sm:w-36 sm:min-w-[136px] border-r border-[#B4C6E7] bg-[#1F4E79] px-2.5 sm:px-3 py-3 text-left text-xs font-bold uppercase tracking-wider text-white whitespace-nowrap">
+                <th className="sticky left-0 z-20 w-32 min-w-[128px] sm:w-36 sm:min-w-[136px] border-r border-[#B4C6E7] bg-[#1F4E79] px-2.5 py-2 text-left text-[11px] font-semibold uppercase tracking-normal text-white whitespace-nowrap">
                   Turno / Horário
                 </th>
                 {weekDates.map((iso) => {
@@ -236,7 +236,7 @@ export function ScheduleGrid({
                   return (
                     <th
                       key={iso}
-                      className={`border-r border-[#B4C6E7] px-3 py-3 text-left text-xs font-bold uppercase tracking-wider text-white last:border-r-0 ${
+                      className={`border-r border-[#B4C6E7] px-2.5 py-2 text-left text-[11px] font-semibold uppercase tracking-normal text-white last:border-r-0 ${
                         isSelected ? 'bg-[#254B82]' : 'bg-[#1F4E79]'
                       }`}
                     >
@@ -252,7 +252,7 @@ export function ScheduleGrid({
                 const isZebra = rowIndex % 2 === 1;
                 return (
                   <tr key={slot.id} className={`border-b border-[#B4C6E7] last:border-b-0 align-top ${isZebra ? 'bg-[#F5F8FC]' : 'bg-white'} ${isMonitoria ? 'bg-[radial-gradient(#B4C6E7_1px,transparent_1px)] [background-size:8px_8px]' : ''}`}>
-                    <td className="sticky left-0 z-10 border-r border-[#B4C6E7] px-2 sm:px-2.5 py-2.5 bg-[#D9E2F3] whitespace-nowrap">
+                    <td className="sticky left-0 z-10 border-r border-[#B4C6E7] px-2 py-2 bg-[#D9E2F3] whitespace-nowrap">
                       {renderSlotCellContent(slot)}
                     </td>
                     {weekDates.map((iso) => {
@@ -262,9 +262,9 @@ export function ScheduleGrid({
                       return (
                         <td
                           key={`${slot.id}-${iso}`}
-                          className="min-h-[120px] border-r border-[#B4C6E7] p-2 last:border-r-0"
+                          className="min-h-[110px] border-r border-[#B4C6E7] p-1.5 last:border-r-0"
                         >
-                          <div className="space-y-2">
+                          <div className="space-y-1.5">
                             {cellBookings.map((b) => (
                               <div key={b.id} className="space-y-1">
                                 <ClassCard
@@ -289,7 +289,7 @@ export function ScheduleGrid({
                               <button
                                 type="button"
                                 onClick={() => onCellCreate(iso, slot.id, visibleLabs[0].id)}
-                                className="no-print flex min-h-[34px] w-full items-center justify-center gap-1 rounded-lg border border-dashed border-[#B4C6E7] text-[11px] font-medium text-slate-500 hover:border-[#1F4E79] hover:bg-[#D9E2F3]/40 hover:text-[#1F4E79]"
+                                className="no-print flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-full items-center justify-center gap-1 rounded-lg border border-dashed border-[#B4C6E7] px-2.5 text-[11px] sm:text-xs font-medium text-slate-500 hover:border-[#1F4E79] hover:bg-[#D9E2F3]/40 hover:text-[#1F4E79]"
                               >
                                 <Plus className="h-3.5 w-3.5" />
                                 Agendar
@@ -311,22 +311,22 @@ export function ScheduleGrid({
 
   // Visão do Dia (colunas por laboratório com cores fixas do sistema, linhas por turno/horário)
   return (
-    <div className="space-y-3">
+    <div className="space-y-2">
       {dayBookingsCount === 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#B4C6E7] bg-white px-4 py-3 text-xs text-slate-700">
-          <span className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-lg border border-[#B4C6E7] bg-white px-3 py-2 text-xs text-slate-700">
+          <span className="flex items-center gap-1.5">
             <CalendarPlus className="h-4 w-4 text-[#1F4E79]" />
-            <strong>Nenhuma aula neste dia</strong> — clique em um horário vazio da grade para
+            <strong className="font-semibold">Nenhuma aula neste dia</strong> — clique em um horário vazio da grade para
             agendar.
           </span>
         </div>
       )}
 
-      <div className="overflow-x-auto rounded-xl border border-[#B4C6E7] bg-white">
+      <div className="overflow-x-auto rounded-lg border border-[#B4C6E7] bg-white">
         <table className="w-full border-collapse">
           <thead>
             <tr className="border-b border-[#B4C6E7] bg-[#1F4E79] text-white">
-              <th className="sticky left-0 z-20 w-32 min-w-[128px] sm:w-36 sm:min-w-[136px] border-r border-[#B4C6E7] bg-[#1F4E79] px-2.5 sm:px-3 py-3 text-left text-xs font-bold uppercase tracking-wider text-white whitespace-nowrap">
+              <th className="sticky left-0 z-20 w-32 min-w-[128px] sm:w-36 sm:min-w-[136px] border-r border-[#B4C6E7] bg-[#1F4E79] px-2.5 py-2 text-left text-[11px] font-semibold uppercase tracking-normal text-white whitespace-nowrap">
                 Turno / Horário
               </th>
               {visibleLabs.map((lab) => {
@@ -337,16 +337,16 @@ export function ScheduleGrid({
                 return (
                   <th
                     key={lab.id}
-                    className={`relative min-w-[230px] border-r border-[#B4C6E7] px-3 py-3 text-center align-top last:border-r-0 ${labColor.headerBg} border-t-2 ${labColor.border}`}
+                    className={`relative min-w-[220px] border-r border-[#B4C6E7] px-2.5 py-2 text-center align-top last:border-r-0 ${labColor.headerBg} border-t-2 ${labColor.border}`}
                   >
-                    <div className="flex flex-col items-center justify-center gap-1.5">
+                    <div className="flex flex-col items-center justify-center gap-1">
                       <span
-                        className="inline-block rounded-md px-3 py-1 text-xs font-bold uppercase tracking-wider text-white shadow-xs"
+                        className="inline-block rounded-md px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-normal text-white shadow-2xs"
                         style={{ backgroundColor: labColor.hex }}
                       >
                         {toUppercaseTitle(lab.nome)}
                       </span>
-                      <p className="mt-0.5 text-[11px] font-bold text-[#1E293B] text-center tabular-nums">
+                      <p className="text-[11px] font-semibold text-[#1E293B] text-center tabular-nums">
                         {toTitleCase(lab.andar || '3° Subsolo')}
                       </p>
                     </div>
@@ -362,7 +362,7 @@ export function ScheduleGrid({
               const isZebra = rowIndex % 2 === 1;
               return (
                 <tr key={slot.id} className={`border-b border-[#B4C6E7] last:border-b-0 align-top ${isZebra ? 'bg-[#F5F8FC]' : 'bg-white'} ${isMonitoria ? 'bg-[radial-gradient(#B4C6E7_1px,transparent_1px)] [background-size:8px_8px]' : ''}`}>
-                  <td className="sticky left-0 z-10 border-r border-[#B4C6E7] px-2 sm:px-2.5 py-3 text-center bg-[#D9E2F3] whitespace-nowrap">
+                  <td className="sticky left-0 z-10 border-r border-[#B4C6E7] px-2 py-2 text-center bg-[#D9E2F3] whitespace-nowrap">
                     {renderSlotCellContent(slot)}
                   </td>
 
@@ -391,11 +391,11 @@ export function ScheduleGrid({
                           if (dropTargetKey === cellKey) setDropTargetKey(null);
                         }}
                         onDrop={(e) => handleDropCell(e, selectedDate, slot.id, lab.id)}
-                        className={`min-h-[126px] border-r border-slate-200 p-2 last:border-r-0 transition-colors ${
+                        className={`min-h-[112px] border-r border-slate-200/80 p-1.5 last:border-r-0 transition-colors ${
                           isOver ? 'bg-amber-50/80 ring-2 ring-inset ring-amber-400' : 'bg-white'
                         }`}
                       >
-                        <div className="flex flex-col gap-2">
+                        <div className="flex flex-col gap-1.5">
                           {cellBookings.map((booking) => (
                             <div key={booking.id}>
                               <ClassCard
@@ -422,9 +422,9 @@ export function ScheduleGrid({
                               <button
                                 type="button"
                                 onClick={() => onCellCreate(selectedDate, slot.id, lab.id)}
-                                className="no-print flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-200 text-xs font-medium text-slate-400 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-700"
+                                className="no-print flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-full items-center justify-center gap-1.5 rounded-lg border border-dashed border-slate-200 px-2.5 text-[11px] sm:text-xs font-medium text-slate-400 hover:border-slate-400 hover:bg-slate-50 hover:text-slate-700"
                               >
-                                <Plus className="h-4 w-4" />
+                                <Plus className="h-3.5 w-3.5" />
                                 Agendar
                               </button>
                             )}

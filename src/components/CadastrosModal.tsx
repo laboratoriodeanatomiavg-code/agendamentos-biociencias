@@ -276,11 +276,11 @@ export function CadastrosModal({
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden">
-        <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
+      <div className="flex max-h-[92vh] w-full max-w-4xl flex-col rounded-xl border border-slate-200/80 bg-white overflow-hidden shadow-2xs">
+        <div className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-200/80 px-3.5 py-2.5 sm:px-4 sm:py-3">
           <div>
-            <h2 className="text-lg font-bold text-slate-900">Cadastros e Estrutura</h2>
-            <p className="text-xs text-slate-500">
+            <h2 className="text-sm sm:text-base font-semibold text-slate-900">Cadastros e Estrutura</h2>
+            <p className="text-[11px] sm:text-xs text-slate-500">
               Todos os itens são salvos diretamente no Supabase e sincronizados em tempo real.
             </p>
           </div>
@@ -288,13 +288,13 @@ export function CadastrosModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar"
-            className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="shrink-0 flex overflow-x-auto border-b border-slate-200 bg-slate-50 px-4">
+        <div className="shrink-0 flex overflow-x-auto border-b border-slate-200/80 bg-slate-50 px-3">
           {tabs
             .filter((t) => !t.adminOnly || isAdmin)
             .map((t) => (
@@ -302,9 +302,9 @@ export function CadastrosModal({
                 key={t.id}
                 type="button"
                 onClick={() => setActiveTab(t.id)}
-                className={`inline-flex min-h-[44px] items-center gap-2 border-b-2 px-3.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
+                className={`inline-flex min-h-[40px] sm:min-h-[32px] sm:h-9 items-center gap-1.5 border-b-2 px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 ${
                   activeTab === t.id
-                    ? 'border-slate-900 text-slate-900 bg-white'
+                    ? 'border-[#003B6D] text-[#003B6D] bg-white'
                     : 'border-transparent text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -314,7 +314,7 @@ export function CadastrosModal({
             ))}
         </div>
 
-        <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-6">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 space-y-2.5">
           {activeTab === 'catalogo' && (
             <div className="space-y-5">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -322,7 +322,7 @@ export function CadastrosModal({
                   <label className="block text-xs font-semibold text-slate-700">Setor</label>
                   <div className="mt-1">
                     <SearchableSelect
-                      size="lg"
+                      size="sm"
                       ariaLabel="Setor"
                       value={selectedSectorId}
                       onChange={setSelectedSectorId}
@@ -341,7 +341,7 @@ export function CadastrosModal({
                   </label>
                   <div className="mt-1">
                     <SearchableSelect
-                      size="lg"
+                      size="sm"
                       ariaLabel="Tipo de cadastro"
                       value={selectedCatalogType}
                       onChange={(val) => setSelectedCatalogType(val as CatalogItemType)}
@@ -361,12 +361,12 @@ export function CadastrosModal({
                   placeholder={
                     CATALOG_TYPES.find((c) => c.id === selectedCatalogType)?.placeholder
                   }
-                  className="flex-1 min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
+                  className="flex-1 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 px-2.5 text-xs"
                 />
                 <button
                   type="submit"
                   disabled={savingCatalog}
-                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 whitespace-nowrap"
+                  className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 whitespace-nowrap"
                 >
                   {savingCatalog ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -377,7 +377,7 @@ export function CadastrosModal({
                 </button>
               </form>
 
-              <div className="rounded-xl border border-slate-200 divide-y divide-slate-100">
+              <div className="rounded-lg border border-slate-200/80 divide-y divide-slate-100">
                 {filteredCatalogItems.length === 0 ? (
                   <p className="p-4 text-xs text-slate-500">
                     Nenhum registro cadastrado ainda para este setor e categoria.
@@ -428,9 +428,9 @@ export function CadastrosModal({
             <div className="space-y-6">
               <form
                 onSubmit={handleCreateLab}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 space-y-3"
+                className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 sm:p-3 space-y-2"
               >
-                <h3 className="text-sm font-bold text-slate-900">Novo Laboratório</h3>
+                <h3 className="text-xs sm:text-sm font-semibold text-slate-900">Novo Laboratório</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-5 gap-2.5">
                   <input
                     type="text"
@@ -438,12 +438,12 @@ export function CadastrosModal({
                     value={labName}
                     onChange={(e) => setLabName(e.target.value)}
                     placeholder="Nome (ex.: Anatomia 8)"
-                    className="sm:col-span-2 min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                    className="sm:col-span-2 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
                   />
                   <div className="sm:col-span-2">
                     <SearchableSelect
                       required
-                      size="lg"
+                      size="sm"
                       ariaLabel="Categoria do laboratório"
                       value={labCategoryId}
                       onChange={setLabCategoryId}
@@ -457,7 +457,7 @@ export function CadastrosModal({
                     value={labCapacity}
                     onChange={(e) => setLabCapacity(Number(e.target.value))}
                     placeholder="Cap."
-                    className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm tabular-nums"
+                    className="min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs tabular-nums"
                   />
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
@@ -466,7 +466,7 @@ export function CadastrosModal({
                     value={labFloor}
                     onChange={(e) => setLabFloor(e.target.value)}
                     placeholder="Andar (ex.: 3º Subsolo)"
-                    className="sm:col-span-2 min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                    className="sm:col-span-2 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
                   />
                   {(() => {
                     const selectedCat = categories.find((c) => c.id === labCategoryId);
@@ -481,7 +481,7 @@ export function CadastrosModal({
                   <button
                     type="submit"
                     disabled={savingLab}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                    className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60"
                   >
                     {savingLab ? (
                       <>
@@ -500,20 +500,20 @@ export function CadastrosModal({
 
               <form
                 onSubmit={handleCreateCategory}
-                className="rounded-xl border border-slate-200 bg-white p-4 space-y-3"
+                className="rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 space-y-2"
               >
-                <h3 className="text-sm font-bold text-slate-900">Nova Categoria</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                <h3 className="text-xs sm:text-sm font-semibold text-slate-900">Nova Categoria</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-1.5 sm:gap-2">
                   <input
                     type="text"
                     required
                     value={catName}
                     onChange={(e) => setCatName(e.target.value)}
                     placeholder="Nome da categoria"
-                    className="sm:col-span-2 min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm"
+                    className="sm:col-span-2 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 px-2.5 text-xs"
                   />
                   <SearchableSelect
-                    size="lg"
+                    size="sm"
                     ariaLabel="Setor da categoria"
                     value={catSectorId}
                     onChange={setCatSectorId}
@@ -523,16 +523,16 @@ export function CadastrosModal({
                   <button
                     type="submit"
                     disabled={savingCategory}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
+                    className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] sm:text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60"
                   >
                     {savingCategory ? (
                       <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                         Salvando...
                       </>
                     ) : (
                       <>
-                        <Plus className="h-4 w-4" />
+                        <Plus className="h-3.5 w-3.5" />
                         Criar Categoria
                       </>
                     )}
@@ -540,14 +540,14 @@ export function CadastrosModal({
                 </div>
               </form>
 
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+              <div className="overflow-x-auto rounded-lg border border-slate-200/80">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-slate-50 text-[11px] font-semibold uppercase tracking-normal text-slate-500">
                     <tr className="border-b border-slate-200">
-                      <th className="px-4 py-2.5">Laboratório</th>
-                      <th className="px-4 py-2.5">Categoria</th>
-                      <th className="px-4 py-2.5">Andar / Cap.</th>
-                      <th className="px-4 py-2.5 text-right">Status</th>
+                      <th className="px-3 py-2">Laboratório</th>
+                      <th className="px-3 py-2">Categoria</th>
+                      <th className="px-3 py-2">Andar / Cap.</th>
+                      <th className="px-3 py-2 text-right">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -555,16 +555,16 @@ export function CadastrosModal({
                       const cat = categoryMap.get(lab.category_id);
                       return (
                         <tr key={lab.id}>
-                          <td className="px-4 py-2.5 font-semibold text-slate-900">{lab.nome}</td>
-                          <td className="px-4 py-2.5 text-xs text-slate-600">{cat?.nome}</td>
-                          <td className="px-4 py-2.5 text-xs text-slate-600 tabular-nums">
+                          <td className="px-3 py-2 font-semibold text-slate-900">{lab.nome}</td>
+                          <td className="px-3 py-2 text-xs text-slate-600">{cat?.nome}</td>
+                          <td className="px-3 py-2 text-xs text-slate-600 tabular-nums">
                             {lab.andar || '—'} · {lab.capacidade} vagas
                           </td>
-                          <td className="px-4 py-2.5 text-right">
+                          <td className="px-3 py-2 text-right">
                             <button
                               type="button"
                               onClick={() => void handleToggleLabActive(lab)}
-                              className={`min-h-[34px] rounded-md border px-2.5 text-xs font-semibold ${
+                              className={`min-h-[32px] h-8 sm:h-7 sm:min-h-[28px] rounded-md border px-2 text-[11px] font-semibold ${
                                 lab.ativo
                                   ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
                                   : 'border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -583,16 +583,16 @@ export function CadastrosModal({
           )}
 
           {activeTab === 'horarios' && (
-            <div className="space-y-5">
+            <div className="space-y-3">
               <form
                 onSubmit={handleCreateTimeSlot}
-                className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 grid grid-cols-1 sm:grid-cols-12 gap-3 items-end"
+                className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 sm:p-3 grid grid-cols-1 sm:grid-cols-12 gap-2 items-end"
               >
                 <div className="sm:col-span-3">
                   <label className="block text-xs font-semibold text-slate-700">Turno</label>
                   <div className="mt-1">
                     <SearchableSelect
-                      size="lg"
+                      size="sm"
                       ariaLabel="Turno"
                       value={slotShift}
                       onChange={(val) => setSlotShift(val as ShiftId)}
@@ -613,7 +613,7 @@ export function CadastrosModal({
                     value={slotLabel}
                     onChange={(e) => setSlotLabel(e.target.value)}
                     placeholder="Ex.: Extra — 10:00"
-                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 text-sm"
+                    className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs"
                   />
                 </div>
                 <div className="sm:col-span-2">
@@ -624,7 +624,7 @@ export function CadastrosModal({
                     value={slotTime}
                     onChange={(e) => setSlotTime(e.target.value)}
                     placeholder="10:00"
-                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 font-mono text-sm"
+                    className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs"
                   />
                 </div>
                 <div className="sm:col-span-3 flex items-center gap-2">
@@ -639,7 +639,7 @@ export function CadastrosModal({
                   <button
                     type="submit"
                     disabled={savingSlot}
-                    className="ml-auto min-h-[44px] inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white disabled:opacity-60"
+                    className="ml-auto min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60"
                   >
                     {savingSlot ? (
                       <>
@@ -656,15 +656,15 @@ export function CadastrosModal({
                 </div>
               </form>
 
-              <div className="rounded-xl border border-slate-200 divide-y divide-slate-100">
+              <div className="rounded-lg border border-slate-200/80 divide-y divide-slate-100">
                 {timeSlots.map((slot) => (
                   <div
                     key={slot.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 text-sm"
+                    className="flex items-center justify-between gap-2 px-3 py-2 text-xs"
                   >
                     <div>
-                      <span className="font-mono font-bold text-slate-900">{slot.rotulo}</span>
-                      <span className="ml-2 text-xs uppercase text-slate-500">
+                      <span className="font-mono font-semibold text-slate-900">{slot.rotulo}</span>
+                      <span className="ml-2 text-[11px] uppercase tracking-normal text-slate-500">
                         {slot.shift} · {slot.horario} {slot.extra ? '· Extra' : ''}
                       </span>
                     </div>
@@ -672,12 +672,12 @@ export function CadastrosModal({
                       type="button"
                       disabled={deletingSlotId === slot.id}
                       onClick={() => void handleDeleteTimeSlot(slot.id)}
-                      className="flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
+                      className="flex h-7 w-7 items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
                     >
                       {deletingSlotId === slot.id ? (
-                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
                       ) : (
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 className="h-3.5 w-3.5" />
                       )}
                     </button>
                   </div>
@@ -689,16 +689,16 @@ export function CadastrosModal({
           {activeTab === 'usuarios' && isAdmin && <UserManagementPanel />}
 
           {activeTab === 'config' && isAdmin && (
-            <div className="rounded-xl border border-slate-200 bg-white p-5 space-y-4">
-              <h3 className="text-base font-bold text-slate-900">
+            <div className="rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 space-y-2 shadow-none">
+              <h3 className="text-sm sm:text-base font-semibold text-slate-900">
                 Realocação Automática de Laboratórios
               </h3>
-              <p className="text-sm text-slate-600 leading-relaxed">
+              <p className="text-xs text-slate-600 leading-relaxed">
                 Quando habilitada, ao tentar agendar ou mover uma aula para um laboratório
                 bloqueado/desativado, o sistema sugere imediatamente os laboratórios livres
                 equivalentes do mesmo setor.
               </p>
-              <label className="inline-flex min-h-[44px] cursor-pointer items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4">
+              <label className="inline-flex min-h-[40px] sm:min-h-[32px] cursor-pointer items-center gap-2 rounded-lg border border-slate-200/80 bg-slate-50 px-2.5">
                 <input
                   type="checkbox"
                   checked={autoReallocate}
@@ -714,9 +714,9 @@ export function CadastrosModal({
                       );
                     }
                   }}
-                  className="h-4 w-4"
+                  className="h-3.5 w-3.5"
                 />
-                <span className="text-sm font-semibold text-slate-900">
+                <span className="text-xs font-semibold text-slate-900">
                   Ativar sugestão de realocação automática
                 </span>
               </label>

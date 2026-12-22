@@ -70,11 +70,11 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
             <div
               key={toast.id}
               role="status"
-              className={`pointer-events-auto flex items-start gap-3 rounded-lg border px-4 py-3 shadow-sm ${styles[toast.variant]}`}
+              className={`pointer-events-auto flex items-start gap-2 rounded-lg border px-3 py-2 shadow-2xs ${styles[toast.variant]}`}
             >
-              <Icon className={`mt-0.5 h-5 w-5 shrink-0 ${iconColor}`} />
+              <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} />
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold leading-snug">{toast.title}</p>
+                <p className="text-xs font-semibold leading-snug">{toast.title}</p>
                 {toast.description && (
                   <p className="mt-0.5 text-xs opacity-90 leading-relaxed">{toast.description}</p>
                 )}

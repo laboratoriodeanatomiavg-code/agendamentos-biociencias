@@ -626,10 +626,10 @@ function LabSchedulerWorkspace() {
       >
         <OfflineBanner />
         {/* Linha 1: Identidade, Visão (Dashboard/Grade) e Ações Rápidas */}
-        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:px-6 py-1.5 sm:py-2.5 w-full min-w-0">
+        <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-1.5 px-2.5 sm:px-5 py-1.5 sm:py-2 w-full min-w-0">
           {/* Esquerda: Identidade (com truncamento fluido para nunca forçar largura) */}
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 sm:flex-initial">
-            <div className="flex h-7 w-7 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-lg bg-white overflow-hidden p-0.5 shadow-2xs">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 sm:flex-initial">
+            <div className="flex h-7 w-7 sm:h-8 sm:w-8 shrink-0 items-center justify-center rounded-lg bg-white overflow-hidden p-0.5 shadow-2xs">
               <img
                 src="/human-body-with-cells-blue-tones.jpg"
                 alt="Laboratórios de Saúde"
@@ -662,7 +662,7 @@ function LabSchedulerWorkspace() {
             <button
               type="button"
               onClick={() => setWorkspaceView('dashboard')}
-              className={`min-h-[32px] inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`min-h-[32px] h-8 inline-flex items-center gap-1.5 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
                 workspaceView === 'dashboard'
                   ? 'bg-white text-[#003B6D] shadow-2xs'
                   : 'text-white hover:bg-white/10'
@@ -674,7 +674,7 @@ function LabSchedulerWorkspace() {
             <button
               type="button"
               onClick={() => setWorkspaceView('grid')}
-              className={`min-h-[32px] inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+              className={`min-h-[32px] h-8 inline-flex items-center gap-1.5 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
                 workspaceView === 'grid'
                   ? 'bg-white text-[#003B6D] shadow-2xs'
                   : 'text-white hover:bg-white/10'
@@ -687,7 +687,7 @@ function LabSchedulerWorkspace() {
               <button
                 type="button"
                 onClick={() => setWorkspaceView('cadastros')}
-                className={`min-h-[32px] inline-flex items-center gap-1.5 rounded-md px-3 text-xs font-semibold whitespace-nowrap transition-colors ${
+                className={`min-h-[32px] h-8 inline-flex items-center gap-1.5 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap transition-colors ${
                   workspaceView === 'cadastros'
                     ? 'bg-white text-[#003B6D] shadow-2xs'
                     : 'text-white hover:bg-white/10'
@@ -762,10 +762,10 @@ function LabSchedulerWorkspace() {
               </button>
 
               {presencePopoverOpen && (
-                <div className="absolute right-0 top-full z-40 mt-1.5 w-64 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 bg-white p-3 text-slate-900 shadow-lg">
-                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                <div className="absolute right-0 top-full z-40 mt-1.5 w-64 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200/80 bg-white p-2.5 text-slate-900 shadow-2xs">
+                  <div className="flex items-center justify-between pb-1.5 border-b border-slate-100">
                     <div>
-                      <p className="text-xs font-bold text-slate-900">Conectados agora</p>
+                      <p className="text-xs font-semibold text-slate-900">Conectados agora</p>
                       <p className="text-[10px] text-emerald-700 font-medium flex items-center gap-1 mt-0.5">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
                         Supabase em Tempo Real
@@ -779,7 +779,7 @@ function LabSchedulerWorkspace() {
                       <X className="h-3.5 w-3.5" />
                     </button>
                   </div>
-                  <ul className="mt-2 space-y-1.5 text-xs">
+                  <ul className="mt-1.5 space-y-1 text-xs">
                     {onlineUsers.map((u) => (
                       <li key={u.userId} className="flex items-center justify-between">
                         <span className="font-medium text-slate-800 truncate">{u.nome}</span>
@@ -813,20 +813,20 @@ function LabSchedulerWorkspace() {
               </button>
 
               {notificationPopoverOpen && (
-                <div className="absolute right-0 top-full z-50 mt-1.5 w-80 sm:w-96 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200 bg-white p-3.5 text-slate-900 shadow-xl">
-                  <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-                    <div className="flex items-center gap-2">
+                <div className="absolute right-0 top-full z-50 mt-1.5 w-80 sm:w-96 max-w-[calc(100vw-24px)] rounded-xl border border-slate-200/80 bg-white p-2.5 sm:p-3 text-slate-900 shadow-2xs">
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                    <div className="flex items-center gap-1.5">
                       <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[#003B6D]/10 text-[#003B6D]">
                         <Bell className="h-3.5 w-3.5" />
                       </div>
                       <div>
-                        <p className="text-xs font-bold text-slate-900">Notificações</p>
+                        <p className="text-xs font-semibold text-slate-900">Notificações</p>
                         <p className="text-[10px] text-slate-500">
                           {notifications.filter((n) => !n.lida).length} não lida(s)
                         </p>
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5">
                       {notifications.length > 0 && (
                         <button
                           type="button"
@@ -846,16 +846,16 @@ function LabSchedulerWorkspace() {
                     </div>
                   </div>
 
-                  <div className="mt-2.5 max-h-80 overflow-y-auto space-y-2 pr-1">
+                  <div className="mt-2 max-h-80 overflow-y-auto space-y-1.5 pr-1">
                     {notifications.length === 0 ? (
-                      <div className="py-8 text-center text-xs text-slate-400">
+                      <div className="py-6 text-center text-xs text-slate-400">
                         Nenhuma notificação por enquanto.
                       </div>
                     ) : (
                       notifications.map((n) => (
                         <div
                           key={n.id}
-                          className={`rounded-lg border p-2.5 text-xs transition-colors ${
+                          className={`rounded-lg border p-2 text-xs transition-colors ${
                             n.lida
                               ? 'border-slate-100 bg-slate-50/50 text-slate-600'
                               : 'border-blue-100 bg-blue-50/40 text-slate-900 font-medium'
@@ -916,7 +916,7 @@ function LabSchedulerWorkspace() {
               </button>
 
               {actionsMenuOpen && (
-                <div className="absolute right-0 top-full z-40 mt-1.5 w-64 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg text-xs text-slate-800">
+                <div className="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-xl border border-slate-200/80 bg-white p-1.5 shadow-2xs text-xs text-slate-800">
                   {canEdit && (
                     <button
                       type="button"
@@ -1115,9 +1115,9 @@ function LabSchedulerWorkspace() {
                     </>
                   )}
                   <div className="my-1 border-t border-slate-100" />
-                  <div className="rounded-lg bg-slate-50 p-2.5 mb-1 border border-slate-100">
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Usuário conectado</p>
-                    <p className="font-bold text-slate-900 truncate">{sessionUser.nome}</p>
+                  <div className="rounded-lg bg-slate-50 p-2 mb-1 border border-slate-200/80">
+                    <p className="text-[10px] font-semibold uppercase tracking-normal text-slate-400">Usuário conectado</p>
+                    <p className="font-semibold text-slate-900 truncate">{sessionUser.nome}</p>
                     <p className="text-[11px] text-slate-500 capitalize">{ROLE_LABELS[sessionUser.papel] || sessionUser.papel}</p>
                   </div>
                   <button
@@ -1150,9 +1150,9 @@ function LabSchedulerWorkspace() {
         </div>
 
         {/* Linha 2: Navegador de Data e Modo Dia/Semana */}
-        <div className="border-t border-white/15 bg-[#002f56]/60 px-2.5 sm:px-6 py-1 sm:py-1.5 w-full">
-          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-1.5 sm:gap-2 min-w-0">
-            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+        <div className="border-t border-white/15 bg-[#002f56]/60 px-2.5 sm:px-5 py-1 w-full">
+          <div className="mx-auto flex max-w-[1600px] items-center justify-between gap-1.5 min-w-0">
+            <div className="flex items-center gap-1.5 min-w-0">
               <div className="relative flex items-center rounded-lg border border-white/20 bg-white/10 p-0.5 shadow-2xs min-w-0">
                 <button
                   type="button"
@@ -1245,8 +1245,8 @@ function LabSchedulerWorkspace() {
 
         {/* Linha 3: Filtros da Grade */}
         {workspaceView === 'grid' && (
-          <div className="border-t border-white/15 bg-[#002f56]/80 px-2.5 sm:px-6 py-1.5 sm:py-2 w-full max-w-full overflow-hidden">
-            <div className="mx-auto flex max-w-[1600px] flex-col lg:flex-row lg:items-center lg:justify-between gap-2 sm:gap-2.5 min-w-0">
+          <div className="border-t border-white/15 bg-[#002f56]/80 px-2.5 sm:px-5 py-1.5 w-full max-w-full overflow-hidden">
+            <div className="mx-auto flex max-w-[1600px] flex-col lg:flex-row lg:items-center lg:justify-between gap-1.5 min-w-0">
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 w-full min-w-0">
                 <button
                   ref={(el) => (sectorButtonRefs.current['all'] = el)}
@@ -1255,9 +1255,9 @@ function LabSchedulerWorkspace() {
                     setSelectedSectorId('all');
                     setSelectedCategoryId('all');
                   }}
-                  className={`h-7 sm:h-8 rounded-lg border px-2 sm:px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors scroll-mx-3 ${
+                  className={`min-h-[32px] h-8 sm:h-7 rounded-lg border px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors scroll-mx-3 ${
                     selectedSectorId === 'all'
-                      ? 'border-white bg-white text-[#003B6D] animate-pulse shadow-md'
+                      ? 'border-white bg-white text-[#003B6D] shadow-2xs'
                       : 'border-white/20 bg-transparent text-white hover:bg-white/10'
                   }`}
                 >
@@ -1277,9 +1277,9 @@ function LabSchedulerWorkspace() {
                         setSelectedSectorId(sector.id);
                         setSelectedCategoryId('all');
                       }}
-                      className={`h-7 sm:h-8 inline-flex items-center gap-1.5 rounded-lg border px-2 sm:px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors scroll-mx-3 ${
+                      className={`min-h-[32px] h-8 sm:h-7 inline-flex items-center gap-1.5 rounded-lg border px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors scroll-mx-3 ${
                         active
-                          ? `border-white bg-white ${textClass} animate-pulse shadow-md`
+                          ? `border-white bg-white ${textClass} shadow-2xs`
                           : 'border-white/20 bg-transparent text-white hover:bg-white/10'
                       }`}
                     >
@@ -1351,33 +1351,33 @@ function LabSchedulerWorkspace() {
 
       {/* Área principal com compensação dinâmica para o cabeçalho fixo */}
       <div className="no-print flex-1 flex flex-col w-full" style={{ paddingTop: `${headerHeight}px` }}>
-      <main className="no-print mx-auto w-full max-w-[1600px] flex-1 px-2 py-2 sm:px-6 sm:py-6 space-y-2 sm:space-y-3">
+      <main className="no-print mx-auto w-full max-w-[1600px] flex-1 px-2 py-2 sm:px-5 sm:py-3 space-y-1.5 sm:space-y-2">
         {latestBooking && latestBooking.updated_by && latestBooking.updated_at && (
           <div className="no-print px-1 sm:px-0 text-[11px] sm:text-xs text-slate-500 font-medium truncate">
             Última alteração na agenda: {latestBooking.updated_by} · {formatFullDateTime(latestBooking.updated_at)}
           </div>
         )}
         {loadError ? (
-          <div className="rounded-xl border border-rose-200 bg-rose-50 p-6 text-sm text-rose-900">
-            <p className="font-bold">Erro ao carregar dados do Supabase</p>
+          <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 sm:p-4 text-xs text-rose-900">
+            <p className="font-semibold">Erro ao carregar dados do Supabase</p>
             <p className="mt-1 text-xs">{loadError}</p>
             <button
               type="button"
               onClick={() => void refreshAll(false)}
-              className="mt-3 inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-rose-700 px-4 text-xs font-semibold text-white"
+              className="mt-2 inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 items-center gap-1.5 rounded-lg bg-[#D9162A]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white"
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw className="h-3.5 w-3.5" />
               Recarregar do Supabase
             </button>
           </div>
         ) : loading ? (
-          <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-6">
-            <div className="h-8 w-64 animate-pulse rounded bg-slate-200" />
-            <div className="grid grid-cols-4 gap-3">
-              <div className="h-32 animate-pulse rounded-lg bg-slate-100" />
-              <div className="h-32 animate-pulse rounded-lg bg-slate-100" />
-              <div className="h-32 animate-pulse rounded-lg bg-slate-100" />
-              <div className="h-32 animate-pulse rounded-lg bg-slate-100" />
+          <div className="space-y-2 rounded-lg border border-slate-200/80 bg-white p-3 sm:p-4">
+            <div className="h-7 w-64 animate-pulse rounded bg-slate-200" />
+            <div className="grid grid-cols-4 gap-1.5">
+              <div className="h-28 animate-pulse rounded-lg bg-slate-100" />
+              <div className="h-28 animate-pulse rounded-lg bg-slate-100" />
+              <div className="h-28 animate-pulse rounded-lg bg-slate-100" />
+              <div className="h-28 animate-pulse rounded-lg bg-slate-100" />
             </div>
           </div>
         ) : workspaceView === 'dashboard' ? (
@@ -1542,21 +1542,21 @@ function LabSchedulerWorkspace() {
           role="dialog"
           aria-modal="true"
         >
-          <div className="w-full max-w-md rounded-xl border border-amber-300 bg-white p-6">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+          <div className="w-full max-w-md rounded-xl border border-amber-300 bg-white p-3 sm:p-4 shadow-2xs">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
               <div>
-                <h3 className="text-base font-bold text-slate-900">Conflito ao mover aula</h3>
-                <p className="mt-1 text-sm text-slate-700">{moveConflictPrompt.message}</p>
+                <h3 className="text-sm font-semibold text-slate-900">Conflito ao mover aula</h3>
+                <p className="mt-1 text-xs text-slate-700">{moveConflictPrompt.message}</p>
               </div>
             </div>
 
             {moveConflictPrompt.freeLabs.length > 0 ? (
-              <div className="mt-4 space-y-2">
+              <div className="mt-3 space-y-1.5">
                 <p className="text-xs font-semibold text-slate-600">
                   Mover para outro laboratório livre do mesmo setor:
                 </p>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5">
                   {moveConflictPrompt.freeLabs.map((freeLab) => (
                     <button
                       key={freeLab.id}
@@ -1571,7 +1571,7 @@ function LabSchedulerWorkspace() {
                           freeLab.id
                         );
                       }}
-                      className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                      className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-[11px] sm:text-xs font-semibold text-amber-950 hover:bg-amber-100"
                     >
                       {freeLab.nome}
                       <ArrowRight className="h-3.5 w-3.5" />
@@ -1580,16 +1580,16 @@ function LabSchedulerWorkspace() {
                 </div>
               </div>
             ) : (
-              <p className="mt-4 text-xs text-slate-600">
+              <p className="mt-3 text-xs text-slate-600">
                 Não há laboratórios livres equivalentes neste mesmo horário.
               </p>
             )}
 
-            <div className="mt-5 flex justify-end">
+            <div className="mt-3 flex justify-end">
               <button
                 type="button"
                 onClick={() => setMoveConflictPrompt(null)}
-                className="min-h-[40px] rounded-lg border border-slate-200 px-4 text-xs font-semibold text-slate-700"
+                className="min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] sm:text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
                 Fechar
               </button>
