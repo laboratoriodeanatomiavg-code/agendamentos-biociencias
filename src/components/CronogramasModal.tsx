@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDownAZ,
@@ -30,6 +30,7 @@ import {
   openCronogramaFile,
 } from '../lib/openCronograma';
 import type {
+  Booking,
   Cronograma,
   CronogramaLesson,
   Lab,
@@ -52,6 +53,7 @@ interface CronogramasModalProps {
   timeSlots: TimeSlot[];
   cronogramas: Cronograma[];
   lessons: CronogramaLesson[];
+  bookings?: Booking[];
   onRefreshAll: () => Promise<void>;
   onScheduleLesson: (lesson: CronogramaLesson, cronograma: Cronograma) => void;
   onScheduleLessonDirect: (lesson: CronogramaLesson, cronograma: Cronograma) => Promise<void>;
@@ -71,6 +73,7 @@ export function CronogramasModal({
   timeSlots,
   cronogramas,
   lessons,
+  bookings = [],
   onRefreshAll,
   onScheduleLesson,
   onScheduleLessonDirect,
@@ -83,6 +86,17 @@ export function CronogramasModal({
   const [selectedId, setSelectedId] = useState<string | null>(initialCronogramaId || null);
   const [showNewForm, setShowNewForm] = useState(false);
   const [mobileView, setMobileView] = useState<'list' | 'details' | 'form'>('list');
+
+  // Trava a rolagem da página de fundo quando o modal estiver aberto
+  useEffect(() => {
+    if (open) {
+      const prevOverflow = document.body.style.overflow;
+      document.body.style.overflow = 'hidden';
+      return () => {
+        document.body.style.overflow = prevOverflow;
+      };
+    }
+  }, [open]);
 
   // Novo cronograma
   const [titulo, setTitulo] = useState('');
@@ -304,9 +318,28 @@ export function CronogramasModal({
     [activeCronograma, lessons]
   );
 
+  const getLinkedBooking = (lesson: CronogramaLesson): Booking | undefined => {
+    if (lesson.booking_id) {
+      const found = bookings.find((b) => b.id === lesson.booking_id && b.status !== 'cancelada');
+      if (found) return found;
+    }
+    if (!activeCronograma || !lesson.data) return undefined;
+    return bookings.find(
+      (b) =>
+        b.status !== 'cancelada' &&
+        b.cronograma_id === activeCronograma.id &&
+        b.data === lesson.data &&
+        (b.time_slot_id === lesson.slot_id || !lesson.slot_id)
+    );
+  };
+
+  const isLessonScheduled = (lesson: CronogramaLesson): boolean => {
+    return Boolean(lesson.booking_id || getLinkedBooking(lesson));
+  };
+
   const schedulableLessons = useMemo(
-    () => activeLessons.filter((l) => !l.booking_id),
-    [activeLessons]
+    () => activeLessons.filter((l) => !isLessonScheduled(l)),
+    [activeLessons, bookings, activeCronograma]
   );
 
   React.useEffect(() => {
@@ -873,9 +906,9 @@ export function CronogramasModal({
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex h-[92vh] max-h-[94vh] sm:h-auto sm:max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xl">
-        {/* Cabeçalho do Modal */}
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 md:gap-3 border-b border-slate-200 px-3 py-3 sm:px-5 sm:py-4">
+      <div className="flex h-[92vh] max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xl">
+        {/* Cabeçalho do Modal (Fixo/Congelado) */}
+        <div className="shrink-0 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 md:gap-3 border-b border-slate-200 px-3 py-3 sm:px-5 sm:py-4 bg-white z-20">
           <div className="flex items-start justify-between gap-2 min-w-0">
             <div className="flex items-start sm:items-center gap-2.5 min-w-0">
               <FileSpreadsheet className="h-5 w-5 text-slate-800 shrink-0 mt-0.5 sm:mt-0" />
@@ -899,6 +932,22 @@ export function CronogramasModal({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full md:w-auto md:justify-end shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await onRefreshAll();
+                  showToast('success', 'Cronogramas sincronizados', 'Dados atualizados do banco de dados.');
+                } catch {
+                  showToast('error', 'Falha ao sincronizar');
+                }
+              }}
+              className="min-h-[34px] md:min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 md:px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+              title="Sincronizar cronogramas e aulas com o Supabase"
+            >
+              <RefreshCw className="h-3.5 w-3.5 text-slate-500" />
+              <span className="hidden sm:inline">Sincronizar</span>
+            </button>
             {isAdmin && cronogramas.length > 0 && (
               <>
                 <button
@@ -1540,70 +1589,73 @@ export function CronogramasModal({
             ) : activeCronograma ? (
               /* Visualização do Cronograma Selecionado e suas Aulas */
               <div className="space-y-4 sm:space-y-5 w-full">
-                {/* Botão 'Voltar à lista' no mobile */}
-                <div className="flex md:hidden items-center justify-between gap-2 pb-3 border-b border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setMobileView('list');
-                    }}
-                    className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 px-3 py-2 text-xs font-bold text-slate-800 transition-colors cursor-pointer shadow-2xs touch-manipulation"
-                  >
-                    <ArrowLeft className="h-4 w-4 shrink-0 text-slate-700" />
-                    <span>Voltar à lista</span>
-                  </button>
-                  <span className="text-[11px] font-semibold text-slate-500 truncate max-w-[160px]">
-                    {activeCronograma.turma || sectorMap.get(activeCronograma.sector_id) || ''}
-                  </span>
-                </div>
-
-                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-3 border-b border-slate-100 pb-3 sm:pb-4">
-                  <div className="w-full sm:w-auto sm:flex-1 min-w-0">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                      {sectorMap.get(activeCronograma.sector_id) || activeCronograma.sector_id}
+                {/* Cabeçalho Fixo do Cronograma Selecionado (Congelado ao Rolar) */}
+                <div className="sticky -top-3 sm:-top-5 z-20 bg-white/95 backdrop-blur-xs border-b border-slate-200 -mx-3 -mt-3 sm:-mx-5 sm:-mt-5 px-3 sm:px-5 pt-3 pb-3 sm:pb-3.5 space-y-2.5 shadow-2xs">
+                  {/* Botão 'Voltar à lista' no mobile */}
+                  <div className="flex md:hidden items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMobileView('list');
+                      }}
+                      className="min-h-[38px] inline-flex items-center gap-2 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 px-3 py-1.5 text-xs font-bold text-slate-800 transition-colors cursor-pointer shadow-2xs touch-manipulation"
+                    >
+                      <ArrowLeft className="h-4 w-4 shrink-0 text-slate-700" />
+                      <span>Voltar à lista</span>
+                    </button>
+                    <span className="text-[11px] font-semibold text-slate-500 truncate max-w-[160px]">
+                      {activeCronograma.turma || sectorMap.get(activeCronograma.sector_id) || ''}
                     </span>
-                    <h3 className="mt-0.5 text-base sm:text-lg font-bold text-slate-900 break-words">
-                      {activeCronograma.titulo}
-                    </h3>
-                    <p className="mt-1 text-xs text-slate-600 break-words">
-                      {[
-                        activeCronograma.disciplina,
-                        activeCronograma.professor,
-                        activeCronograma.curso,
-                        activeCronograma.turma,
-                        activeCronograma.periodo_academico,
-                      ]
-                        .filter(Boolean)
-                        .join(' · ') || 'Sem metadados adicionais'}
-                    </p>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => handleStartEdit(activeCronograma)}
-                        className="min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors cursor-pointer shadow-2xs"
-                        title="Editar metadados e arquivo deste cronograma"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Editar
-                      </button>
-                    )}
+                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2.5">
+                    <div className="w-full sm:w-auto sm:flex-1 min-w-0">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                        {sectorMap.get(activeCronograma.sector_id) || activeCronograma.sector_id}
+                      </span>
+                      <h3 className="mt-0.5 text-base sm:text-lg font-bold text-slate-900 break-words leading-tight">
+                        {activeCronograma.titulo}
+                      </h3>
+                      <p className="mt-1 text-xs text-slate-600 break-words">
+                        {[
+                          activeCronograma.disciplina,
+                          activeCronograma.professor,
+                          activeCronograma.curso,
+                          activeCronograma.turma,
+                          activeCronograma.periodo_academico,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ') || 'Sem metadados adicionais'}
+                      </p>
+                    </div>
 
-                    {canEdit && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDeleteLinkedBookings(false);
-                          setDeleteTarget(activeCronograma);
-                        }}
-                        className="min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                        Excluir
-                      </button>
-                    )}
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => handleStartEdit(activeCronograma)}
+                          className="min-h-[36px] sm:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors cursor-pointer shadow-2xs"
+                          title="Editar metadados e arquivo deste cronograma"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Editar
+                        </button>
+                      )}
+
+                      {canEdit && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDeleteLinkedBookings(false);
+                            setDeleteTarget(activeCronograma);
+                          }}
+                          className="min-h-[36px] sm:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Excluir
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
 
@@ -2002,7 +2054,8 @@ export function CronogramasModal({
                   ) : (
                     <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden w-full">
                       {activeLessons.map((lesson) => {
-                        const isScheduled = Boolean(lesson.booking_id);
+                        const linkedBooking = getLinkedBooking(lesson);
+                        const isScheduled = Boolean(lesson.booking_id || linkedBooking);
                         const isChecked = selectedLessonIds.includes(lesson.id);
                         const isBusy = Boolean(batchProgress);
                         return (
@@ -2053,7 +2106,8 @@ export function CronogramasModal({
                                     Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
                                   </p>
                                   {isScheduled && (
-                                    <span className="inline-flex items-center rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700">
+                                    <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 shadow-2xs">
+                                      <CheckCircle2 className="h-3 w-3 text-emerald-600 shrink-0" />
                                       Agendada
                                     </span>
                                   )}
@@ -2098,7 +2152,7 @@ export function CronogramasModal({
                                   className="min-h-[36px] sm:min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
                                 >
                                   <CalendarPlus className="h-3.5 w-3.5" />
-                                  {lesson.booking_id ? 'Ver na grade' : 'Agendar'}
+                                  {isScheduled ? 'Ver na grade' : 'Agendar'}
                                 </button>
                               )}
                             </div>

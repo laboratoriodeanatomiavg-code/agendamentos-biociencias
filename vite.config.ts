@@ -177,7 +177,7 @@ export default defineConfig(() => {
           ],
         },
         workbox: {
-          cacheId: 'uninove-labsaude-v6',
+          cacheId: 'uninove-labsaude-v7',
           cleanupOutdatedCaches: true,
           clientsClaim: true,
           skipWaiting: true,

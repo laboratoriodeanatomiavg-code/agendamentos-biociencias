@@ -89,12 +89,8 @@ export function PWAProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
       const handleControllerChange = () => {
-        console.log('[PWA] Service Worker atualizado! Nova versão ativa (uninove-labsaude-v6).');
-        showToast(
-          'success',
-          'Aplicativo atualizado',
-          'Service Worker e novos ícones oficiais ativos.'
-        );
+        console.log('[PWA] Service Worker atualizado! Nova versão ativa (uninove-labsaude-v7).');
+        window.location.reload();
       };
 
       navigator.serviceWorker.addEventListener('controllerchange', handleControllerChange);

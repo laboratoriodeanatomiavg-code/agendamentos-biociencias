@@ -353,13 +353,20 @@ function LabSchedulerWorkspace() {
     crono: Cronograma
   ) => {
     setCronogramasState({ open: false, initialId: null });
-    if (lesson.booking_id) {
-      const existing = bookings.find((b) => b.id === lesson.booking_id);
-      if (existing) {
-        setSelectedDate(existing.data);
-        setBookingModalState({ open: true, booking: existing });
-        return;
-      }
+    let existing = lesson.booking_id ? bookings.find((b) => b.id === lesson.booking_id) : undefined;
+    if (!existing) {
+      existing = bookings.find(
+        (b) =>
+          b.status !== 'cancelada' &&
+          b.cronograma_id === crono.id &&
+          b.data === lesson.data &&
+          (b.time_slot_id === lesson.slot_id || !lesson.slot_id)
+      );
+    }
+    if (existing) {
+      setSelectedDate(existing.data);
+      setBookingModalState({ open: true, booking: existing });
+      return;
     }
 
     const fallbackLab =
@@ -1099,6 +1106,35 @@ function LabSchedulerWorkspace() {
                   )}
 
                   <div className="my-1 border-t border-slate-100" />
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setActionsMenuOpen(false);
+                      showToast('info', 'Atualizando app...', 'Limpando cache do navegador e recarregando a versão mais recente.');
+                      try {
+                        if ('serviceWorker' in navigator) {
+                          const registrations = await navigator.serviceWorker.getRegistrations();
+                          for (const reg of registrations) {
+                            await reg.unregister();
+                          }
+                        }
+                        if ('caches' in window) {
+                          const keys = await caches.keys();
+                          for (const key of keys) {
+                            await caches.delete(key);
+                          }
+                        }
+                      } catch (err) {
+                        console.warn('[PWA] Erro ao limpar caches:', err);
+                      }
+                      window.location.reload();
+                    }}
+                    className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-[#003B6D] hover:bg-blue-50 transition-colors cursor-pointer"
+                    title="Limpa caches persistentes do Service Worker e recarrega a versão mais recente do aplicativo"
+                  >
+                    <RefreshCw className="h-4 w-4 text-[#003B6D]" />
+                    <span>Recarregar e Atualizar App</span>
+                  </button>
                   {pwa && !pwa.isInstalled && (
                     <>
                       <button
@@ -1610,6 +1646,7 @@ function LabSchedulerWorkspace() {
         timeSlots={timeSlots}
         cronogramas={cronogramas}
         lessons={cronogramaLessons}
+        bookings={bookings}
         onRefreshAll={() => refreshAll(true)}
         onScheduleLesson={handleScheduleCronogramaLesson}
         onScheduleLessonDirect={handleScheduleCronogramaLessonDirect}
