@@ -408,24 +408,56 @@ export function BookingModal({
       .map((i) => i.valor);
 
   const professorOptions = useMemo(() => {
-    return professors
+    const byKey = new Map<string, string>();
+    professors
       .filter((p) => {
         if (!activeSectorId) return true;
         return !p.sector_ids || p.sector_ids.length === 0 || p.sector_ids.includes(activeSectorId);
       })
-      .map((p) => p.name)
-      .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-  }, [professors, activeSectorId]);
+      .forEach((p) => {
+        const name = p.name?.trim();
+        if (name) {
+          const key = name.toLocaleLowerCase('pt-BR');
+          if (!byKey.has(key)) byKey.set(key, name);
+        }
+      });
+    getOptionsFor('professor').forEach((val) => {
+      const name = val?.trim();
+      if (name) {
+        const key = name.toLocaleLowerCase('pt-BR');
+        if (!byKey.has(key)) byKey.set(key, name);
+      }
+    });
+    return Array.from(byKey.values()).sort((a, b) =>
+      a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })
+    );
+  }, [professors, localCatalogItems, activeSectorId]);
 
   const disciplineOptions = useMemo(() => {
-    return disciplines
+    const byKey = new Map<string, string>();
+    disciplines
       .filter((d) => {
         if (!activeSectorId) return true;
         return !d.sector_ids || d.sector_ids.length === 0 || d.sector_ids.includes(activeSectorId);
       })
-      .map((d) => d.name)
-      .sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
-  }, [disciplines, activeSectorId]);
+      .forEach((d) => {
+        const name = d.name?.trim();
+        if (name) {
+          const key = name.toLocaleLowerCase('pt-BR');
+          if (!byKey.has(key)) byKey.set(key, name);
+        }
+      });
+    getOptionsFor('disciplina').forEach((val) => {
+      const name = val?.trim();
+      if (name) {
+        const key = name.toLocaleLowerCase('pt-BR');
+        if (!byKey.has(key)) byKey.set(key, name);
+      }
+    });
+    return Array.from(byKey.values()).sort((a, b) =>
+      a.localeCompare(b, 'pt-BR', { sensitivity: 'base' })
+    );
+  }, [disciplines, localCatalogItems, activeSectorId]);
   const courseOptions = useMemo(() => {
     const byKey = new Map<string, string>();
     localCourses.forEach((c) => {
@@ -555,18 +587,24 @@ export function BookingModal({
     await submitWithLab(labId);
   };
 
-  const handleQuickAdd = async (tipo: CatalogItemType, value: string) => {
-    if (!value.trim()) return;
+  const handleQuickAdd = async (tipo: CatalogItemType, value: string, rethrow = false) => {
+    const clean = value.trim();
+    if (!clean) return;
     setSavingQuickAddType(tipo);
     try {
-      await onQuickAddCatalog(
+      const created = await onQuickAddCatalog(
         tipo,
         tipo === 'curso' ? null : (activeSectorId ?? null),
-        value.trim()
+        clean
       );
-      showToast('success', 'Item adicionado aos cadastros', value.trim());
+      setLocalCatalogItems((prev) => {
+        if (prev.some((i) => i.id === created.id)) return prev;
+        return [...prev, created].sort((a, b) => a.valor.localeCompare(b.valor));
+      });
+      showToast('success', 'Item adicionado aos cadastros', clean);
     } catch (err) {
       showToast('error', 'Não foi possível cadastrar', err instanceof Error ? err.message : '');
+      if (rethrow) throw err;
     } finally {
       setSavingQuickAddType(null);
     }
@@ -764,6 +802,8 @@ export function BookingModal({
                   onChange={setProfessor}
                   options={[{ value: '', label: 'Selecione o professor...' }, ...professorOptions.map((opt) => ({ value: opt, label: opt }))]}
                   placeholder="Selecione o professor..."
+                  onCreateNew={canEdit ? (val) => handleQuickAdd('professor', val, true) : undefined}
+                  createNewLabel="Cadastrar"
                 />
               </div>
             </div>
@@ -789,6 +829,8 @@ export function BookingModal({
                   onChange={setCurso}
                   options={[{ value: '', label: 'Selecione o curso...' }, ...courseOptions.map((opt) => ({ value: opt, label: opt }))]}
                   placeholder="Selecione o curso..."
+                  onCreateNew={canEdit ? (val) => handleQuickAdd('curso', val, true) : undefined}
+                  createNewLabel="Cadastrar curso"
                 />
               </div>
             </div>
@@ -816,6 +858,8 @@ export function BookingModal({
                   onChange={setDisciplina}
                   options={[{ value: '', label: 'Selecione a disciplina...' }, ...disciplineOptions.map((opt) => ({ value: opt, label: opt }))]}
                   placeholder="Selecione a disciplina..."
+                  onCreateNew={canEdit ? (val) => handleQuickAdd('disciplina', val, true) : undefined}
+                  createNewLabel="Cadastrar"
                 />
               </div>
             </div>
@@ -841,6 +885,8 @@ export function BookingModal({
                   onChange={setTurma}
                   options={[{ value: '', label: 'Selecione a turma...' }, ...turmaOptions.map((opt) => ({ value: opt, label: opt }))]}
                   placeholder="Selecione a turma..."
+                  onCreateNew={canEdit ? (val) => handleQuickAdd('turma', val, true) : undefined}
+                  createNewLabel="Cadastrar"
                 />
               </div>
             </div>
@@ -869,6 +915,8 @@ export function BookingModal({
                 onChange={setTema}
                 options={[{ value: '', label: 'Selecione o tema / conteúdo...' }, ...themeOptions.map((opt) => ({ value: opt, label: opt }))]}
                 placeholder="Selecione o tema / conteúdo..."
+                onCreateNew={canEdit ? (val) => handleQuickAdd('conteudo', val, true) : undefined}
+                createNewLabel="Cadastrar conteúdo"
               />
             </div>
           </div>

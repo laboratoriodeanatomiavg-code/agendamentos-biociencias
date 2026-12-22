@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, Search, X } from 'lucide-react';
+import { Check, ChevronDown, Loader2, Plus, Search, X } from 'lucide-react';
 
 export interface SelectOption {
   value: string;
@@ -23,6 +23,8 @@ interface SearchableSelectProps {
   id?: string;
   name?: string;
   ariaLabel?: string;
+  onCreateNew?: (value: string) => Promise<void> | void;
+  createNewLabel?: string;
 }
 
 const normalizeText = (str: string) =>
@@ -45,10 +47,13 @@ export function SearchableSelect({
   id,
   name,
   ariaLabel,
+  onCreateNew,
+  createNewLabel,
 }: SearchableSelectProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [highlightedIndex, setHighlightedIndex] = useState(-1);
+  const [creating, setCreating] = useState(false);
   const [dropdownStyle, setDropdownStyle] = useState<{
     top?: number;
     bottom?: number;
@@ -77,6 +82,23 @@ export function SearchableSelect({
     );
   }, [options, query]);
 
+  const trimmedQuery = query.trim();
+
+  const hasExactMatch = useMemo(() => {
+    if (!trimmedQuery) return false;
+    const normalizedQuery = normalizeText(trimmedQuery);
+    return options.some(
+      (opt) =>
+        opt.value !== '' &&
+        (normalizeText(opt.label.trim()) === normalizedQuery ||
+          normalizeText(opt.value.trim()) === normalizedQuery)
+    );
+  }, [options, trimmedQuery]);
+
+  const canCreateNew = Boolean(onCreateNew && trimmedQuery && !hasExactMatch);
+  const createOptionIndex = canCreateNew ? filteredOptions.length : -1;
+  const totalNavigableCount = filteredOptions.length + (canCreateNew ? 1 : 0);
+
   const updatePosition = useCallback(() => {
     if (!triggerRef.current) return;
     const rect = triggerRef.current.getBoundingClientRect();
@@ -93,8 +115,8 @@ export function SearchableSelect({
     const left = Math.max(8, Math.min(rect.left, viewportWidth - width - 8));
 
     const availableSpace = openUpward ? spaceAbove : spaceBelow;
-    // Subtract search bar height (~52px) from available space, capped at 260px
-    const maxHeight = Math.max(120, Math.min(260, availableSpace - 58));
+    // Subtract search bar height (~52px) and potential create-new footer (~44px), capped at 260px
+    const maxHeight = Math.max(120, Math.min(260, availableSpace - (onCreateNew ? 102 : 58)));
 
     if (openUpward) {
       setDropdownStyle({
@@ -111,7 +133,7 @@ export function SearchableSelect({
         maxHeight,
       });
     }
-  }, []);
+  }, [onCreateNew]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -166,6 +188,23 @@ export function SearchableSelect({
     triggerRef.current?.focus();
   };
 
+  const handleCreateNew = async () => {
+    if (!canCreateNew || !onCreateNew || creating) return;
+    const valueToCreate = trimmedQuery;
+    setCreating(true);
+    try {
+      await onCreateNew(valueToCreate);
+      onChange(valueToCreate);
+      setIsOpen(false);
+      setQuery('');
+      triggerRef.current?.focus();
+    } catch {
+      // Caller is expected to show feedback on failure
+    } finally {
+      setCreating(false);
+    }
+  };
+
   const handleKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault();
@@ -176,26 +215,32 @@ export function SearchableSelect({
     }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
+      if (totalNavigableCount === 0) return;
       setHighlightedIndex((prev) => {
         const next = prev + 1;
-        return next >= filteredOptions.length ? 0 : next;
+        return next >= totalNavigableCount ? 0 : next;
       });
       return;
     }
     if (e.key === 'ArrowUp') {
       e.preventDefault();
+      if (totalNavigableCount === 0) return;
       setHighlightedIndex((prev) => {
         const next = prev - 1;
-        return next < 0 ? Math.max(0, filteredOptions.length - 1) : next;
+        return next < 0 ? Math.max(0, totalNavigableCount - 1) : next;
       });
       return;
     }
     if (e.key === 'Enter') {
       e.preventDefault();
-      if (highlightedIndex >= 0 && filteredOptions[highlightedIndex]) {
+      if (canCreateNew && highlightedIndex === createOptionIndex) {
+        void handleCreateNew();
+      } else if (highlightedIndex >= 0 && filteredOptions[highlightedIndex]) {
         handleSelect(filteredOptions[highlightedIndex]);
-      } else if (filteredOptions.length === 1 && !filteredOptions[0].disabled) {
+      } else if (filteredOptions.length === 1 && !filteredOptions[0].disabled && !canCreateNew) {
         handleSelect(filteredOptions[0]);
+      } else if (filteredOptions.length === 0 && canCreateNew) {
+        void handleCreateNew();
       }
     }
   };
@@ -356,6 +401,35 @@ export function SearchableSelect({
                 })
               )}
             </div>
+
+            {canCreateNew && (
+              <div className="border-t border-[#B4C6E7]/70 bg-[#F5F8FC]/60 p-1">
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={false}
+                  disabled={creating}
+                  onMouseEnter={() => setHighlightedIndex(createOptionIndex)}
+                  onClick={() => void handleCreateNew()}
+                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left font-semibold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-wait ${
+                    highlightedIndex === createOptionIndex
+                      ? 'bg-[#1F4E79] text-white'
+                      : 'text-[#1F4E79] hover:bg-[#D9E2F3]/80'
+                  }`}
+                >
+                  {creating ? (
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
+                  ) : (
+                    <Plus className="h-3.5 w-3.5 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    {createNewLabel
+                      ? `${createNewLabel.replace(/\.+$/, '')} "${trimmedQuery}"`
+                      : `Cadastrar "${trimmedQuery}"`}
+                  </span>
+                </button>
+              </div>
+            )}
           </div>,
           document.body
         )}
