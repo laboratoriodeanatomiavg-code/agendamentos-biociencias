@@ -24,6 +24,7 @@ import { getLabFixedColor } from '../utils/colorPalette';
 import { useToast } from './ToastProvider';
 import { UserManagementPanel } from './UserManagementPanel';
 import { SearchableSelect } from './SearchableSelect';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface CadastrosModalProps {
   open: boolean;
@@ -104,6 +105,11 @@ export function CadastrosModal({
   const [savingSlot, setSavingSlot] = useState(false);
   const [deletingCatalogId, setDeletingCatalogId] = useState<string | null>(null);
   const [deletingSlotId, setDeletingSlotId] = useState<string | null>(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] = useState<
+    | { type: 'slot'; id: string; label?: string }
+    | { type: 'catalog'; id: string; label?: string }
+    | null
+  >(null);
 
   const filteredCatalogItems = useMemo(() => {
     return catalogItems.filter(
@@ -241,9 +247,8 @@ export function CadastrosModal({
     }
   };
 
-  const handleDeleteTimeSlot = async (slotId: string) => {
+  const executeDeleteTimeSlot = async (slotId: string) => {
     if (!supabase) return;
-    if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
     setDeletingSlotId(slotId);
     try {
       const { error } = await supabase.from('time_slots').delete().eq('id', slotId);
@@ -260,6 +265,10 @@ export function CadastrosModal({
     } finally {
       setDeletingSlotId(null);
     }
+  };
+
+  const handleDeleteTimeSlot = (slotId: string, label?: string) => {
+    setConfirmDeleteTarget({ type: 'slot', id: slotId, label });
   };
 
   const tabs: { id: TabKey; label: string; icon: React.ReactNode; adminOnly?: boolean }[] = [
@@ -392,22 +401,13 @@ export function CadastrosModal({
                       <button
                         type="button"
                         disabled={deletingCatalogId === item.id}
-                        onClick={async () => {
-                          if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
-                          setDeletingCatalogId(item.id);
-                          try {
-                            await onDeleteCatalogItem(item.id);
-                            showToast('success', 'Item removido');
-                          } catch (err) {
-                            showToast(
-                              'error',
-                              'Erro ao excluir',
-                              err instanceof Error ? err.message : ''
-                            );
-                          } finally {
-                            setDeletingCatalogId(null);
-                          }
-                        }}
+                        onClick={() =>
+                          setConfirmDeleteTarget({
+                            type: 'catalog',
+                            id: item.id,
+                            label: item.valor,
+                          })
+                        }
                         aria-label={`Remover ${item.valor}`}
                         className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
                       >
@@ -671,7 +671,7 @@ export function CadastrosModal({
                     <button
                       type="button"
                       disabled={deletingSlotId === slot.id}
-                      onClick={() => void handleDeleteTimeSlot(slot.id)}
+                      onClick={() => handleDeleteTimeSlot(slot.id, slot.rotulo)}
                       className="flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
                     >
                       {deletingSlotId === slot.id ? (
@@ -724,6 +724,43 @@ export function CadastrosModal({
           )}
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteTarget)}
+        title={
+          confirmDeleteTarget?.type === 'slot'
+            ? 'Excluir horário?'
+            : 'Excluir item do catálogo?'
+        }
+        description={
+          confirmDeleteTarget?.label
+            ? `Tem certeza que deseja excluir "${confirmDeleteTarget.label}"? Esta ação não pode ser desfeita.`
+            : 'Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.'
+        }
+        confirmLabel="Excluir"
+        danger
+        onConfirm={async () => {
+          if (!confirmDeleteTarget) return;
+          if (confirmDeleteTarget.type === 'slot') {
+            await executeDeleteTimeSlot(confirmDeleteTarget.id);
+          } else {
+            setDeletingCatalogId(confirmDeleteTarget.id);
+            try {
+              await onDeleteCatalogItem(confirmDeleteTarget.id);
+              showToast('success', 'Item removido');
+            } catch (err) {
+              showToast(
+                'error',
+                'Erro ao excluir',
+                err instanceof Error ? err.message : ''
+              );
+            } finally {
+              setDeletingCatalogId(null);
+            }
+          }
+        }}
+        onClose={() => setConfirmDeleteTarget(null)}
+      />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import type { VercelRequest, VercelResponse } from '@vercel/node';
 import mammoth from 'mammoth';
 import { PDFParse } from 'pdf-parse';
@@ -7,6 +7,7 @@ import { requireAuthenticatedActor } from './_supabaseAdmin.js';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 const MAX_EXTRACTED_CHARS = 90_000;
+const PER_MODEL_TIMEOUT_MS = 15_000;
 
 interface ParseScheduleRequestBody {
   fileName?: string;
@@ -33,9 +34,28 @@ export interface ParsedScheduleLesson {
   observacoes: string;
 }
 
-function getGeminiModel(): string {
+function getCandidateModels(): string[] {
   const configured = (process.env.GEMINI_MODEL || '').trim();
-  return configured || 'gemini-4-hydrogen';
+  const baseList = configured
+    ? [configured, 'gemini-3.5-flash-lite', 'gemini-helium']
+    : ['gemini-3.5-flash-lite', 'gemini-helium', 'gemini-4-hydrogen'];
+  return baseList.filter((m, i, arr) => Boolean(m) && arr.indexOf(m) === i);
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      promise,
+      new Promise<T>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new Error(`TIMEOUT: ${label} excedeu ${Math.round(timeoutMs / 1000)}s`));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 async function extractTextFromFile(
@@ -124,26 +144,12 @@ async function extractTextFromFile(
   return buffer.toString('utf8');
 }
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function isRateLimitError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   return (
     msg.includes('429') ||
     msg.toLowerCase().includes('resource_exhausted') ||
     msg.toLowerCase().includes('quota')
-  );
-}
-
-function isModelNotFoundError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
-  return (
-    msg.includes('404') ||
-    msg.toLowerCase().includes('not_found') ||
-    msg.toLowerCase().includes('models/') ||
-    msg.toLowerCase().includes('is not supported')
   );
 }
 
@@ -184,7 +190,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const body = (req.body || {}) as ParseScheduleRequestBody;
     let extractedText = (body.pastedText || '').trim();
 
-    if (body.fileBase64) {
+    if (!extractedText && body.fileBase64) {
       const cleanBase64 = body.fileBase64.includes(',')
         ? body.fileBase64.split(',').pop() || ''
         : body.fileBase64;
@@ -245,14 +251,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const ai = new GoogleGenAI({
       apiKey,
-      vertexai: false,
       httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
     });
 
-    const preferredModel = getGeminiModel();
-    const candidateModels = [preferredModel, 'gemini-4-hydrogen', 'gemini-3.5-flash-lite'].filter(
-      (m, i, arr) => arr.indexOf(m) === i
-    );
+    const candidateModels = getCandidateModels();
 
     const prompt = `Você é um assistente acadêmico especialista em extrair cronogramas de aulas práticas em laboratórios de saúde no formato institucional da UNINOVE.
 A tabela do cronograma possui as seguintes colunas organizadas:
@@ -274,22 +276,22 @@ ${textForModel}
 ---`;
 
     const responseSchema = {
-      type: Type.OBJECT,
+      type: 'object',
       properties: {
-        curso: { type: Type.STRING },
-        turma: { type: Type.STRING },
-        disciplina: { type: Type.STRING },
-        professor: { type: Type.STRING },
+        curso: { type: 'string' },
+        turma: { type: 'string' },
+        disciplina: { type: 'string' },
+        professor: { type: 'string' },
         aulas: {
-          type: Type.ARRAY,
+          type: 'array',
           items: {
-            type: Type.OBJECT,
+            type: 'object',
             properties: {
-              data: { type: Type.STRING },
-              periodo: { type: Type.STRING },
-              turma: { type: Type.STRING },
-              tema: { type: Type.STRING },
-              laboratorio: { type: Type.STRING },
+              data: { type: 'string' },
+              periodo: { type: 'string' },
+              turma: { type: 'string' },
+              tema: { type: 'string' },
+              laboratorio: { type: 'string' },
             },
             required: ['data', 'periodo', 'tema'],
           },
@@ -300,43 +302,38 @@ ${textForModel}
 
     let responseText = '';
     let lastError: unknown = null;
-    let successfulModel = preferredModel;
+    let successfulModel = candidateModels[0] || 'gemini-3.5-flash-lite';
 
     for (const modelToTry of candidateModels) {
       successfulModel = modelToTry;
-      let modelSucceeded = false;
-
-      for (let attempt = 0; attempt < 2; attempt++) {
-        try {
-          console.log(`[api/parse-schedule] Chamando Gemini com modelo ${modelToTry} (tentativa ${attempt + 1})...`);
-          const result = await ai.models.generateContent({
+      try {
+        console.log(`[api/parse-schedule] Chamando Gemini (${modelToTry}) via Interactions API...`);
+        const interaction = await withTimeout(
+          ai.interactions.create({
             model: modelToTry,
-            contents: prompt,
-            config: {
-              responseMimeType: 'application/json',
-              responseSchema,
+            input: prompt,
+            store: false,
+            ...(modelToTry !== 'gemini-3.5-flash-lite'
+              ? { generation_config: { thinking_level: 'low' } }
+              : {}),
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: responseSchema,
             },
-          });
-          responseText = result.text || '';
-          lastError = null;
-          modelSucceeded = true;
-          break;
-        } catch (err) {
-          lastError = err;
-          console.error(`[api/parse-schedule] Erro na tentativa ${attempt + 1} com modelo ${modelToTry}:`, err);
-          if (isRateLimitError(err) && attempt === 0) {
-            await sleep(3000);
-            continue;
-          }
-          if (isModelNotFoundError(err)) {
-            break;
-          }
-          break;
+          }),
+          PER_MODEL_TIMEOUT_MS,
+          modelToTry
+        );
+        responseText = interaction.output_text || '';
+        if (!responseText.trim()) {
+          throw new Error(`Resposta vazia do modelo ${modelToTry}`);
         }
-      }
-
-      if (modelSucceeded) {
+        lastError = null;
         break;
+      } catch (err) {
+        lastError = err;
+        console.error(`[api/parse-schedule] Falha com modelo ${modelToTry}:`, err);
       }
     }
 

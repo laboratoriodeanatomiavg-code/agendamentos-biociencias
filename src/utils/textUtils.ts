@@ -25,10 +25,43 @@ export function toTitleCase(str: string | null | undefined): string {
       if (index > 0 && SMALL_WORDS.has(lower)) {
         return lower;
       }
-      // Preserva siglas ou acrônimos curtos se forem maiúsculas (ex: USP, RNA, PCR) ou formata com maiúscula inicial
-      if (word.length <= 3 && word === word.toUpperCase() && /^[A-Z]+$/.test(word)) {
-        return word;
+
+      // Preserva numerais romanos (ex: I, II, III, IV, V, VI, VII, VIII, IX, X, XI, XII)
+      if (/^(?:i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii)$/i.test(word)) {
+        return word.toUpperCase();
       }
+
+      // Preserva siglas ou acrônimos curtos (ex: USP, RNA, PCR, BMF, BMF4, UTI)
+      if (
+        (word.length <= 3 && word === word.toUpperCase() && /^[A-Z]+$/.test(word)) ||
+        (word.length <= 5 && /^[A-Z]{2,}\d+$/i.test(word))
+      ) {
+        return word.toUpperCase();
+      }
+
+      // Palavras compostas com hífen (ex: músculo-esquelético -> Músculo-Esquelético)
+      if (word.includes('-') && word.length > 1) {
+        return word
+          .split('-')
+          .map((part, pIdx) => {
+            const pLower = part.toLowerCase();
+            if ((index > 0 || pIdx > 0) && SMALL_WORDS.has(pLower)) {
+              return pLower;
+            }
+            if (/^(?:i|ii|iii|iv|v|vi|vii|viii|ix|x|xi|xii)$/i.test(part)) {
+              return part.toUpperCase();
+            }
+            if (
+              (part.length <= 3 && part === part.toUpperCase() && /^[A-Z]+$/.test(part)) ||
+              (part.length <= 5 && /^[A-Z]{2,}\d+$/i.test(part))
+            ) {
+              return part.toUpperCase();
+            }
+            return part.charAt(0).toUpperCase() + part.slice(1).toLowerCase();
+          })
+          .join('-');
+      }
+
       return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase();
     })
     .join(' ');

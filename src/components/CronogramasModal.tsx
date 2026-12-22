@@ -7,11 +7,15 @@ import {
   CheckCircle2,
   Download,
   ExternalLink,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
+  FileText,
   FileUp,
   Loader2,
   Pencil,
   Plus,
+  RefreshCw,
   Save,
   Search,
   Trash2,
@@ -19,7 +23,12 @@ import {
 } from 'lucide-react';
 import { BookingConflictError } from '../hooks/useLabData';
 import { supabase } from '../lib/supabase';
-import { openCronogramaFile } from '../lib/openCronograma';
+import {
+  getCronogramaSignedUrl,
+  isCronogramaDownloadOnly,
+  isCronogramaPdf,
+  openCronogramaFile,
+} from '../lib/openCronograma';
 import type {
   Cronograma,
   CronogramaLesson,
@@ -73,6 +82,7 @@ export function CronogramasModal({
 
   const [selectedId, setSelectedId] = useState<string | null>(initialCronogramaId || null);
   const [showNewForm, setShowNewForm] = useState(false);
+  const [mobileView, setMobileView] = useState<'list' | 'details' | 'form'>('list');
 
   // Novo cronograma
   const [titulo, setTitulo] = useState('');
@@ -125,6 +135,17 @@ export function CronogramasModal({
   const [deleteLinkedBookings, setDeleteLinkedBookings] = useState(false);
   const [deletingCronograma, setDeletingCronograma] = useState(false);
   const [openingFileId, setOpeningFileId] = useState<string | null>(null);
+  const [filePreview, setFilePreview] = useState<{
+    cronogramaId: string;
+    url: string | null;
+    isPdf: boolean;
+    isDownloadOnly: boolean;
+    loading: boolean;
+    error: string | null;
+    fetchedAt: number;
+  } | null>(null);
+  const [showInlinePreview, setShowInlinePreview] = useState(false);
+  const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
   const [selectedCronogramaIds, setSelectedCronogramaIds] = useState<string[]>([]);
@@ -175,6 +196,7 @@ export function CronogramasModal({
       }
       setSelectedCronogramaIds([]);
       setSelectedId(null);
+      setMobileView('list');
       setShowDeleteSelectedConfirm(false);
       await onRefreshAll();
       showToast('success', `${targetCronos.length} cronograma(s) excluído(s) com sucesso.`);
@@ -214,6 +236,7 @@ export function CronogramasModal({
       }
       setSelectedCronogramaIds([]);
       setSelectedId(null);
+      setMobileView('list');
       setShowDeleteAllConfirm(false);
       await onRefreshAll();
       showToast('success', 'Todos os cronogramas foram excluídos com sucesso.');
@@ -256,14 +279,14 @@ export function CronogramasModal({
 
   React.useEffect(() => {
     if (open) {
+      setShowNewForm(false);
+      setIsEditing(false);
+      setMobileView('list');
+
       if (initialCronogramaId) {
         setSelectedId(initialCronogramaId);
-        setShowNewForm(false);
-        setIsEditing(false);
       } else {
         setSelectedId(null);
-        setShowNewForm(false);
-        setIsEditing(false);
       }
     }
   }, [open, initialCronogramaId]);
@@ -290,6 +313,66 @@ export function CronogramasModal({
     setSelectedLessonIds([]);
     setBatchSummary(null);
   }, [selectedId, open]);
+
+  React.useEffect(() => {
+    if (!open || showNewForm || isEditing || !activeCronograma || !activeCronograma.arquivo_path) {
+      setFilePreview(null);
+      return;
+    }
+
+    let cancelled = false;
+    const isPdf = isCronogramaPdf(activeCronograma);
+    const isDownloadOnly = isCronogramaDownloadOnly(activeCronograma);
+
+    setFilePreview({
+      cronogramaId: activeCronograma.id,
+      url: null,
+      isPdf,
+      isDownloadOnly,
+      loading: true,
+      error: null,
+      fetchedAt: 0,
+    });
+
+    void getCronogramaSignedUrl(supabase, activeCronograma, isDownloadOnly, 1800).then((res) => {
+      if (cancelled) return;
+      if ('url' in res) {
+        setFilePreview({
+          cronogramaId: activeCronograma.id,
+          url: res.url,
+          isPdf,
+          isDownloadOnly,
+          loading: false,
+          error: null,
+          fetchedAt: Date.now(),
+        });
+      } else {
+        setFilePreview({
+          cronogramaId: activeCronograma.id,
+          url: null,
+          isPdf,
+          isDownloadOnly,
+          loading: false,
+          error: res.errorMessage,
+          fetchedAt: 0,
+        });
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    open,
+    showNewForm,
+    isEditing,
+    activeCronograma?.id,
+    activeCronograma?.arquivo_path,
+    activeCronograma?.arquivo_nome,
+    activeCronograma?.arquivo_tipo,
+    activeCronograma?.updated_at,
+    previewRefreshKey,
+  ]);
 
   const sectorMap = useMemo(() => new Map(sectors.map((s) => [s.id, s.nome])), [sectors]);
   const labMap = useMemo(() => new Map(labs.map((l) => [l.id, l.nome])), [labs]);
@@ -394,6 +477,7 @@ export function CronogramasModal({
       setIsEditing(false);
       await onRefreshAll();
       setSelectedId((inserted as Cronograma).id);
+      setMobileView('details');
       showToast('success', 'Cronograma salvo no banco');
     } catch (err) {
       showToast('error', 'Erro ao enviar cronograma', err instanceof Error ? err.message : '');
@@ -419,6 +503,7 @@ export function CronogramasModal({
     }
     setIsEditing(true);
     setShowNewForm(false);
+    setMobileView('details');
   };
 
   const handleUpdateCronograma = async (e: React.FormEvent) => {
@@ -522,6 +607,7 @@ export function CronogramasModal({
       setIsEditing(false);
       setEditFile(null);
       setEditRemoveFile(false);
+      setMobileView('details');
       await onRefreshAll();
       showToast('success', 'Cronograma atualizado', 'As alterações foram salvas com sucesso.');
     } catch (err) {
@@ -736,7 +822,9 @@ export function CronogramasModal({
   const handleOpenSignedFile = async (crono: Cronograma, download = false) => {
     setOpeningFileId(crono.id);
     try {
-      await openCronogramaFile(supabase, crono, download);
+      await openCronogramaFile(supabase, crono, download, (title, msg) =>
+        showToast('error', title, msg)
+      );
     } finally {
       setOpeningFileId(null);
     }
@@ -763,6 +851,7 @@ export function CronogramasModal({
 
       setSelectedId(null);
       setIsEditing(false);
+      setMobileView('list');
       await onRefreshAll();
       showToast(
         'success',
@@ -784,7 +873,7 @@ export function CronogramasModal({
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex max-h-[94vh] sm:max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xl">
+      <div className="flex h-[92vh] max-h-[94vh] sm:h-auto sm:max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xl">
         {/* Cabeçalho do Modal */}
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 md:gap-3 border-b border-slate-200 px-3 py-3 sm:px-5 sm:py-4">
           <div className="flex items-start justify-between gap-2 min-w-0">
@@ -840,7 +929,15 @@ export function CronogramasModal({
                 type="button"
                 onClick={() => {
                   setIsEditing(false);
-                  setShowNewForm((v) => !v);
+                  setShowNewForm((v) => {
+                    const next = !v;
+                    if (next) {
+                      setMobileView('form');
+                    } else {
+                      setMobileView(selectedId ? 'details' : 'list');
+                    }
+                    return next;
+                  });
                 }}
                 className="w-full sm:w-auto min-h-[34px] md:min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 md:px-3 text-xs font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
               >
@@ -859,11 +956,13 @@ export function CronogramasModal({
           </div>
         </div>
 
-        <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-y-auto md:overflow-hidden">
-          {/* Lista lateral */}
-          <aside className={`w-full md:w-1/3 shrink-0 border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto bg-slate-50/70 p-2.5 sm:p-3 space-y-2 max-h-60 md:max-h-none ${
-            (selectedId || showNewForm || isEditing) ? 'hidden md:block' : 'block'
-          }`}>
+        <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
+          {/* Lista lateral: 100% no mobile quando na lista, 1/3 no desktop */}
+          <aside
+            className={`w-full md:w-1/3 shrink-0 border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto bg-slate-50/70 p-2.5 sm:p-3 space-y-2 flex-1 md:flex-initial md:max-h-none ${
+              mobileView === 'list' ? 'block' : 'hidden md:block'
+            }`}
+          >
             {/* Indicador de Ordem Alfabética A-Z e Selecionar Todos */}
             <div className="flex items-center justify-between gap-2 px-1 pb-1.5 text-[11px] font-semibold text-slate-600 border-b border-slate-200/80">
               <label className="flex items-center gap-2 text-slate-700 min-w-0 cursor-pointer">
@@ -921,6 +1020,9 @@ export function CronogramasModal({
               filteredCronogramas.map((c, index) => {
                 const isSelected = c.id === activeCronograma?.id && !showNewForm;
                 const isChecked = selectedCronogramaIds.includes(c.id);
+                const itemIsPdf = isCronogramaPdf(c);
+                const itemIsDownloadOnly = isCronogramaDownloadOnly(c);
+                const isOpeningItem = openingFileId === c.id;
                 return (
                   <div
                     key={c.id}
@@ -928,11 +1030,12 @@ export function CronogramasModal({
                       setShowNewForm(false);
                       setIsEditing(false);
                       setSelectedId(c.id);
+                      setMobileView('details');
                     }}
-                    className={`w-full rounded-lg border p-3 text-left transition-colors cursor-pointer flex items-start gap-2.5 ${
+                    className={`w-full rounded-lg border p-3 text-left transition-colors cursor-pointer flex items-start gap-2.5 select-none ${
                       isSelected
-                        ? 'border-slate-900 bg-white shadow-xs'
-                        : 'border-slate-200 bg-white/70 hover:bg-white'
+                        ? 'border-[#003B6D] bg-blue-50/50 shadow-xs ring-1 ring-[#003B6D]/30'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
                     }`}
                   >
                     {isAdmin && (
@@ -948,16 +1051,46 @@ export function CronogramasModal({
                           }
                         }}
                         onClick={(e) => e.stopPropagation()}
-                        className="mt-0.5 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
                         title="Selecionar cronograma"
                       />
                     )}
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-start justify-between gap-1">
+                      <div className="flex items-start justify-between gap-1.5">
                         <p className="text-xs font-bold text-slate-900 line-clamp-2">
                           <span className="text-slate-400 font-normal mr-1">{index + 1} -</span>
                           {c.titulo}
                         </p>
+                        {c.arquivo_path && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              void handleOpenSignedFile(c, false);
+                            }}
+                            className={`shrink-0 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                              itemIsPdf
+                                ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
+                                : itemIsDownloadOnly
+                                  ? 'bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100'
+                                  : 'bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200'
+                            } cursor-pointer transition-colors`}
+                            title={
+                              itemIsDownloadOnly
+                                ? 'Clique para baixar o arquivo'
+                                : 'Clique para abrir o arquivo em nova aba'
+                            }
+                          >
+                            {isOpeningItem ? (
+                              <Loader2 className="h-2.5 w-2.5 animate-spin" />
+                            ) : itemIsDownloadOnly ? (
+                              <Download className="h-2.5 w-2.5" />
+                            ) : (
+                              <ExternalLink className="h-2.5 w-2.5" />
+                            )}
+                            {itemIsPdf ? 'PDF' : itemIsDownloadOnly ? 'Word' : 'Arq.'}
+                          </button>
+                        )}
                       </div>
                       <p className="mt-1 text-[11px] text-slate-500">
                         {sectorMap.get(c.sector_id) || c.sector_id}
@@ -975,29 +1108,29 @@ export function CronogramasModal({
             )}
           </aside>
 
-          {/* Conteúdo principal */}
-          <div className={`w-full md:w-2/3 md:flex-1 min-w-0 md:overflow-y-auto p-3 sm:p-5 ${
-            (!selectedId && !showNewForm && !isEditing) ? 'hidden md:block' : 'block'
-          }`}>
-            {(selectedId || showNewForm || isEditing) && (
-              <div className="flex md:hidden items-center mb-3 pb-2 border-b border-slate-200">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedId(null);
-                    setShowNewForm(false);
-                    setIsEditing(false);
-                  }}
-                  className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 hover:text-slate-900 cursor-pointer py-1.5 px-2.5 rounded-lg bg-slate-100 border border-slate-200 shadow-2xs"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                  <span>Voltar à lista de cronogramas</span>
-                </button>
-              </div>
-            )}
+          {/* Conteúdo principal: 100% no mobile quando em detalhes/form, 2/3 no desktop */}
+          <div
+            className={`w-full md:w-2/3 md:flex-1 min-w-0 overflow-y-auto p-3 sm:p-5 flex-1 ${
+              mobileView !== 'list' ? 'block' : 'hidden md:block'
+            }`}
+          >
             {showNewForm ? (
               /* Formulário de Novo Cronograma */
-              <form onSubmit={handleCreateCronograma} className="space-y-4">
+              <div className="space-y-4">
+                <div className="flex md:hidden items-center pb-2 border-b border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowNewForm(false);
+                      setMobileView(selectedId ? 'details' : 'list');
+                    }}
+                    className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 px-3 py-2 text-xs font-bold text-slate-800 transition-colors cursor-pointer shadow-2xs touch-manipulation"
+                  >
+                    <ArrowLeft className="h-4 w-4 shrink-0 text-slate-700" />
+                    <span>Voltar à lista</span>
+                  </button>
+                </div>
+                <form onSubmit={handleCreateCronograma} className="space-y-4">
                 <div className="border-b border-slate-100 pb-3">
                   <h3 className="text-base font-bold text-slate-900">
                     Novo Cronograma no Banco (Storage + PostgreSQL)
@@ -1120,7 +1253,10 @@ export function CronogramasModal({
                 <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => setShowNewForm(false)}
+                    onClick={() => {
+                      setShowNewForm(false);
+                      setMobileView(selectedId ? 'details' : 'list');
+                    }}
                     className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
                     Cancelar
@@ -1144,9 +1280,24 @@ export function CronogramasModal({
                   </button>
                 </div>
               </form>
+              </div>
             ) : isEditing && activeCronograma ? (
               /* Formulário de Edição de Cronograma Existente */
-              <form onSubmit={handleUpdateCronograma} className="space-y-4">
+              <div className="space-y-4">
+                <div className="flex md:hidden items-center pb-2 border-b border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsEditing(false);
+                      setMobileView('details');
+                    }}
+                    className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 px-3 py-2 text-xs font-bold text-slate-800 transition-colors cursor-pointer shadow-2xs touch-manipulation"
+                  >
+                    <ArrowLeft className="h-4 w-4 shrink-0 text-slate-700" />
+                    <span>Voltar às aulas</span>
+                  </button>
+                </div>
+                <form onSubmit={handleUpdateCronograma} className="space-y-4">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3">
                   <div className="flex items-center gap-2.5">
                     <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
@@ -1161,7 +1312,10 @@ export function CronogramasModal({
                   </div>
                   <button
                     type="button"
-                    onClick={() => setIsEditing(false)}
+                    onClick={() => {
+                      setIsEditing(false);
+                      setMobileView('details');
+                    }}
                     className="text-xs font-semibold text-slate-500 hover:text-slate-800 px-2 py-1 rounded hover:bg-slate-100 cursor-pointer"
                   >
                     Cancelar
@@ -1354,7 +1508,10 @@ export function CronogramasModal({
                 <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
                   <button
                     type="button"
-                    onClick={() => setIsEditing(false)}
+                    onClick={() => {
+                      setIsEditing(false);
+                      setMobileView('details');
+                    }}
                     disabled={savingEdit}
                     className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
@@ -1379,9 +1536,27 @@ export function CronogramasModal({
                   </button>
                 </div>
               </form>
+              </div>
             ) : activeCronograma ? (
-              /* Visualização do Cronograma Selecionado */
+              /* Visualização do Cronograma Selecionado e suas Aulas */
               <div className="space-y-4 sm:space-y-5 w-full">
+                {/* Botão 'Voltar à lista' no mobile */}
+                <div className="flex md:hidden items-center justify-between gap-2 pb-3 border-b border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileView('list');
+                    }}
+                    className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 px-3 py-2 text-xs font-bold text-slate-800 transition-colors cursor-pointer shadow-2xs touch-manipulation"
+                  >
+                    <ArrowLeft className="h-4 w-4 shrink-0 text-slate-700" />
+                    <span>Voltar à lista</span>
+                  </button>
+                  <span className="text-[11px] font-semibold text-slate-500 truncate max-w-[160px]">
+                    {activeCronograma.turma || sectorMap.get(activeCronograma.sector_id) || ''}
+                  </span>
+                </div>
+
                 <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-3 border-b border-slate-100 pb-3 sm:pb-4">
                   <div className="w-full sm:w-auto sm:flex-1 min-w-0">
                     <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
@@ -1408,35 +1583,12 @@ export function CronogramasModal({
                       <button
                         type="button"
                         onClick={() => handleStartEdit(activeCronograma)}
-                        className="min-h-[34px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors cursor-pointer shadow-2xs"
+                        className="min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors cursor-pointer shadow-2xs"
                         title="Editar metadados e arquivo deste cronograma"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         Editar
                       </button>
-                    )}
-
-                    {activeCronograma.arquivo_path && (
-                      <>
-                        <button
-                          type="button"
-                          disabled={openingFileId === activeCronograma.id}
-                          onClick={() => void handleOpenSignedFile(activeCronograma, false)}
-                          className="min-h-[34px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-white hover:bg-slate-800 cursor-pointer"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          Abrir arquivo
-                        </button>
-                        <button
-                          type="button"
-                          disabled={openingFileId === activeCronograma.id}
-                          onClick={() => void handleOpenSignedFile(activeCronograma, true)}
-                          className="min-h-[34px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                        >
-                          <Download className="h-3.5 w-3.5" />
-                          Baixar
-                        </button>
-                      </>
                     )}
 
                     {canEdit && (
@@ -1446,7 +1598,7 @@ export function CronogramasModal({
                           setDeleteLinkedBookings(false);
                           setDeleteTarget(activeCronograma);
                         }}
-                        className="min-h-[34px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        className="min-h-[38px] sm:min-h-[40px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Excluir
@@ -1455,12 +1607,211 @@ export function CronogramasModal({
                   </div>
                 </div>
 
-                {activeCronograma.arquivo_nome && (
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 sm:px-3.5 sm:py-2.5 text-xs text-slate-700 break-words">
-                    Arquivo anexado: <strong>{activeCronograma.arquivo_nome}</strong> (
-                    {formatBytes(activeCronograma.arquivo_tamanho)})
-                  </div>
-                )}
+                {activeCronograma.arquivo_path && (() => {
+                  const isPdf = isCronogramaPdf(activeCronograma);
+                  const isDownloadOnly = isCronogramaDownloadOnly(activeCronograma);
+                  const hasValidUrl = Boolean(
+                    filePreview &&
+                      filePreview.cronogramaId === activeCronograma.id &&
+                      filePreview.url &&
+                      Date.now() - filePreview.fetchedAt < 25 * 60 * 1000
+                  );
+                  const readyUrl = hasValidUrl ? filePreview?.url || null : null;
+                  const isOpening = openingFileId === activeCronograma.id;
+
+                  return (
+                    <div className="space-y-3">
+                      {/* Painel de destaque para abrir / visualizar / baixar o arquivo */}
+                      <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 sm:p-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                          <div className="flex items-start gap-2.5 min-w-0">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white border border-blue-200 text-[#003B6D] shadow-2xs">
+                              {isPdf ? (
+                                <FileText className="h-5 w-5 text-rose-600" />
+                              ) : (
+                                <FileSpreadsheet className="h-5 w-5 text-[#003B6D]" />
+                              )}
+                            </div>
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white border border-blue-200 text-[#003B6D]">
+                                  {isPdf
+                                    ? 'Arquivo PDF'
+                                    : isDownloadOnly
+                                      ? 'Documento Word / Planilha'
+                                      : 'Arquivo Anexado'}
+                                </span>
+                                {activeCronograma.arquivo_tamanho ? (
+                                  <span className="text-[11px] font-mono text-slate-500">
+                                    {formatBytes(activeCronograma.arquivo_tamanho)}
+                                  </span>
+                                ) : null}
+                              </div>
+                              <p className="mt-1 text-xs sm:text-sm font-bold text-slate-900 break-all">
+                                {activeCronograma.arquivo_nome || 'Cronograma anexado'}
+                              </p>
+                              {isDownloadOnly && (
+                                <p className="mt-0.5 text-[11px] text-slate-600">
+                                  Arquivos Word (.doc/.docx) são baixados diretamente para abertura no dispositivo.
+                                </p>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                            {readyUrl ? (
+                              <a
+                                href={readyUrl}
+                                target={isDownloadOnly ? undefined : '_blank'}
+                                rel={isDownloadOnly ? undefined : 'noopener noreferrer'}
+                                download={
+                                  isDownloadOnly
+                                    ? activeCronograma.arquivo_nome || 'cronograma'
+                                    : undefined
+                                }
+                                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#003B6D] px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-[#002a4f] active:bg-[#001f3b] transition-colors shadow-sm cursor-pointer touch-manipulation"
+                              >
+                                {isPdf ? (
+                                  <Eye className="h-4 w-4 shrink-0" />
+                                ) : isDownloadOnly ? (
+                                  <Download className="h-4 w-4 shrink-0" />
+                                ) : (
+                                  <ExternalLink className="h-4 w-4 shrink-0" />
+                                )}
+                                <span>{isPdf ? 'Abrir arquivo / Visualizar' : 'Abrir arquivo'}</span>
+                              </a>
+                            ) : (
+                              <button
+                                type="button"
+                                disabled={isOpening}
+                                onClick={() => void handleOpenSignedFile(activeCronograma, false)}
+                                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#003B6D] px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-[#002a4f] active:bg-[#001f3b] disabled:opacity-70 transition-colors shadow-sm cursor-pointer touch-manipulation"
+                              >
+                                {isOpening ? (
+                                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
+                                ) : isPdf ? (
+                                  <Eye className="h-4 w-4 shrink-0" />
+                                ) : isDownloadOnly ? (
+                                  <Download className="h-4 w-4 shrink-0" />
+                                ) : (
+                                  <ExternalLink className="h-4 w-4 shrink-0" />
+                                )}
+                                <span>
+                                  {isOpening
+                                    ? 'Abrindo...'
+                                    : isPdf
+                                      ? 'Abrir arquivo / Visualizar'
+                                      : 'Abrir arquivo'}
+                                </span>
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              disabled={isOpening}
+                              onClick={() => void handleOpenSignedFile(activeCronograma, true)}
+                              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer touch-manipulation"
+                            >
+                              <Download className="h-4 w-4 shrink-0" />
+                              <span>Baixar</span>
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Pré-visualização inline para PDF */}
+                      {isPdf && (
+                        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
+                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <Eye className="h-4 w-4 text-[#003B6D] shrink-0" />
+                              <span className="text-xs font-bold text-slate-800 truncate">
+                                Pré-visualização do PDF
+                              </span>
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              {filePreview?.error && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewRefreshKey((k) => k + 1)}
+                                  className="min-h-[32px] inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                                >
+                                  <RefreshCw className="h-3 w-3" />
+                                  <span>Recarregar</span>
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setShowInlinePreview((v) => !v)}
+                                className="min-h-[32px] inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                              >
+                                {showInlinePreview ? (
+                                  <>
+                                    <EyeOff className="h-3 w-3" />
+                                    <span>Ocultar prévia</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Eye className="h-3 w-3" />
+                                    <span>Visualizar PDF</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+
+                          {showInlinePreview && (
+                            <>
+                              {filePreview?.loading || !filePreview ? (
+                                <div className="flex h-48 flex-col items-center justify-center gap-2 bg-slate-50/70 text-xs text-slate-500">
+                                  <Loader2 className="h-5 w-5 animate-spin text-[#003B6D]" />
+                                  <span>Carregando pré-visualização do PDF...</span>
+                                </div>
+                              ) : filePreview.error ? (
+                                <div className="flex flex-col items-center justify-center gap-2 p-5 text-center text-xs text-slate-600 bg-slate-50/70">
+                                  <p className="font-semibold text-rose-700">
+                                    Não foi possível carregar a pré-visualização inline.
+                                  </p>
+                                  <p className="text-[11px] text-slate-500">{filePreview.error}</p>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleOpenSignedFile(activeCronograma, false)}
+                                    className="mt-1 min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-[#003B6D] px-3.5 text-xs font-semibold text-white hover:bg-[#002a4f] cursor-pointer"
+                                  >
+                                    <ExternalLink className="h-3.5 w-3.5" />
+                                    <span>Abrir arquivo</span>
+                                  </button>
+                                </div>
+                              ) : filePreview.url ? (
+                                <div>
+                                  <iframe
+                                    src={filePreview.url}
+                                    title={`Pré-visualização de ${activeCronograma.arquivo_nome || activeCronograma.titulo}`}
+                                    className="w-full h-[360px] sm:h-[460px] border-0 bg-white"
+                                  />
+                                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
+                                    <span>
+                                      Caso o PDF não apareça completo no celular, toque em Abrir arquivo.
+                                    </span>
+                                    <a
+                                      href={filePreview.url}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="inline-flex items-center gap-1 font-bold text-[#003B6D] hover:underline"
+                                    >
+                                      <ExternalLink className="h-3 w-3" />
+                                      <span>Visualizar em tela cheia</span>
+                                    </a>
+                                  </div>
+                                </div>
+                              ) : null}
+                            </>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
 
                 {activeCronograma.descricao && (
                   <p className="text-xs sm:text-sm text-slate-700 leading-relaxed break-words">
@@ -1759,8 +2110,14 @@ export function CronogramasModal({
                 </div>
               </div>
             ) : (
-              <div className="py-12 text-center text-sm text-slate-500">
-                Selecione um cronograma à esquerda ou envie um novo arquivo.
+              <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
+                <div className="h-12 w-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
+                  <FileSpreadsheet className="h-6 w-6" />
+                </div>
+                <p className="text-sm font-semibold text-slate-700">Nenhum cronograma selecionado</p>
+                <p className="text-xs text-slate-500 mt-1 max-w-xs">
+                  Selecione um cronograma na lista à esquerda para visualizar suas aulas e detalhes.
+                </p>
               </div>
             )}
           </div>

@@ -54,9 +54,9 @@ export function ClassCard({
 }: ClassCardProps) {
   const statusStyle = getStatusStyle(booking.status);
   const displayProfessor = toUppercaseTitle((booking.professor || '').trim() || 'Professor não informado');
-  const displayTheme = toUppercaseTitle((booking.tema || booking.aula || '').trim());
+  const displayTheme = toTitleCase((booking.tema || booking.aula || '').trim());
   const displayCurso = toUppercaseTitle((booking.curso || '').trim());
-  const displayDisciplina = toUppercaseTitle((booking.disciplina || '').trim());
+  const displayDisciplina = toTitleCase((booking.disciplina || '').trim());
   const displayTurma = toUppercaseTitle((booking.turma || booking.periodo_academico || booking.periodo || '').trim());
   const [cronogramaMenuOpen, setCronogramaMenuOpen] = useState(false);
 

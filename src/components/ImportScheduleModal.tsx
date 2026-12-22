@@ -823,76 +823,95 @@ export function ImportScheduleModal({
           aiCount: stats.aiCount,
         });
 
+        const textForAi = (item.pastedText || rawText || '').trim();
         let fileBase64: string | undefined;
-        if (item.file) {
+        if (!textForAi && item.file) {
           fileBase64 = await readFileAsBase64(item.file);
         }
 
         let aiSuccess = false;
-        try {
-          const res = await fetch('/api/parse-schedule', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({
-              fileName: item.name,
-              mimeType: item.file?.type,
-              fileBase64,
-              pastedText: item.pastedText || (!fileBase64 ? rawText : undefined),
-              sectorName,
-              availableLabs: sectorLabs.map((l) => l.nome),
-              availableTimeSlots: timeSlots.map((t) => `${t.shift} ${t.rotulo}`),
-            }),
-          });
+        const payloadBody = JSON.stringify({
+          fileName: item.name,
+          mimeType: item.file?.type,
+          fileBase64,
+          pastedText: textForAi || undefined,
+          sectorName,
+          availableLabs: sectorLabs.map((l) => l.nome),
+          availableTimeSlots: timeSlots.map((t) => `${t.shift} ${t.rotulo}`),
+        });
 
-          lastAiCallTimestamp = Date.now();
-
-          const responseTextRaw = await res.text();
-          let data: any = {};
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const controller = new AbortController();
+          const timeoutId = window.setTimeout(() => controller.abort(), 45_000);
           try {
-            data = JSON.parse(responseTextRaw);
-          } catch {
-            console.error(`[Hybrid] Resposta não JSON do servidor para ${item.name}:`, responseTextRaw);
-          }
-
-          if (res.ok && data.aulas && data.aulas.length > 0) {
-            aiSuccess = true;
-            stats.aiCount += 1;
-            stats.files.push({
-              fileName: item.name,
-              method: 'gemini',
-              reason: `Corrigido via IA Gemini: ${detectedPollutionTerms[0] || 'Período desmembrado'}`,
-              lessonsCount: data.aulas.length,
-              pollutedTerms: detectedPollutionTerms,
+            const res = await fetch('/api/parse-schedule', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${token}`,
+              },
+              body: payloadBody,
+              signal: controller.signal,
             });
 
-            if (!titulo.trim() && data.metadata?.titulo && itemsToProcess.length === 1) {
-              setTitulo(data.metadata.titulo);
+            lastAiCallTimestamp = Date.now();
+
+            const responseTextRaw = await res.text();
+            let data: any = {};
+            try {
+              data = JSON.parse(responseTextRaw);
+            } catch {
+              console.error(`[Hybrid] Resposta não JSON do servidor para ${item.name}:`, responseTextRaw);
             }
 
-            const mapped: EditableImportRow[] = data.aulas.map((a: any, idx: number) => ({
-              localId: `gemini-${i}-${Date.now()}-${idx}`,
-              data: normalizeDateToISO(a.data),
-              time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
-              lab_id: matchLab(a.laboratorio, sectorLabs),
-              disciplina: a.disciplina || '',
-              curso: a.curso || '',
-              turma: a.turma || '',
-              professor: a.professor || '',
-              tema: a.tema || '',
-              materiaisText: (a.materiais || []).join(', '),
-              observacoes: 'Tema e período refinados via IA Gemini',
-              source: 'gemini' as const,
-              fileName: item.name,
-            }));
-            allAggregatedRows.push(...mapped);
-          } else {
-            console.warn(`[Hybrid] Gemini retornou falha para ${item.name}:`, data.error);
+            if (res.ok && data.aulas && data.aulas.length > 0) {
+              aiSuccess = true;
+              stats.aiCount += 1;
+              stats.files.push({
+                fileName: item.name,
+                method: 'gemini',
+                reason: `Corrigido via IA Gemini: ${detectedPollutionTerms[0] || 'Período desmembrado'}`,
+                lessonsCount: data.aulas.length,
+                pollutedTerms: detectedPollutionTerms,
+              });
+
+              if (!titulo.trim() && data.metadata?.titulo && itemsToProcess.length === 1) {
+                setTitulo(data.metadata.titulo);
+              }
+
+              const mapped: EditableImportRow[] = data.aulas.map((a: any, idx: number) => ({
+                localId: `gemini-${i}-${Date.now()}-${idx}`,
+                data: normalizeDateToISO(a.data),
+                time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
+                lab_id: matchLab(a.laboratorio, sectorLabs),
+                disciplina: a.disciplina || '',
+                curso: a.curso || '',
+                turma: a.turma || '',
+                professor: a.professor || '',
+                tema: a.tema || '',
+                materiaisText: (a.materiais || []).join(', '),
+                observacoes: 'Tema e período refinados via IA Gemini',
+                source: 'gemini' as const,
+                fileName: item.name,
+              }));
+              allAggregatedRows.push(...mapped);
+            } else {
+              console.warn(`[Hybrid] Gemini retornou falha para ${item.name}:`, data.error || res.status);
+            }
+            break;
+          } catch (callErr) {
+            const isNetworkErr =
+              callErr instanceof TypeError ||
+              (callErr instanceof Error && callErr.name === 'AbortError');
+            if (isNetworkErr && attempt === 0) {
+              console.warn(`[Hybrid] Tentativa 1 falhou por rede/timeout para ${item.name}, tentando novamente...`);
+              await sleep(1200);
+              continue;
+            }
+            console.warn(`[Hybrid] Chamada ao Gemini indisponível para ${item.name}, usando contingência Regex:`, callErr);
+          } finally {
+            window.clearTimeout(timeoutId);
           }
-        } catch (callErr) {
-          console.error(`[Hybrid] Exceção na chamada do Gemini para ${item.name}:`, callErr);
         }
 
         // Fallback de segurança se a IA não conseguir responder

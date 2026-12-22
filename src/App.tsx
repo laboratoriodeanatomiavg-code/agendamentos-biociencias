@@ -40,6 +40,7 @@ import { CadastrosEstruturaView } from './components/CadastrosEstruturaView';
 import { CalendarPopover } from './components/CalendarPopover';
 import { ChangePinModal } from './components/ChangePinModal';
 import { ClearDataModal } from './components/ClearDataModal';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { CronogramasModal } from './components/CronogramasModal';
 import { DashboardView } from './components/DashboardView';
 import { ImportScheduleModal } from './components/ImportScheduleModal';
@@ -246,6 +247,7 @@ function LabSchedulerWorkspace() {
   const [auditOpen, setAuditOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
   const [changePinOpen, setChangePinOpen] = useState(false);
+  const [deleteNotificationId, setDeleteNotificationId] = useState<string | null>(null);
 
   const bookedDates = useMemo(() => {
     const set = new Set<string>();
@@ -501,7 +503,9 @@ function LabSchedulerWorkspace() {
       showToast('error', 'Cronograma não encontrado', 'Este registro não foi encontrado.');
       return;
     }
-    await openCronogramaFile(supabase, crono, download);
+    await openCronogramaFile(supabase, crono, download, (title, msg) =>
+      showToast('error', title, msg)
+    );
   };
 
   const handleExportPDF = (
@@ -885,10 +889,7 @@ function LabSchedulerWorkspace() {
                               )}
                               <button
                                 type="button"
-                                onClick={() => {
-                                  if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
-                                  void deleteNotification(n.id);
-                                }}
+                                onClick={() => setDeleteNotificationId(n.id)}
                                 title="Excluir notificação"
                                 className="p-1 rounded text-slate-400 hover:text-[#D9162A] hover:bg-rose-50"
                               >
@@ -925,7 +926,7 @@ function LabSchedulerWorkspace() {
                         setBookingModalState({
                           open: true,
                           booking: null,
-                          defaultDate: selectedDate,
+                          presetDate: selectedDate,
                         });
                       }}
                       className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-[#003B6D] hover:bg-blue-50"
@@ -1114,7 +1115,6 @@ function LabSchedulerWorkspace() {
                       <div className="my-1 border-t border-slate-100" />
                     </>
                   )}
-                  <div className="my-1 border-t border-slate-100" />
                   <div className="rounded-lg bg-slate-50 p-2.5 mb-1 border border-slate-100">
                     <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">Usuário conectado</p>
                     <p className="font-bold text-slate-900 truncate">{sessionUser.nome}</p>
@@ -1658,6 +1658,20 @@ function LabSchedulerWorkspace() {
           />
         </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(deleteNotificationId)}
+        title="Excluir notificação?"
+        description="Tem certeza que deseja excluir esta notificação? Esta ação não pode ser desfeita."
+        confirmLabel="Excluir"
+        danger
+        onConfirm={async () => {
+          if (deleteNotificationId) {
+            await deleteNotification(deleteNotificationId);
+          }
+        }}
+        onClose={() => setDeleteNotificationId(null)}
+      />
 
     </div>
   );
