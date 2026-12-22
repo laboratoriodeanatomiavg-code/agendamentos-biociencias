@@ -42,7 +42,7 @@ export function SplashScreen({ onEnter }: SplashScreenProps) {
             aria-hidden="true"
             className="animate-splash-spin-slow absolute inset-0 rounded-full border-2 border-dashed border-sky-300/45"
           />
-          <div className="animate-splash-pulse-slow relative h-32 w-32 sm:h-40 sm:w-40 rounded-full bg-white/10 backdrop-blur-md border border-white/25 p-2 shadow-sm flex items-center justify-center overflow-hidden">
+          <div className="animate-splash-pulse-slow relative h-32 w-32 sm:h-40 sm:w-40 rounded-full bg-white/10 backdrop-blur-md border border-white/25 p-2 shadow-2xl flex items-center justify-center overflow-hidden">
             <img
               src="/human-body-with-cells-blue-tones.jpg"
               alt="LABORATÓRIOS DE SAÚDE"
@@ -51,10 +51,10 @@ export function SplashScreen({ onEnter }: SplashScreenProps) {
           </div>
         </div>
 
-        <h1 className="animate-splash-fade-in text-3xl sm:text-5xl md:text-6xl font-bold text-white tracking-normal uppercase drop-shadow-sm">
+        <h1 className="animate-splash-fade-in text-4xl sm:text-5xl md:text-6xl font-bold text-white tracking-wider uppercase drop-shadow-md">
           LABORATÓRIOS DE SAÚDE
         </h1>
-        <p className="animate-splash-fade-in-delayed mt-2 text-lg sm:text-2xl font-light text-white/90 tracking-widest uppercase drop-shadow-sm">
+        <p className="animate-splash-fade-in-delayed mt-3 text-xl sm:text-2xl font-light text-white/90 tracking-widest uppercase drop-shadow">
           UNINOVE
         </p>
       </div>
@@ -68,7 +68,7 @@ export function SplashScreen({ onEnter }: SplashScreenProps) {
               e.stopPropagation();
               onEnter();
             }}
-            className="animate-splash-fade-in inline-flex items-center gap-2 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-5 py-2.5 text-xs sm:text-sm font-semibold text-white shadow-sm transition-all"
+            className="animate-splash-fade-in inline-flex items-center gap-2 rounded-full bg-white/20 hover:bg-white/30 backdrop-blur-md border border-white/30 px-6 py-3 text-sm sm:text-base font-semibold text-white shadow-xl transition-all"
           >
             <span className="animate-pulse">Toque para entrar</span>
           </button>

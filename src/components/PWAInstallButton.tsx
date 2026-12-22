@@ -187,7 +187,7 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={() => void updateServiceWorker(true)}
-        className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-2.5 text-[11px] sm:text-xs font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap shrink-0 transition-colors shadow-none"
+        className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100 whitespace-nowrap shrink-0 transition-colors shadow-sm"
         title="Atualizar para a versão mais recente do aplicativo"
       >
         <RefreshCw className="h-3.5 w-3.5 animate-spin" />
@@ -202,7 +202,7 @@ export function PWAInstallButton() {
     <button
       type="button"
       onClick={() => void promptInstall()}
-      className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap shrink-0 transition-colors shadow-none"
+      className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-white/25 bg-white/10 px-3 text-xs font-semibold text-white hover:bg-white/20 whitespace-nowrap shrink-0 transition-colors shadow-sm"
       title="Instalar LabSaúde como aplicativo oficial no celular"
     >
       <Download className="h-3.5 w-3.5" />
@@ -232,7 +232,7 @@ export function PWAInstallGuideModal({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-md rounded-xl border border-slate-200/80 bg-white p-3.5 sm:p-4 text-slate-900 shadow-2xs overflow-hidden"
+        className="relative w-full max-w-md rounded-2xl bg-white p-5 sm:p-6 text-slate-900 shadow-2xl overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Botão de Fechar */}
@@ -240,38 +240,38 @@ export function PWAInstallGuideModal({
           type="button"
           onClick={onClose}
           aria-label="Fechar guia de instalação"
-          className="absolute right-3 top-3 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+          className="absolute right-4 top-4 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
         >
-          <X className="h-4 w-4" />
+          <X className="h-5 w-5" />
         </button>
 
         {/* Cabeçalho com Ícone Oficial */}
-        <div className="flex items-center gap-3 pr-7">
+        <div className="flex items-center gap-3.5 pr-8">
           <div className="relative shrink-0">
             <img
               src="/pwa-192x192.png"
               alt="Ícone Oficial LabSaúde"
-              className="h-12 w-12 rounded-lg shadow-none border border-slate-200 object-cover"
+              className="h-14 w-14 rounded-2xl shadow-md border border-slate-200 object-cover"
             />
-            <span className="absolute -bottom-1 -right-1 flex h-4.5 w-4.5 items-center justify-center rounded-full bg-emerald-600 text-white">
-              <CheckCircle2 className="h-3 w-3" />
+            <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-emerald-600 text-white shadow-xs">
+              <CheckCircle2 className="h-3.5 w-3.5" />
             </span>
           </div>
           <div>
-            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[10px] font-semibold text-[#003B6D]">
+            <span className="inline-flex items-center gap-1 rounded-full bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-[#003B6D]">
               <Smartphone className="h-3 w-3" /> Aplicativo Oficial (WebAPK)
             </span>
-            <h3 id="pwa-guide-title" className="text-sm sm:text-base font-semibold text-slate-900 mt-0.5">
+            <h3 id="pwa-guide-title" className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
               Instalar LabSaúde no Celular
             </h3>
-            <p className="text-[11px] sm:text-xs text-slate-500">Sem o ícone/selinho do Chrome sobreposto</p>
+            <p className="text-xs text-slate-500">Sem o ícone/selinho do Chrome sobreposto</p>
           </div>
         </div>
 
         {/* Explicação da Solução */}
-        <div className="mt-3 rounded-lg border border-blue-100 bg-blue-50/70 p-2.5 text-xs text-slate-700 leading-relaxed">
+        <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/70 p-3 text-xs text-slate-700 leading-relaxed">
           <div className="flex items-start gap-2">
-            <Info className="h-3.5 w-3.5 text-[#003B6D] shrink-0 mt-0.5" />
+            <Info className="h-4 w-4 text-[#003B6D] shrink-0 mt-0.5" />
             <p>
               Agora o sistema conta com os <strong>ícones oficiais em alta resolução (PNG)</strong> e suporte completo a instalação como aplicativo independente.
             </p>
@@ -279,10 +279,10 @@ export function PWAInstallGuideModal({
         </div>
 
         {/* Passo a Passo */}
-        <div className="mt-2.5 space-y-2 text-xs">
+        <div className="mt-4 space-y-3 text-xs">
           {/* Passo 1: Remover antigo se existir */}
-          <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50/70 p-2.5">
-            <Trash2 className="h-3.5 w-3.5 text-amber-700 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2.5 rounded-lg border border-amber-200 bg-amber-50/70 p-3">
+            <Trash2 className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold text-amber-950">1. Excluir o atalho antigo da tela inicial:</p>
               <p className="text-amber-900/90 mt-0.5">
@@ -292,10 +292,10 @@ export function PWAInstallGuideModal({
           </div>
 
           {/* Passo 2: Instalação */}
-          <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5">
-            <p className="font-semibold text-slate-900 mb-1">2. Como instalar o app oficial limpo:</p>
+          <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
+            <p className="font-semibold text-slate-900 mb-1.5">2. Como instalar o app oficial limpo:</p>
             {isIOS ? (
-              <ol className="list-decimal list-inside space-y-1 text-slate-700 leading-relaxed">
+              <ol className="list-decimal list-inside space-y-1.5 text-slate-700 leading-relaxed">
                 <li>
                   No <strong>Safari</strong> do iPhone, toque no botão <strong>Compartilhar</strong> (quadrado com seta).
                 </li>
@@ -305,7 +305,7 @@ export function PWAInstallGuideModal({
                 <li>Toque em <strong>Adicionar</strong> no canto superior direito.</li>
               </ol>
             ) : (
-              <ol className="list-decimal list-inside space-y-1 text-slate-700 leading-relaxed">
+              <ol className="list-decimal list-inside space-y-1.5 text-slate-700 leading-relaxed">
                 <li>
                   Toque no botão azul <strong>&quot;Instalar Agora&quot;</strong> logo abaixo.
                 </li>
@@ -321,23 +321,23 @@ export function PWAInstallGuideModal({
         </div>
 
         {/* Ações */}
-        <div className="mt-3.5 flex items-center gap-1.5">
+        <div className="mt-5 flex items-center gap-2.5">
           {hasPrompt ? (
             <button
               type="button"
               onClick={() => void onInstall()}
-              className="flex-1 min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white shadow-none hover:bg-[#003B6D] active:scale-[0.99] transition-all"
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#003B6D] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#002d54] active:scale-[0.99] transition-all"
             >
-              <Download className="h-3.5 w-3.5" />
+              <Download className="h-4 w-4" />
               Instalar Agora
             </button>
           ) : (
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white shadow-none hover:bg-[#003B6D] active:scale-[0.99] transition-all"
+              className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#003B6D] px-4 py-2.5 text-xs font-semibold text-white shadow-sm hover:bg-[#002d54] active:scale-[0.99] transition-all"
             >
-              <CheckCircle2 className="h-3.5 w-3.5" />
+              <CheckCircle2 className="h-4 w-4" />
               Entendi, vou instalar
             </button>
           )}
@@ -345,7 +345,7 @@ export function PWAInstallGuideModal({
           <button
             type="button"
             onClick={onClose}
-            className="min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] sm:text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
+            className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
           >
             Fechar
           </button>

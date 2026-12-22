@@ -769,11 +769,11 @@ export function BookingModal({
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex max-h-[85vh] supports-[max-height:85dvh]:max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-2xs">
-        <div className="shrink-0 flex items-start justify-between gap-2 border-b border-slate-100 bg-white px-3.5 py-2.5 sm:px-4 sm:py-3">
+      <div className="flex max-h-[85vh] supports-[max-height:85dvh]:max-h-[85vh] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl">
+        <div className="shrink-0 flex items-start justify-between gap-3 border-b border-slate-100 bg-white px-5 py-4 sm:px-6">
           <div>
-            <div className="flex items-center gap-1.5">
-              <p className="text-[11px] font-semibold uppercase tracking-normal text-slate-500">
+            <div className="flex items-center gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 {toUppercaseTitle(
                   isEditing
                     ? 'Editar Agendamento'
@@ -784,7 +784,7 @@ export function BookingModal({
               </p>
               {selectedSector && (
                 <span
-                  className={`inline-flex items-center rounded-md px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-normal border ${
+                  className={`inline-flex items-center rounded-md px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide border ${
                     selectedSector.id === 'anatomia'
                       ? 'bg-orange-50 text-orange-700 border-orange-200'
                       : selectedSector.id === 'biociencias'
@@ -800,7 +800,7 @@ export function BookingModal({
                 </span>
               )}
             </div>
-            <h2 className="mt-0.5 text-sm sm:text-base font-semibold text-slate-900">
+            <h2 className="mt-0.5 text-lg font-bold text-slate-900">
               {selectedLab
                 ? `${toUppercaseTitle(selectedLab.nome)}${selectedCategory ? ` · ${toTitleCase(selectedCategory.nome)}` : ''}`
                 : 'SELECIONE O LABORATÓRIO'}
@@ -811,26 +811,26 @@ export function BookingModal({
             type="button"
             onClick={onClose}
             aria-label="Fechar janela"
-            className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
+            className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"
           >
-            <X className="h-4 w-4" />
+            <X className="h-5 w-5" />
           </button>
         </div>
 
         <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
-          <div className="flex-1 min-h-0 overflow-y-auto px-3.5 py-3 sm:px-4 space-y-2.5">
+          <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 sm:px-6 space-y-4">
             {conflictState && (
-              <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-950">
-                <div className="flex items-start gap-1.5 font-semibold">
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" />
+              <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950">
+                <div className="flex items-start gap-2 font-bold">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" />
                   <span>{conflictState.message}</span>
                 </div>
             {conflictState.freeLabs.length > 0 ? (
-              <div className="mt-2">
+              <div className="mt-3">
                 <p className="font-semibold text-amber-900">
                   Laboratórios livres do mesmo setor neste horário:
                 </p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                <div className="mt-2 flex flex-wrap gap-2">
                   {conflictState.freeLabs.map((freeLab) => (
                     <button
                       key={freeLab.id}
@@ -840,10 +840,10 @@ export function BookingModal({
                         setLabId(freeLab.id);
                         void submitWithLab(freeLab.id);
                       }}
-                      className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 items-center gap-1 rounded-lg border border-amber-400 bg-white px-2.5 text-[11px] sm:text-xs font-semibold text-amber-950 hover:bg-amber-100"
+                      className="inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-amber-400 bg-white px-3 text-xs font-semibold text-amber-950 hover:bg-amber-100"
                     >
                       Mover para {freeLab.nome}
-                      <ArrowRight className="h-3 w-3" />
+                      <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   ))}
                 </div>
@@ -856,16 +856,16 @@ export function BookingModal({
             )}
           </div>
         )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label className="block text-[11px] font-semibold text-slate-700">Data</label>
+              <label className="block text-xs font-semibold text-slate-700">Data</label>
               <input
                 type="date"
                 required
                 disabled={!canEdit}
                 value={data}
                 onChange={(e) => setData(e.target.value)}
-                className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 px-2.5 text-xs tabular-nums disabled:bg-slate-50"
+                className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm tabular-nums disabled:bg-slate-50"
               />
             </div>
             <div>
@@ -1065,10 +1065,10 @@ export function BookingModal({
             </div>
           </div>
 
-          <div className="space-y-2 rounded-lg border border-slate-200/80 bg-slate-50 p-2.5 sm:p-3">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+          <div className="space-y-4 rounded-xl border border-slate-200 bg-slate-50 p-4">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700">Status</label>
+                  <label className="block text-xs font-semibold text-slate-700">Status</label>
                   <div className="mt-1">
                     <SearchableSelect
                       disabled={!canEdit}
@@ -1081,19 +1081,19 @@ export function BookingModal({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700">Qtd. Alunos</label>
+                  <label className="block text-xs font-semibold text-slate-700">Qtd. Alunos</label>
                   <input
                     type="number"
                     min={0}
                     disabled={!canEdit}
                     value={qtdAlunos}
                     onChange={(e) => setQtdAlunos(Number(e.target.value))}
-                    className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 px-2.5 text-xs tabular-nums disabled:bg-slate-50 bg-white"
+                    className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 text-sm tabular-nums disabled:bg-slate-50 bg-white"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700">
+                  <label className="block text-xs font-semibold text-slate-700">
                     Cronograma Vinculado
                   </label>
                   <div className="mt-1">
@@ -1109,7 +1109,7 @@ export function BookingModal({
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700">
+                <label className="block text-xs font-semibold text-slate-700">
                   Materiais (separados por vírgula)
                 </label>
                 <input
@@ -1118,19 +1118,19 @@ export function BookingModal({
                   value={materiaisText}
                   onChange={(e) => setMateriaisText(e.target.value)}
                   placeholder="Ex.: Microscópios, Lâminas"
-                  className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 px-2.5 text-xs disabled:bg-slate-50 bg-white"
+                  className="mt-1 w-full min-h-[40px] rounded-lg border border-slate-300 px-3 text-sm disabled:bg-slate-50 bg-white"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-slate-700">Observações</label>
+                <label className="block text-xs font-semibold text-slate-700">Observações</label>
                 <textarea
                   rows={2}
                   disabled={!canEdit}
                   value={observacoes}
                   onChange={(e) => setObservacoes(e.target.value)}
                   placeholder="Observações operacionais"
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs disabled:bg-slate-50 bg-white"
+                  className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:bg-slate-50 bg-white"
                 />
               </div>
             </div>
@@ -1189,17 +1189,17 @@ export function BookingModal({
           )}
           </div>
 
-          <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 bg-slate-50/80 px-3.5 py-2.5 sm:px-4">
-            <div className="flex items-center gap-1.5">
+          <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50/80 px-5 py-3.5 sm:px-6">
+            <div className="flex items-center gap-2">
               {canEdit && isEditing && (
                 <>
                   <button
                     type="button"
                     disabled={saving}
                     onClick={() => setConfirmDeleteOpen(true)}
-                    className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-[11px] sm:text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-4 w-4" />
                     Excluir
                   </button>
                   <button
@@ -1211,12 +1211,12 @@ export function BookingModal({
               )}
             </div>
 
-            <div className="flex items-center gap-1.5 ml-auto">
+            <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
                 disabled={saving}
                 onClick={onClose}
-                className="min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-200 bg-white px-2.5 text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="min-h-[44px] rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 {canEdit ? 'Cancelar' : 'Fechar'}
               </button>
@@ -1224,16 +1224,16 @@ export function BookingModal({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-3 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 shadow-2xs"
+                  className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
                 >
                   {saving ? (
                     <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <Loader2 className="h-4 w-4 animate-spin" />
                       Salvando...
                     </>
                   ) : isDuplicateMode ? (
                     <>
-                      <Copy className="h-3.5 w-3.5" />
+                      <Copy className="h-4 w-4" />
                       Criar cópia
                     </>
                   ) : (

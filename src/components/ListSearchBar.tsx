@@ -28,8 +28,8 @@ export function ListSearchBar({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={ariaLabel || placeholder}
-        className={`min-h-[40px] sm:min-h-[32px] sm:h-8 w-full rounded-lg border border-slate-200/80 bg-white pl-8 ${
-          value ? 'pr-8' : 'pr-2.5'
+        className={`h-9 w-full rounded-lg border border-slate-200 bg-white pl-9 ${
+          value ? 'pr-8' : 'pr-3'
         } text-xs text-slate-900 placeholder:text-slate-400 transition-colors focus:border-slate-900 focus:outline-none`}
       />
       {value && (

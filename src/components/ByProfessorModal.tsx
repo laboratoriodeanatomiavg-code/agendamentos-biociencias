@@ -116,56 +116,55 @@ export function ByProfessorModal({
       role="dialog"
       aria-modal="true"
     >
-      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200/80 bg-white overflow-hidden shadow-2xs">
-        <div className="border-b border-slate-200 bg-white px-3.5 py-2.5 sm:px-4 sm:py-3">
-          <div className="flex items-start sm:items-center justify-between gap-2.5">
-            <div className="flex items-start sm:items-center gap-2 min-w-0">
-              <GraduationCap className="h-4 w-4 text-[#003B6D] shrink-0 mt-0.5 sm:mt-0" />
+      <div className="flex max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xl">
+        <div className="border-b border-slate-200 bg-white px-4 sm:px-5 py-4">
+          <div className="flex items-start sm:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <GraduationCap className="h-5 w-5 text-[#003B6D] shrink-0 mt-0.5 sm:mt-0" />
               <div className="min-w-0">
-                <h2 className="text-sm sm:text-base font-semibold text-[#003B6D]">Visão por Professor</h2>
-                <p className="text-[11px] sm:text-xs text-slate-500">
+                <h2 className="text-lg font-bold text-[#003B6D]">Visão por Professor</h2>
+                <p className="text-xs text-slate-500">
                   Carga horária, aulas por dia e detecção de choques de horário do mesmo docente.
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0 ml-auto">
+            <div className="flex items-center gap-2 shrink-0 ml-auto">
               <button
                 type="button"
                 onClick={onExportPDF || (() => window.print())}
-                className="hidden sm:inline-flex min-h-[32px] h-8 items-center gap-1.5 rounded-lg bg-[#003B6D]/90 hover:bg-[#003B6D] px-2.5 text-[11px] sm:text-xs font-semibold text-white transition-colors whitespace-nowrap"
+                className="hidden sm:inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#003B6D] hover:bg-[#002f56] px-3.5 text-xs font-semibold text-white transition-colors whitespace-nowrap"
                 title="Salvar e baixar relatório em PDF diretamente"
               >
-                <Download className="h-3.5 w-3.5 text-white" />
+                <Download className="h-4 w-4 text-white" />
                 Exportar Relatório (PDF)
               </button>
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="Fechar"
-                className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#003B6D] shrink-0"
+                className="flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-[#003B6D] shrink-0"
               >
-                <X className="h-4 w-4" />
+                <X className="h-5 w-5" />
               </button>
             </div>
           </div>
 
-          <div className="mt-2 sm:hidden">
+          <div className="mt-3 sm:hidden">
             <button
               type="button"
               onClick={onExportPDF || (() => window.print())}
-              className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 hover:bg-[#003B6D] px-2.5 text-[11px] font-semibold text-white transition-colors"
+              className="w-full min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D] hover:bg-[#002f56] px-3.5 text-xs font-semibold text-white transition-colors"
               title="Salvar e baixar relatório em PDF diretamente"
             >
-              <Download className="h-3.5 w-3.5 text-white" />
+              <Download className="h-4 w-4 text-white" />
               Exportar Relatório (PDF)
             </button>
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 border-b border-slate-200 bg-slate-50 p-2.5 sm:p-3">
+        <div className="grid grid-cols-1 sm:grid-cols-4 gap-3 border-b border-slate-200 bg-slate-50 p-4">
           <div>
             <SearchableSelect
-              size="sm"
               ariaLabel="Filtrar por professor"
               value={profFilter}
               onChange={setProfFilter}
@@ -178,7 +177,6 @@ export function ByProfessorModal({
           </div>
           <div>
             <SearchableSelect
-              size="sm"
               ariaLabel="Filtrar por setor"
               value={sectorFilter}
               onChange={(val) => {
@@ -197,47 +195,47 @@ export function ByProfessorModal({
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
             aria-label="Data inicial"
-            className="min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs text-slate-800 focus:border-[#003B6D] focus:outline-none"
+            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-slate-800 focus:border-[#003B6D] focus:outline-none"
           />
           <input
             type="date"
             value={endDate}
             onChange={(e) => setEndDate(e.target.value)}
             aria-label="Data final"
-            className="min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs text-slate-800 focus:border-[#003B6D] focus:outline-none"
+            className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 font-mono text-xs text-slate-800 focus:border-[#003B6D] focus:outline-none"
           />
         </div>
 
-        <div className="flex-1 overflow-y-auto p-2.5 sm:p-3 space-y-2 bg-slate-50/40">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4 bg-slate-50/40">
           {professorGroups.length === 0 ? (
-            <div className="py-10 text-center text-xs sm:text-sm text-slate-500">
+            <div className="py-12 text-center text-sm text-slate-500">
               Nenhuma aula ativa encontrada para os filtros selecionados.
             </div>
           ) : (
             professorGroups.map((group) => (
               <div
                 key={group.professor}
-                className="rounded-lg border border-slate-200/80 bg-white overflow-hidden shadow-none"
+                className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs"
               >
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50 px-3 py-2">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-4 py-3">
                   <div>
-                    <h3 className="text-xs sm:text-sm font-semibold text-[#003B6D]">{group.professor}</h3>
-                    <p className="text-[11px] text-slate-500 tabular-nums">
+                    <h3 className="text-sm font-bold text-[#003B6D]">{group.professor}</h3>
+                    <p className="text-xs text-slate-500 tabular-nums">
                       {group.totalLessons} aula(s) ativa(s) · {group.daysCount} dia(s) ·{' '}
                       {group.totalLessons * 2}h estimadas
                     </p>
                   </div>
 
                   {group.conflicts.length > 0 && (
-                    <span className="inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-semibold text-[#D9162A]">
-                      <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-bold text-[#D9162A]">
+                      <AlertTriangle className="h-4 w-4 shrink-0" />
                       {group.conflicts.length} conflito(s) de horário simultâneo
                     </span>
                   )}
                 </div>
 
                 {group.conflicts.length > 0 && (
-                  <div className="border-b border-rose-100 bg-rose-50/50 px-3 py-1.5 text-[11px] text-[#D9162A]">
+                  <div className="border-b border-rose-100 bg-rose-50/50 px-4 py-2 text-xs text-[#D9162A]">
                     {group.conflicts.map((pair, idx) => (
                       <p key={idx}>
                         Choque em <strong>{formatDateShortPT(pair[0].data)}</strong> (
@@ -248,7 +246,7 @@ export function ByProfessorModal({
                   </div>
                 )}
 
-                <div className="p-2 sm:p-2.5 space-y-1.5 bg-slate-50/40">
+                <div className="p-3 sm:p-3.5 space-y-2.5 bg-slate-50/40">
                   {group.bookings.map((b) => {
                     const badge = LESSON_STATUS_BADGES[b.status] || LESSON_STATUS_BADGES.agendada;
                     const slotLabel = slotMap.get(b.time_slot_id)?.rotulo;
@@ -260,15 +258,15 @@ export function ByProfessorModal({
                           onSelectBooking(b);
                           onClose();
                         }}
-                        className="flex w-full flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-lg border border-slate-200/80 border-l-4 border-l-[#003B6D] bg-white px-2.5 py-2 text-left text-xs transition-colors hover:bg-blue-50/40 shadow-none"
+                        className="flex w-full flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg border border-slate-200 border-l-4 border-l-[#003B6D] bg-white px-3.5 py-3 text-left text-xs transition-colors hover:bg-blue-50/40 shadow-2xs"
                       >
-                        <div className="min-w-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-0.5 sm:gap-x-1.5">
+                        <div className="min-w-0 flex flex-col sm:flex-row sm:flex-wrap sm:items-center gap-1 sm:gap-x-2">
                           <span className="font-mono font-semibold text-[#003B6D] tabular-nums">
                             {formatDateShortPT(b.data)}
                             {slotLabel ? ` · ${slotLabel}` : ''}
                           </span>
                           <span className="hidden sm:inline text-slate-300">|</span>
-                          <span className="font-semibold text-[#003B6D]">{b.lab_nome}</span>
+                          <span className="font-bold text-[#003B6D]">{b.lab_nome}</span>
                           {b.disciplina && (
                             <span className="font-medium text-[#003B6D] break-words">
                               · {b.disciplina}
@@ -279,7 +277,7 @@ export function ByProfessorModal({
                           )}
                         </div>
                         <span
-                          className={`inline-flex shrink-0 self-start sm:self-center items-center rounded-md px-2 py-0.5 text-[10px] font-semibold ${badge.className}`}
+                          className={`inline-flex shrink-0 self-start sm:self-center items-center rounded-md px-2.5 py-1 text-[11px] font-semibold ${badge.className}`}
                         >
                           {badge.label}
                         </span>

@@ -83,25 +83,25 @@ export function CalendarPopover({
       ref={ref}
       role="dialog"
       aria-label="Calendário"
-      className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-28px)] rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 shadow-sm"
+      className="absolute left-0 top-full z-50 mt-2 w-72 max-w-[calc(100vw-28px)] rounded-xl border border-slate-200 bg-white p-3.5 shadow-lg"
     >
-      <div className="flex items-center justify-between gap-1.5 pb-2">
+      <div className="flex items-center justify-between gap-2 pb-2.5">
         <button
           type="button"
           onClick={prevMonth}
           aria-label="Mês anterior"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
-        <span className="text-xs sm:text-sm font-semibold text-slate-900">
+        <span className="text-sm font-bold text-slate-900">
           {getMonthLabelPT(viewYear, viewMonth)}
         </span>
         <button
           type="button"
           onClick={nextMonth}
           aria-label="Próximo mês"
-          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+          className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-700 hover:bg-slate-50"
         >
           <ChevronRight className="h-4 w-4" />
         </button>

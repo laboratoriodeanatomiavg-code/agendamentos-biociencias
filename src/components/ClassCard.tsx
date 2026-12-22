@@ -143,11 +143,11 @@ export function ClassCard({
         borderLeftWidth: '4px',
         borderLeftStyle: 'solid',
       }}
-      className={`group relative flex flex-col gap-0.5 rounded-lg border border-l-4 ${statusConfig.border} ${statusConfig.bg} ${statusConfig.textColor} ${activeLabColor.borderLeft} !border-l-4 ${activeLabColor.borderLeft ? `!${activeLabColor.borderLeft}` : ''} p-2 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 print-break-inside-avoid shadow-none`}
+      className={`group relative flex flex-col gap-0.5 sm:gap-1 rounded-lg border border-l-4 ${statusConfig.border} ${statusConfig.bg} ${statusConfig.textColor} ${activeLabColor.borderLeft} !border-l-4 ${activeLabColor.borderLeft ? `!${activeLabColor.borderLeft}` : ''} p-2 sm:p-2.5 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 print-break-inside-avoid shadow-2xs`}
     >
       {/* Linha 1: Nome do Professor (em negrito, destaque) + Ícone do cronograma no canto superior direito */}
       <div className="flex items-start justify-between gap-1.5">
-        <p className={`text-[11px] sm:text-xs font-semibold ${statusConfig.textMain} ${isCanceled ? 'line-through opacity-85' : ''} leading-snug break-words`}>
+        <p className={`text-[11px] sm:text-xs font-bold ${statusConfig.textMain} ${isCanceled ? 'line-through opacity-85' : ''} leading-snug break-words`}>
           {displayProfessor}
         </p>
 
@@ -162,12 +162,12 @@ export function ClassCard({
                 title="Opções do cronograma"
                 aria-label="Opções do cronograma"
                 onClick={() => setCronogramaMenuOpen((v) => !v)}
-                className="flex h-6 w-6 items-center justify-center rounded border border-slate-300/80 bg-white text-slate-700 hover:bg-slate-900 hover:text-white shadow-none"
+                className="flex h-6 w-6 items-center justify-center rounded border border-slate-300/80 bg-white text-slate-700 hover:bg-slate-900 hover:text-white shadow-xs"
               >
                 <FileSpreadsheet className="h-3.5 w-3.5" />
               </button>
               {cronogramaMenuOpen && (
-                <div className="absolute right-0 top-7 z-40 w-44 rounded-lg border border-slate-200/80 bg-white py-1 shadow-2xs text-xs">
+                <div className="absolute right-0 top-7 z-40 w-44 rounded-lg border border-slate-200 bg-white py-1 shadow-lg text-xs">
                   <button
                     type="button"
                     onClick={(e) => {
@@ -200,7 +200,7 @@ export function ClassCard({
               title="Duplicar aula"
               aria-label="Duplicar aula"
               onClick={() => onDuplicate(booking)}
-              className="flex h-6 w-6 items-center justify-center rounded border border-slate-300/80 bg-white text-slate-600 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-slate-100 shadow-none"
+              className="flex h-6 w-6 items-center justify-center rounded border border-slate-300/80 bg-white text-slate-600 opacity-0 group-hover:opacity-100 focus:opacity-100 hover:bg-slate-100 shadow-xs"
             >
               <Copy className="h-3 w-3" />
             </button>
@@ -210,7 +210,7 @@ export function ClassCard({
 
       {/* Linha 2: Conteúdo da Aula (booking.tema || booking.aula), em negrito e maior destaque */}
       {displayTheme ? (
-        <p className={`text-[11px] sm:text-xs font-bold ${statusConfig.textMain} ${statusConfig.themeLineThrough} leading-snug break-words`}>
+        <p className={`text-xs sm:text-[13px] font-extrabold ${statusConfig.textMain} ${statusConfig.themeLineThrough} leading-snug break-words`}>
           {displayTheme}
         </p>
       ) : (
@@ -241,8 +241,8 @@ export function ClassCard({
       )}
 
       {/* Rodapé: Quantidade de alunos, materiais e botões diretos de status */}
-      <div className={`mt-0.5 flex items-center justify-between gap-1.5 border-t ${statusConfig.border} pt-1`}>
-        <div className={`flex items-center gap-1.5 text-[10px] sm:text-[11px] ${statusConfig.textSecondary} tabular-nums`}>
+      <div className={`mt-0.5 sm:mt-1 flex items-center justify-between gap-2 border-t ${statusConfig.border} pt-1 sm:pt-1.5`}>
+        <div className={`flex items-center gap-1.5 sm:gap-2 text-[10px] sm:text-[11px] ${statusConfig.textSecondary} tabular-nums`}>
           {booking.qtd_alunos > 0 && (
             <span className="inline-flex items-center gap-0.5 font-medium">
               <Users className="h-3 w-3" />
@@ -258,7 +258,7 @@ export function ClassCard({
               {booking.materiais.length}
             </span>
           )}
-          <span className={`font-semibold ${statusStyle.textClass}`}>
+          <span className={`font-bold ${statusStyle.textClass}`}>
             {statusStyle.shortLabel}
           </span>
         </div>

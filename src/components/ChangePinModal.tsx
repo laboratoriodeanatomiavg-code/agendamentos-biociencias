@@ -207,23 +207,23 @@ export function ChangePinModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="change-pin-modal-title"
-        className="relative w-full max-w-md rounded-xl bg-white p-3.5 sm:p-4 shadow-2xs border border-slate-200/80 text-slate-800 transition-all scale-100"
+        className="relative w-full max-w-md rounded-2xl bg-white p-5 sm:p-6 shadow-2xl border border-slate-200 text-slate-800 transition-all scale-100"
       >
         {/* Cabeçalho */}
-        <div className="flex items-start justify-between border-b border-slate-100 pb-2.5">
-          <div className="flex items-center gap-2">
+        <div className="flex items-start justify-between border-b border-slate-100 pb-3.5">
+          <div className="flex items-center gap-3">
             <div
-              className={`flex h-8 w-8 items-center justify-center rounded-lg ${
+              className={`flex h-10 w-10 items-center justify-center rounded-xl ${
                 isForced ? 'bg-amber-100 text-amber-700' : 'bg-[#003B6D]/10 text-[#003B6D]'
               }`}
             >
-              {isForced ? <ShieldAlert className="h-4 w-4" /> : <KeyRound className="h-4 w-4" />}
+              {isForced ? <ShieldAlert className="h-5 w-5" /> : <KeyRound className="h-5 w-5" />}
             </div>
             <div>
-              <h2 id="change-pin-modal-title" className="text-sm sm:text-base font-semibold text-slate-900">
+              <h2 id="change-pin-modal-title" className="text-base font-bold text-slate-900">
                 {isForced ? 'Redefinição de PIN Obrigatória' : 'Alterar meu PIN'}
               </h2>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-xs text-slate-500">
                 {userName ? `Usuário: ${userName}` : 'Segurança de acesso'}
                 {userRole ? ` (${userRole})` : ''}
               </p>
@@ -256,7 +256,7 @@ export function ChangePinModal({
 
         {/* Banner especial para fluxo de primeiro acesso com PIN temporário */}
         {isForced && (
-          <div className="mt-3 rounded-lg border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
+          <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3.5 text-xs text-amber-950">
             <p className="font-bold flex items-center gap-1.5 text-amber-900">
               <ShieldAlert className="h-4 w-4 shrink-0" />
               PIN Temporário Detectado
@@ -284,7 +284,7 @@ export function ChangePinModal({
         )}
 
         {/* Formulário com os 3 campos requeridos */}
-        <form onSubmit={handleSubmit} className="mt-3 space-y-2.5">
+        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
           {/* Campo 1: PIN Atual */}
           <div>
             <label
@@ -309,7 +309,7 @@ export function ChangePinModal({
                 }}
                 placeholder={isForced ? 'Digite o PIN temporário que você usou' : 'Digite seu PIN atual'}
                 disabled={loading || Boolean(successMessage)}
-                className="w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 pr-9 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#003B6D] focus:ring-2 focus:ring-[#003B6D]/20 focus:outline-none transition-all disabled:bg-slate-100"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 pr-10 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#003B6D] focus:ring-2 focus:ring-[#003B6D]/20 focus:outline-none transition-all disabled:bg-slate-100"
               />
               <button
                 type="button"
@@ -350,7 +350,7 @@ export function ChangePinModal({
                 }}
                 placeholder="Digite o novo PIN (mínimo 6 dígitos)"
                 disabled={loading || Boolean(successMessage)}
-                className="w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 pr-9 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#003B6D] focus:ring-2 focus:ring-[#003B6D]/20 focus:outline-none transition-all disabled:bg-slate-100"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 pr-10 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#003B6D] focus:ring-2 focus:ring-[#003B6D]/20 focus:outline-none transition-all disabled:bg-slate-100"
               />
               <button
                 type="button"
@@ -393,7 +393,7 @@ export function ChangePinModal({
                 }}
                 placeholder="Repita o novo PIN"
                 disabled={loading || Boolean(successMessage)}
-                className="w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 pr-9 font-mono text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#003B6D] focus:ring-2 focus:ring-[#003B6D]/20 focus:outline-none transition-all disabled:bg-slate-100"
+                className="w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 pr-10 font-mono text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#003B6D] focus:ring-2 focus:ring-[#003B6D]/20 focus:outline-none transition-all disabled:bg-slate-100"
               />
               <button
                 type="button"
@@ -419,7 +419,7 @@ export function ChangePinModal({
           </div>
 
           {/* Dica de segurança */}
-          <div className="rounded-lg bg-slate-50 border border-slate-100 p-2 text-[11px] text-slate-500 flex items-start gap-1.5">
+          <div className="rounded-xl bg-slate-50 border border-slate-100 p-2.5 text-[11px] text-slate-500 flex items-start gap-2">
             <Lock className="h-3.5 w-3.5 text-slate-400 shrink-0 mt-0.5" />
             <span>
               Seu PIN é criptografado com bcrypt no banco de dados e terá validade renovada por 90
@@ -428,14 +428,14 @@ export function ChangePinModal({
           </div>
 
           {/* Botões de Ação */}
-          <div className="mt-3 flex items-center justify-end gap-1.5 pt-2 border-t border-slate-100">
+          <div className="mt-6 flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
             {isForced ? (
               onCancelLogout && (
                 <button
                   type="button"
                   onClick={onCancelLogout}
                   disabled={loading}
-                  className="min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-50 inline-flex items-center gap-1"
+                  className="min-h-[42px] px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 transition-colors disabled:opacity-50 inline-flex items-center gap-1.5"
                 >
                   <LogOut className="h-3.5 w-3.5" />
                   <span>Sair da conta</span>
@@ -446,7 +446,7 @@ export function ChangePinModal({
                 type="button"
                 onClick={onClose}
                 disabled={loading}
-                className="min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors disabled:opacity-50"
+                className="min-h-[42px] px-4 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors disabled:opacity-50"
               >
                 Cancelar
               </button>
@@ -454,16 +454,16 @@ export function ChangePinModal({
             <button
               type="submit"
               disabled={loading || !isFormValid || Boolean(successMessage)}
-              className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 px-3 rounded-lg bg-[#003B6D]/90 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] active:scale-[0.98] shadow-2xs transition-all disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
+              className="min-h-[42px] inline-flex items-center justify-center gap-2 px-5 rounded-xl bg-[#003B6D] text-xs font-bold text-white hover:bg-[#002f56] active:scale-[0.98] shadow-sm transition-all disabled:opacity-50 disabled:pointer-events-none cursor-pointer"
             >
               {loading ? (
                 <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   <span>Salvando...</span>
                 </>
               ) : (
                 <>
-                  <KeyRound className="h-3.5 w-3.5" />
+                  <KeyRound className="h-4 w-4" />
                   <span>Salvar</span>
                 </>
               )}

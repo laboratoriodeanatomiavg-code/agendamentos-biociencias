@@ -105,9 +105,9 @@ export function LoginScreen() {
       </div>
 
       <main className="relative z-10 flex-1 flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-md rounded-xl border border-slate-200/80 bg-white/95 backdrop-blur-md p-4 sm:p-5 shadow-2xs">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white border border-slate-200/80 overflow-hidden p-0.5 shadow-none">
+        <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white/95 backdrop-blur-md p-6 sm:p-8 shadow-2xl">
+          <div className="flex items-center gap-3">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-white border border-slate-200 overflow-hidden p-0.5 shadow-xs">
               <img
                 src="/human-body-with-cells-blue-tones.jpg"
                 alt="Laboratórios de Saúde"
@@ -115,16 +115,16 @@ export function LoginScreen() {
               />
             </div>
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-normal text-slate-500">
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                 Coordenação Acadêmica
               </p>
-              <h1 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+              <h1 className="text-lg font-bold text-slate-900 leading-tight">
                 Agendamento de Laboratórios de Saúde
               </h1>
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-slate-500 border-b border-slate-100 pb-2.5">
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 border-b border-slate-100 pb-4">
             <span>Anatomia</span>
             <span>·</span>
             <span>Biociências</span>
@@ -164,7 +164,7 @@ export function LoginScreen() {
               <div>
                 <label
                   htmlFor="setup-admin-name"
-                  className="block text-[11px] font-semibold uppercase tracking-normal text-slate-700"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-700"
                 >
                   Nome do administrador
                 </label>
@@ -176,7 +176,7 @@ export function LoginScreen() {
                   value={adminName}
                   onChange={(e) => setAdminName(e.target.value)}
                   placeholder="Ex.: Coordenação Geral"
-                  className="mt-1.5 w-full min-h-[40px] sm:min-h-[32px] sm:h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                  className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
                 />
               </div>
 
@@ -184,7 +184,7 @@ export function LoginScreen() {
                 <div>
                   <label
                     htmlFor="setup-admin-pin"
-                    className="block text-[11px] font-semibold uppercase tracking-normal text-slate-700"
+                    className="block text-xs font-semibold uppercase tracking-wider text-slate-700"
                   >
                     PIN de acesso
                   </label>
@@ -199,13 +199,13 @@ export function LoginScreen() {
                     value={adminPin}
                     onChange={(e) => setAdminPin(e.target.value)}
                     placeholder="Mín. 6 dígitos"
-                    className="mt-1.5 w-full min-h-[40px] sm:min-h-[32px] sm:h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                    className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="setup-admin-pin-confirm"
-                    className="block text-[11px] font-semibold uppercase tracking-normal text-slate-700"
+                    className="block text-xs font-semibold uppercase tracking-wider text-slate-700"
                   >
                     Confirmar PIN
                   </label>
@@ -220,7 +220,7 @@ export function LoginScreen() {
                     value={adminPinConfirm}
                     onChange={(e) => setAdminPinConfirm(e.target.value)}
                     placeholder="Repita o PIN"
-                    className="mt-1.5 w-full min-h-[40px] sm:min-h-[32px] sm:h-9 rounded-lg border border-slate-300 bg-white px-2.5 font-mono text-xs tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                    className="mt-1.5 w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 font-mono text-sm tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
                   />
                 </div>
               </div>
@@ -234,7 +234,7 @@ export function LoginScreen() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[40px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-3 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#003B6D] focus:ring-offset-2 shadow-2xs"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#003B6D] px-4 text-sm font-semibold text-white hover:bg-[#004c8c] disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#003B6D] focus:ring-offset-2"
               >
                 {submitting ? (
                   <>
@@ -254,7 +254,7 @@ export function LoginScreen() {
               <div>
                 <label
                   htmlFor="login-username"
-                  className="block text-[11px] font-semibold uppercase tracking-normal text-slate-700"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-700"
                 >
                   Usuário
                 </label>
@@ -271,7 +271,7 @@ export function LoginScreen() {
                       setFormErrorCode(null);
                     }}
                     placeholder="Digite seu nome de usuário"
-                    className="w-full min-h-[40px] sm:min-h-[32px] sm:h-9 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                    className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
                   />
                 </div>
               </div>
@@ -279,7 +279,7 @@ export function LoginScreen() {
               <div>
                 <label
                   htmlFor="login-pin-input"
-                  className="block text-[11px] font-semibold uppercase tracking-normal text-slate-700"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-700"
                 >
                   PIN de acesso
                 </label>
@@ -300,7 +300,7 @@ export function LoginScreen() {
                       }
                     }}
                     placeholder="Digite seu PIN"
-                    className="w-full min-h-[40px] sm:min-h-[32px] sm:h-9 rounded-lg border border-slate-300 bg-white pl-9 pr-2.5 font-mono text-xs tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
+                    className="w-full min-h-[44px] rounded-lg border border-slate-300 bg-white pl-10 pr-3.5 font-mono text-sm tracking-widest text-slate-900 placeholder:font-sans placeholder:tracking-normal placeholder:text-slate-400 focus:border-slate-900 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
                   />
                 </div>
               </div>
@@ -329,7 +329,7 @@ export function LoginScreen() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full min-h-[40px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-3 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#003B6D] focus:ring-offset-2 shadow-2xs"
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#003B6D] px-4 text-sm font-semibold text-white hover:bg-[#004c8c] disabled:opacity-60 focus:outline-none focus:ring-2 focus:ring-[#003B6D] focus:ring-offset-2"
               >
                 {submitting ? (
                   <>

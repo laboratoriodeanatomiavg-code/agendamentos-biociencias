@@ -40,10 +40,10 @@ export function ColorPickerPopover({
   return (
     <div
       ref={ref}
-      className="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-lg border border-slate-200/80 bg-white p-2.5 shadow-sm"
+      className="absolute right-0 top-full z-40 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-3 shadow-xl"
     >
-      <div className="mb-1.5 border-b border-slate-100 pb-1.5">
-        <p className="text-[11px] font-semibold uppercase tracking-normal text-slate-700">
+      <div className="mb-2 border-b border-slate-100 pb-2">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-700">
           Cor do laboratório
         </p>
         <p className="text-[10px] text-slate-400">

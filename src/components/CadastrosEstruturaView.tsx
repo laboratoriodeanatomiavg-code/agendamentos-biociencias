@@ -533,18 +533,18 @@ export function CadastrosEstruturaView({
   };
 
   return (
-    <div className="flex flex-col max-w-6xl mx-auto rounded-lg border border-slate-200/80 bg-slate-50/40 shadow-none">
+    <div className="flex flex-col max-w-6xl mx-auto rounded-2xl border border-slate-200 bg-slate-50/40 shadow-xs">
       {/* Cabeçalho */}
-      <div className="border-b border-slate-200/80 bg-white px-3 py-2.5 sm:px-4 sm:py-3 shadow-none rounded-t-lg">
-        <div className="flex flex-col gap-2">
-          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-2.5">
+      <div className="border-b border-slate-200 bg-white px-4 py-4 sm:px-6 sm:py-5 shadow-xs rounded-t-2xl">
+        <div className="flex flex-col gap-3.5">
+          <div className="flex flex-col md:flex-row md:items-end md:justify-between gap-4">
             <div>
-              <div className="inline-flex items-center gap-1.5 rounded-md bg-[#003B6D]/90 px-2 py-0.5 text-[11px] font-semibold text-white">
-                <FolderKanban className="h-3 w-3" />
+              <div className="inline-flex items-center gap-2 rounded-lg bg-slate-900 px-3 py-1 text-xs font-semibold text-white">
+                <FolderKanban className="h-3.5 w-3.5" />
                 <span>Painel Administrativo</span>
               </div>
-              <h2 className="mt-1 text-sm sm:text-base font-semibold text-slate-900">Cadastros e Estrutura</h2>
-              <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5">
+              <h2 className="mt-2 text-lg sm:text-xl font-bold text-slate-900">Cadastros e Estrutura</h2>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
                 Gestão centralizada de Setores, Cursos, Conteúdos da Aula, Laboratórios e Usuários.
               </p>
             </div>
@@ -559,114 +559,114 @@ export function CadastrosEstruturaView({
           </div>
 
           {/* Abas internas com hover */}
-          <div className="flex items-center gap-1 overflow-x-auto no-scrollbar rounded-lg border border-slate-200/80 bg-slate-50 p-1 md:flex-wrap">
+          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar rounded-xl border border-slate-200 bg-slate-50 p-1.5 md:flex-wrap">
             <button
               type="button"
               onClick={() => handleTabClick('sectors')}
-              className={`inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
                 !isGlobalSearching && activeSection === 'sectors'
-                  ? 'bg-[#003B6D]/90 text-white shadow-2xs hover:bg-[#003B6D]'
+                  ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Building2 className="h-3.5 w-3.5" />
+              <Building2 className="h-4 w-4" />
               <span>Setores ({sectors.length})</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabClick('categories')}
-              className={`inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
                 !isGlobalSearching && activeSection === 'categories'
-                  ? 'bg-[#003B6D]/90 text-white shadow-2xs hover:bg-[#003B6D]'
+                  ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Layers className="h-3.5 w-3.5" />
+              <Layers className="h-4 w-4" />
               <span>Categorias ({categories.length})</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabClick('labs')}
-              className={`inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
                 !isGlobalSearching && activeSection === 'labs'
-                  ? 'bg-[#003B6D]/90 text-white shadow-2xs hover:bg-[#003B6D]'
+                  ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <FlaskConical className="h-3.5 w-3.5" />
+              <FlaskConical className="h-4 w-4" />
               <span>Laboratórios ({labs.length})</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabClick('professors')}
-              className={`inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
                 !isGlobalSearching && activeSection === 'professors'
-                  ? 'bg-[#003B6D]/90 text-white shadow-2xs hover:bg-[#003B6D]'
+                  ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <GraduationCap className="h-3.5 w-3.5" />
+              <GraduationCap className="h-4 w-4" />
               <span>Professores ({professors.length})</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabClick('disciplines')}
-              className={`inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
                 !isGlobalSearching && activeSection === 'disciplines'
-                  ? 'bg-[#003B6D]/90 text-white shadow-2xs hover:bg-[#003B6D]'
+                  ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <BookOpen className="h-3.5 w-3.5" />
+              <BookOpen className="h-4 w-4" />
               <span>Disciplinas ({disciplines.length})</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabClick('turmas')}
-              className={`inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
                 !isGlobalSearching && activeSection === 'turmas'
-                  ? 'bg-[#003B6D]/90 text-white shadow-2xs hover:bg-[#003B6D]'
+                  ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <Users className="h-3.5 w-3.5" />
+              <Users className="h-4 w-4" />
               <span>Turmas ({turmas.length})</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabClick('temas')}
-              className={`inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
                 !isGlobalSearching && activeSection === 'temas'
-                  ? 'bg-[#003B6D]/90 text-white shadow-2xs hover:bg-[#003B6D]'
+                  ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <FileText className="h-3.5 w-3.5" />
+              <FileText className="h-4 w-4" />
               <span>Conteúdo da Aula ({themesList.length})</span>
             </button>
             <button
               type="button"
               onClick={() => handleTabClick('cursos')}
-              className={`inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
                 !isGlobalSearching && activeSection === 'cursos'
-                  ? 'bg-[#003B6D]/90 text-white shadow-2xs hover:bg-[#003B6D]'
+                  ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              <GraduationCap className="h-3.5 w-3.5" />
+              <GraduationCap className="h-4 w-4" />
               <span>Cursos ({courses.length})</span>
             </button>
             {isAdmin && (
               <button
                 type="button"
                 onClick={() => handleTabClick('users')}
-                className={`inline-flex items-center gap-1.5 min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-md px-2.5 text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
+                className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-xs font-bold whitespace-nowrap shrink-0 transition-all hover:bg-slate-100 ${
                   !isGlobalSearching && activeSection === 'users'
-                    ? 'bg-[#003B6D]/90 text-white shadow-2xs hover:bg-[#003B6D]'
+                    ? 'bg-slate-900 text-white shadow-2xs hover:bg-slate-900'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
-                <Users className="h-3.5 w-3.5" />
+                <Users className="h-4 w-4" />
                 <span>Usuários</span>
               </button>
             )}
@@ -674,11 +674,11 @@ export function CadastrosEstruturaView({
         </div>
       </div>
 
-      <div className="px-2.5 pt-2.5 pb-4 sm:px-3 sm:pt-3 space-y-2">
+      <div className="px-4 pt-6 pb-10 sm:px-6 sm:pt-6 space-y-6">
         {/* RESULTADOS DA BUSCA GLOBAL */}
         {isGlobalSearching && (
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/80 bg-white px-3 py-2 shadow-2xs">
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
               <div className="flex items-center gap-2.5 text-sm text-slate-700">
                 <Search className="h-4 w-4 text-slate-500 shrink-0" />
                 <span>
@@ -698,22 +698,22 @@ export function CadastrosEstruturaView({
             </div>
 
             {globalResults.total === 0 ? (
-              <div className="rounded-lg border border-slate-200/80 bg-white p-6 text-center shadow-2xs">
-                <Search className="h-6 w-6 text-slate-300 mx-auto mb-2" />
-                <h3 className="text-sm font-semibold text-slate-900">Nenhum registro encontrado</h3>
-                <p className="text-[11px] sm:text-xs text-slate-500 mt-1">
+              <div className="rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-xs">
+                <Search className="h-8 w-8 text-slate-300 mx-auto mb-3" />
+                <h3 className="text-sm font-bold text-slate-900">Nenhum registro encontrado</h3>
+                <p className="text-xs text-slate-500 mt-1">
                   Não encontramos itens em nenhuma seção contendo &ldquo;{trimmedGlobalSearch}&rdquo;.
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 gap-2">
+              <div className="grid grid-cols-1 gap-6">
                 {globalResults.sectors.length > 0 && (
-                  <div className="rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                    <div className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50 px-3 py-2">
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <Building2 className="h-4 w-4 text-slate-800" />
-                        <h3 className="text-xs sm:text-sm font-semibold text-slate-900">{toUppercaseTitle('Setores')}</h3>
-                        <span className="inline-flex h-5 px-1.5 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums">
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Setores')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
                           {globalResults.sectors.length}
                         </span>
                       </div>
@@ -729,7 +729,7 @@ export function CadastrosEstruturaView({
                       {globalResults.sectors.map((s) => {
                         const displayNome = (s.nome || '').toLocaleUpperCase('pt-BR');
                         return (
-                          <div key={s.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                          <div key={s.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
                             <div>
                               <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(s.nome)}</h4>
                               <p className="text-xs text-slate-500 mt-0.5">ID: <code className="font-mono text-slate-600">{(s.id || '').toLowerCase()}</code></p>
@@ -742,14 +742,14 @@ export function CadastrosEstruturaView({
                                   setSectorName(displayNome);
                                   handleOpenSectionFromGlobal('sectors');
                                 }}
-                                className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                                className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                               >
                                 <Edit2 className="h-3.5 w-3.5" /> Editar
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setDeleteTarget({ type: 'sector', id: s.id, name: displayNome })}
-                                className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -762,12 +762,12 @@ export function CadastrosEstruturaView({
                 )}
 
                 {globalResults.categories.length > 0 && (
-                  <div className="rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                    <div className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50 px-3 py-2">
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <Layers className="h-4 w-4 text-slate-800" />
-                        <h3 className="text-xs sm:text-sm font-semibold text-slate-900">{toUppercaseTitle('Categorias')}</h3>
-                        <span className="inline-flex h-5 px-1.5 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums">
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Categorias')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
                           {globalResults.categories.length}
                         </span>
                       </div>
@@ -783,7 +783,7 @@ export function CadastrosEstruturaView({
                       {globalResults.categories.map((c) => {
                         const sec = sectorMap.get(c.sector_id);
                         return (
-                          <div key={c.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                          <div key={c.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
                             <div>
                               <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(c.nome)}</h4>
                               <p className="text-xs text-slate-500 mt-0.5">
@@ -800,14 +800,14 @@ export function CadastrosEstruturaView({
                                   setCategoryColor(c.cor || 'blue');
                                   handleOpenSectionFromGlobal('categories');
                                 }}
-                                className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                                className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                               >
                                 <Edit2 className="h-3.5 w-3.5" /> Editar
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setDeleteTarget({ type: 'category', id: c.id, name: c.nome })}
-                                className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -820,12 +820,12 @@ export function CadastrosEstruturaView({
                 )}
 
                 {globalResults.labs.length > 0 && (
-                  <div className="rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                    <div className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50 px-3 py-2">
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <FlaskConical className="h-4 w-4 text-slate-800" />
-                        <h3 className="text-xs sm:text-sm font-semibold text-slate-900">{toUppercaseTitle('Laboratórios')}</h3>
-                        <span className="inline-flex h-5 px-1.5 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums">
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Laboratórios')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
                           {globalResults.labs.length}
                         </span>
                       </div>
@@ -841,7 +841,7 @@ export function CadastrosEstruturaView({
                       {globalResults.labs.map((l) => {
                         const cat = categoryMap.get(l.category_id);
                         return (
-                          <div key={l.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                          <div key={l.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
                             <div>
                               <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(l.nome)}</h4>
                               <p className="text-xs text-slate-500 mt-0.5">
@@ -859,14 +859,14 @@ export function CadastrosEstruturaView({
                                   setLabCategoryId(l.category_id);
                                   handleOpenSectionFromGlobal('labs');
                                 }}
-                                className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                                className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                               >
                                 <Edit2 className="h-3.5 w-3.5" /> Editar
                               </button>
                               <button
                                 type="button"
                                 onClick={() => setDeleteTarget({ type: 'lab', id: l.id, name: l.nome })}
-                                className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                                className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                               >
                                 <Trash2 className="h-3.5 w-3.5" />
                               </button>
@@ -879,12 +879,12 @@ export function CadastrosEstruturaView({
                 )}
 
                 {globalResults.professors.length > 0 && (
-                  <div className="rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                    <div className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50 px-3 py-2">
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <GraduationCap className="h-4 w-4 text-slate-800" />
-                        <h3 className="text-xs sm:text-sm font-semibold text-slate-900">{toUppercaseTitle('Professores')}</h3>
-                        <span className="inline-flex h-5 px-1.5 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums">
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Professores')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
                           {globalResults.professors.length}
                         </span>
                       </div>
@@ -898,7 +898,7 @@ export function CadastrosEstruturaView({
                     </div>
                     <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                       {globalResults.professors.map((p) => (
-                        <div key={p.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                        <div key={p.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
                           <div>
                             <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(p.name)}</h4>
                             <p className="text-xs text-slate-500 mt-0.5">
@@ -916,14 +916,14 @@ export function CadastrosEstruturaView({
                                 setProfSectorIds(p.sector_ids || []);
                                 handleOpenSectionFromGlobal('professors');
                               }}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                              className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                             >
                               <Edit2 className="h-3.5 w-3.5" /> Editar
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteTarget({ type: 'professor', id: p.id, name: p.name })}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -935,12 +935,12 @@ export function CadastrosEstruturaView({
                 )}
 
                 {globalResults.disciplines.length > 0 && (
-                  <div className="rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                    <div className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50 px-3 py-2">
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <BookOpen className="h-4 w-4 text-slate-800" />
-                        <h3 className="text-xs sm:text-sm font-semibold text-slate-900">{toUppercaseTitle('Disciplinas')}</h3>
-                        <span className="inline-flex h-5 px-1.5 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums">
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Disciplinas')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
                           {globalResults.disciplines.length}
                         </span>
                       </div>
@@ -954,7 +954,7 @@ export function CadastrosEstruturaView({
                     </div>
                     <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                       {globalResults.disciplines.map((d) => (
-                        <div key={d.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                        <div key={d.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
                           <div>
                             <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(d.name)}</h4>
                             <p className="text-xs text-slate-500 mt-0.5">
@@ -972,14 +972,14 @@ export function CadastrosEstruturaView({
                                 setDiscSectorIds(d.sector_ids || []);
                                 handleOpenSectionFromGlobal('disciplines');
                               }}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                              className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                             >
                               <Edit2 className="h-3.5 w-3.5" /> Editar
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteTarget({ type: 'discipline', id: d.id, name: d.name })}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -991,12 +991,12 @@ export function CadastrosEstruturaView({
                 )}
 
                 {globalResults.turmas.length > 0 && (
-                  <div className="rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                    <div className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50 px-3 py-2">
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <Users className="h-4 w-4 text-slate-800" />
-                        <h3 className="text-xs sm:text-sm font-semibold text-slate-900">{toUppercaseTitle('Turmas')}</h3>
-                        <span className="inline-flex h-5 px-1.5 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums">
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Turmas')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
                           {globalResults.turmas.length}
                         </span>
                       </div>
@@ -1010,7 +1010,7 @@ export function CadastrosEstruturaView({
                     </div>
                     <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                       {globalResults.turmas.map((t) => (
-                        <div key={t.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                        <div key={t.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
                           <div>
                             <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(t.name)}</h4>
                             <p className="text-xs text-slate-500 mt-0.5">
@@ -1028,14 +1028,14 @@ export function CadastrosEstruturaView({
                                 setTurmaSectorIds(t.sector_ids || []);
                                 handleOpenSectionFromGlobal('turmas');
                               }}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                              className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                             >
                               <Edit2 className="h-3.5 w-3.5" /> Editar
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteTarget({ type: 'turma', id: t.id, name: t.name })}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1047,12 +1047,12 @@ export function CadastrosEstruturaView({
                 )}
 
                 {globalResults.courses.length > 0 && (
-                  <div className="rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                    <div className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50 px-3 py-2">
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <GraduationCap className="h-4 w-4 text-slate-800" />
-                        <h3 className="text-xs sm:text-sm font-semibold text-slate-900">{toUppercaseTitle('Cursos')}</h3>
-                        <span className="inline-flex h-5 px-1.5 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums">
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Cursos')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
                           {globalResults.courses.length}
                         </span>
                       </div>
@@ -1066,7 +1066,7 @@ export function CadastrosEstruturaView({
                     </div>
                     <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
                       {globalResults.courses.map((c) => (
-                        <div key={c.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                        <div key={c.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
                           <div>
                             <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(c.name)}</h4>
                             <p className="text-xs text-slate-500 mt-0.5">ID: <code className="font-mono text-slate-600">{c.id}</code></p>
@@ -1079,14 +1079,14 @@ export function CadastrosEstruturaView({
                                 setCourseName(c.name);
                                 handleOpenSectionFromGlobal('cursos');
                               }}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                              className="inline-flex h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                             >
                               <Edit2 className="h-3.5 w-3.5" /> Editar
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteTarget({ type: 'course', id: c.id, name: c.name })}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1098,12 +1098,12 @@ export function CadastrosEstruturaView({
                 )}
 
                 {globalResults.themes.length > 0 && (
-                  <div className="rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                    <div className="shrink-0 flex items-center justify-between gap-2 border-b border-slate-200/80 bg-slate-50 px-3 py-2">
+                  <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                    <div className="shrink-0 flex items-center justify-between gap-3 border-b border-slate-200 bg-slate-50 px-6 py-3.5">
                       <div className="flex items-center gap-2.5">
                         <FileText className="h-4 w-4 text-slate-800" />
-                        <h3 className="text-xs sm:text-sm font-semibold text-slate-900">{toUppercaseTitle('Conteúdos da Aula')}</h3>
-                        <span className="inline-flex h-5 px-1.5 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums">
+                        <h3 className="text-sm font-bold text-slate-900">{toUppercaseTitle('Conteúdos da Aula')}</h3>
+                        <span className="inline-flex h-6 px-2 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
                           {globalResults.themes.length}
                         </span>
                       </div>
@@ -1119,7 +1119,7 @@ export function CadastrosEstruturaView({
                       {globalResults.themes.map((item) => {
                         const sec = item.sector_id ? sectorMap.get(item.sector_id) : null;
                         return (
-                          <div key={item.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                          <div key={item.id} className="flex items-center justify-between gap-4 px-6 py-3.5 hover:bg-slate-50/80 transition-colors">
                             <div>
                               <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(item.valor)}</h4>
                               <p className="text-xs text-slate-500 mt-0.5">
@@ -1129,7 +1129,7 @@ export function CadastrosEstruturaView({
                             <button
                               type="button"
                               onClick={() => setDeleteTarget({ type: 'catalog', id: item.id, name: item.valor })}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors shrink-0"
+                              className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors shrink-0"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -1146,18 +1146,18 @@ export function CadastrosEstruturaView({
 
         {/* SEÇÃO: SETORES */}
         {!isGlobalSearching && activeSection === 'sectors' && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-              <div className="rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 shadow-2xs h-fit">
-                <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                   <Building2 className="h-5 w-5 text-slate-800" />
-                  <h3 className="text-sm sm:text-base font-semibold text-slate-900">
+                  <h3 className="text-base font-bold text-slate-900">
                     {editingSectorId ? 'Editar Setor' : 'Novo Setor'}
                   </h3>
                 </div>
-                <form onSubmit={handleSaveSectorSubmit} className="mt-2.5 space-y-2">
+                <form onSubmit={handleSaveSectorSubmit} className="mt-4 space-y-4">
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Nome do Setor <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -1166,14 +1166,14 @@ export function CadastrosEstruturaView({
                       value={sectorName}
                       onChange={(e) => setSectorName(e.target.value)}
                       placeholder="Ex.: ANATOMIA HUMANA"
-                      className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs uppercase text-slate-900 focus:border-slate-900 focus:outline-none"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm uppercase text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
                   <div className="flex items-center gap-2 pt-2">
                     <button
                       type="submit"
                       disabled={savingSector}
-                      className="flex-1 min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 transition-colors shadow-2xs"
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
                       {savingSector ? (
                         <>
@@ -1191,7 +1191,7 @@ export function CadastrosEstruturaView({
                       <button
                         type="button"
                         onClick={() => { setEditingSectorId(null); setSectorName(''); }}
-                        className="min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                       >
                         Cancelar
                       </button>
@@ -1200,14 +1200,14 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                <div className="shrink-0 border-b border-slate-200/80 bg-slate-50 px-3 py-2.5 space-y-2">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm sm:text-base font-semibold text-slate-900">{toUppercaseTitle('Setores Cadastrados')}</h3>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Setores Cadastrados')}</h3>
                       <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">sectors</code> no Supabase</p>
                     </div>
-                    <span className="inline-flex h-5 px-2 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums shrink-0">
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
                       {getSectionSearch('sectors').trim()
                         ? `${filteredSectors.length} / ${sectors.length}`
                         : sectors.length}
@@ -1232,7 +1232,7 @@ export function CadastrosEstruturaView({
                       const displayNome = (s.nome || '').toLocaleUpperCase('pt-BR');
                       const displayId = s.id || '';
                       return (
-                        <div key={s.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                        <div key={s.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                           <div>
                             <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(s.nome)}</h4>
                             <p className="text-xs text-slate-500 mt-0.5">ID: <code className="font-mono text-slate-600">{displayId.toLowerCase()}</code></p>
@@ -1241,14 +1241,14 @@ export function CadastrosEstruturaView({
                             <button
                               type="button"
                               onClick={() => { setEditingSectorId(s.id); setSectorName(displayNome); }}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                              className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                             >
                               <Edit2 className="h-3.5 w-3.5" /> Editar
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteTarget({ type: 'sector', id: s.id, name: displayNome })}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -1265,18 +1265,18 @@ export function CadastrosEstruturaView({
 
         {/* SEÇÃO: CATEGORIAS */}
         {!isGlobalSearching && activeSection === 'categories' && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-              <div className="rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 shadow-2xs h-fit">
-                <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                   <Layers className="h-5 w-5 text-slate-800" />
-                  <h3 className="text-sm sm:text-base font-semibold text-slate-900">
+                  <h3 className="text-base font-bold text-slate-900">
                     {editingCategoryId ? 'Editar Categoria' : 'Nova Categoria'}
                   </h3>
                 </div>
-                <form onSubmit={handleSaveCategorySubmit} className="mt-2.5 space-y-2">
+                <form onSubmit={handleSaveCategorySubmit} className="mt-4 space-y-4">
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Nome da Categoria <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -1285,16 +1285,16 @@ export function CadastrosEstruturaView({
                       value={categoryName}
                       onChange={(e) => setCategoryName(e.target.value)}
                       placeholder="Ex.: Laboratório Prático"
-                      className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Setor Vinculado <span className="text-rose-500">*</span>
                     </label>
                     <div className="mt-1.5">
                       <SearchableSelect
-                        size="sm"
+                        size="lg"
                         ariaLabel="Setor Vinculado"
                         value={categorySectorId}
                         onChange={setCategorySectorId}
@@ -1304,12 +1304,12 @@ export function CadastrosEstruturaView({
                     </div>
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Cor do Tema
                     </label>
                     <div className="mt-1.5">
                       <SearchableSelect
-                        size="sm"
+                        size="lg"
                         ariaLabel="Cor do Tema"
                         value={categoryColor}
                         onChange={setCategoryColor}
@@ -1329,7 +1329,7 @@ export function CadastrosEstruturaView({
                     <button
                       type="submit"
                       disabled={savingCategory}
-                      className="flex-1 min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 transition-colors shadow-2xs"
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
                       {savingCategory ? (
                         <>
@@ -1347,7 +1347,7 @@ export function CadastrosEstruturaView({
                       <button
                         type="button"
                         onClick={() => { setEditingCategoryId(null); setCategoryName(''); }}
-                        className="min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                       >
                         Cancelar
                       </button>
@@ -1356,14 +1356,14 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                <div className="shrink-0 border-b border-slate-200/80 bg-slate-50 px-3 py-2.5 space-y-2">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm sm:text-base font-semibold text-slate-900">{toUppercaseTitle('Categorias Cadastradas')}</h3>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Categorias Cadastradas')}</h3>
                       <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">lab_categories</code> no Supabase</p>
                     </div>
-                    <span className="inline-flex h-5 px-2 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums shrink-0">
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
                       {getSectionSearch('categories').trim()
                         ? `${filteredCategories.length} / ${categories.length}`
                         : categories.length}
@@ -1387,7 +1387,7 @@ export function CadastrosEstruturaView({
                     filteredCategories.map((c) => {
                       const sec = sectorMap.get(c.sector_id);
                       return (
-                        <div key={c.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                        <div key={c.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                           <div>
                             <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(c.nome)}</h4>
                             <p className="text-xs text-slate-500 mt-0.5">
@@ -1403,14 +1403,14 @@ export function CadastrosEstruturaView({
                                 setCategorySectorId(c.sector_id);
                                 setCategoryColor(c.cor || 'blue');
                               }}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                              className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                             >
                               <Edit2 className="h-3.5 w-3.5" /> Editar
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteTarget({ type: 'category', id: c.id, name: c.nome })}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -1427,18 +1427,18 @@ export function CadastrosEstruturaView({
 
         {/* SEÇÃO: LABORATÓRIOS */}
         {!isGlobalSearching && activeSection === 'labs' && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-              <div className="rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 shadow-2xs h-fit">
-                <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                   <FlaskConical className="h-5 w-5 text-slate-800" />
-                  <h3 className="text-sm sm:text-base font-semibold text-slate-900">
+                  <h3 className="text-base font-bold text-slate-900">
                     {editingLabId ? 'Editar Laboratório' : 'Novo Laboratório'}
                   </h3>
                 </div>
-                <form onSubmit={handleSaveLabSubmit} className="mt-2.5 space-y-2">
+                <form onSubmit={handleSaveLabSubmit} className="mt-4 space-y-4">
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Nome do Laboratório <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -1447,16 +1447,16 @@ export function CadastrosEstruturaView({
                       value={labName}
                       onChange={(e) => setLabName(e.target.value)}
                       placeholder="Ex.: Lab Anatomia 1"
-                      className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Categoria <span className="text-rose-500">*</span>
                     </label>
                     <div className="mt-1.5">
                       <SearchableSelect
-                        size="sm"
+                        size="lg"
                         ariaLabel="Categoria"
                         value={labCategoryId}
                         onChange={setLabCategoryId}
@@ -1470,7 +1470,7 @@ export function CadastrosEstruturaView({
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                         Andar
                       </label>
                       <input
@@ -1478,11 +1478,11 @@ export function CadastrosEstruturaView({
                         value={labAndar}
                         onChange={(e) => setLabAndar(e.target.value)}
                         placeholder="Ex.: 2º Andar"
-                        className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                        className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                      <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                         Capacidade
                       </label>
                       <input
@@ -1490,7 +1490,7 @@ export function CadastrosEstruturaView({
                         min={0}
                         value={labCapacidade}
                         onChange={(e) => setLabCapacidade(Number(e.target.value))}
-                        className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none tabular-nums"
+                        className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none tabular-nums"
                       />
                     </div>
                   </div>
@@ -1498,7 +1498,7 @@ export function CadastrosEstruturaView({
                     <button
                       type="submit"
                       disabled={savingLab}
-                      className="flex-1 min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 transition-colors shadow-2xs"
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
                       {savingLab ? (
                         <>
@@ -1516,7 +1516,7 @@ export function CadastrosEstruturaView({
                       <button
                         type="button"
                         onClick={() => { setEditingLabId(null); setLabName(''); setLabAndar(''); }}
-                        className="min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                       >
                         Cancelar
                       </button>
@@ -1525,14 +1525,14 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                <div className="shrink-0 border-b border-slate-200/80 bg-slate-50 px-3 py-2.5 space-y-2">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm sm:text-base font-semibold text-slate-900">{toUppercaseTitle('Laboratórios Cadastrados')}</h3>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Laboratórios Cadastrados')}</h3>
                       <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">labs</code> no Supabase</p>
                     </div>
-                    <span className="inline-flex h-5 px-2 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums shrink-0">
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
                       {getSectionSearch('labs').trim()
                         ? `${filteredLabs.length} / ${labs.length}`
                         : labs.length}
@@ -1556,7 +1556,7 @@ export function CadastrosEstruturaView({
                     filteredLabs.map((l) => {
                       const cat = categoryMap.get(l.category_id);
                       return (
-                        <div key={l.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                        <div key={l.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                           <div>
                             <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(l.nome)}</h4>
                             <p className="text-xs text-slate-500 mt-0.5">
@@ -1573,14 +1573,14 @@ export function CadastrosEstruturaView({
                                 setLabCapacidade(l.capacidade || 30);
                                 setLabCategoryId(l.category_id);
                               }}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                              className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                             >
                               <Edit2 className="h-3.5 w-3.5" /> Editar
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteTarget({ type: 'lab', id: l.id, name: l.nome })}
-                              className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                              className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
@@ -1597,18 +1597,18 @@ export function CadastrosEstruturaView({
 
         {/* SEÇÃO: PROFESSORES */}
         {!isGlobalSearching && activeSection === 'professors' && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-              <div className="rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 shadow-2xs h-fit">
-                <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                   <GraduationCap className="h-5 w-5 text-slate-800" />
-                  <h3 className="text-sm sm:text-base font-semibold text-slate-900">
+                  <h3 className="text-base font-bold text-slate-900">
                     {editingProfId ? 'Editar Professor' : 'Novo Professor'}
                   </h3>
                 </div>
-                <form onSubmit={handleSaveProfessorSubmit} className="mt-2.5 space-y-2">
+                <form onSubmit={handleSaveProfessorSubmit} className="mt-4 space-y-4">
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Nome do Professor <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -1617,14 +1617,14 @@ export function CadastrosEstruturaView({
                       value={profName}
                       onChange={(e) => setProfName(e.target.value)}
                       placeholder="Ex.: Prof. Dr. Silva"
-                      className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600 mb-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
                       Setores Vinculados
                     </label>
-                    <div className="space-y-1 max-h-40 overflow-y-auto border border-slate-200/80 rounded-lg p-2">
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto border border-slate-200 rounded-xl p-2.5">
                       {sectors.map((s) => {
                         const checked = profSectorIds.includes(s.id);
                         return (
@@ -1651,7 +1651,7 @@ export function CadastrosEstruturaView({
                     <button
                       type="submit"
                       disabled={savingProf}
-                      className="flex-1 min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 transition-colors shadow-2xs"
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
                       {savingProf ? (
                         <>
@@ -1669,7 +1669,7 @@ export function CadastrosEstruturaView({
                       <button
                         type="button"
                         onClick={() => { setEditingProfId(null); setProfName(''); setProfSectorIds([]); }}
-                        className="min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                       >
                         Cancelar
                       </button>
@@ -1678,14 +1678,14 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                <div className="shrink-0 border-b border-slate-200/80 bg-slate-50 px-3 py-2.5 space-y-2">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm sm:text-base font-semibold text-slate-900">{toUppercaseTitle('Professores Cadastrados')}</h3>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Professores Cadastrados')}</h3>
                       <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">professors</code> no Supabase</p>
                     </div>
-                    <span className="inline-flex h-5 px-2 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums shrink-0">
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
                       {getSectionSearch('professors').trim()
                         ? `${filteredProfessors.length} / ${professors.length}`
                         : professors.length}
@@ -1707,7 +1707,7 @@ export function CadastrosEstruturaView({
                     </div>
                   ) : (
                     filteredProfessors.map((p) => (
-                      <div key={p.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                      <div key={p.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                         <div>
                           <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(p.name)}</h4>
                           <p className="text-xs text-slate-500 mt-0.5">
@@ -1724,14 +1724,14 @@ export function CadastrosEstruturaView({
                               setProfName(p.name);
                               setProfSectorIds(p.sector_ids || []);
                             }}
-                            className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                            className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                           >
                             <Edit2 className="h-3.5 w-3.5" /> Editar
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleteTarget({ type: 'professor', id: p.id, name: p.name })}
-                            className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -1747,18 +1747,18 @@ export function CadastrosEstruturaView({
 
         {/* SEÇÃO: DISCIPLINAS */}
         {!isGlobalSearching && activeSection === 'disciplines' && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-              <div className="rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 shadow-2xs h-fit">
-                <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                   <BookOpen className="h-5 w-5 text-slate-800" />
-                  <h3 className="text-sm sm:text-base font-semibold text-slate-900">
+                  <h3 className="text-base font-bold text-slate-900">
                     {editingDiscId ? 'Editar Disciplina' : 'Nova Disciplina'}
                   </h3>
                 </div>
-                <form onSubmit={handleSaveDisciplineSubmit} className="mt-2.5 space-y-2">
+                <form onSubmit={handleSaveDisciplineSubmit} className="mt-4 space-y-4">
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Nome da Disciplina <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -1767,14 +1767,14 @@ export function CadastrosEstruturaView({
                       value={discName}
                       onChange={(e) => setDiscName(e.target.value)}
                       placeholder="Ex.: Anatomia Humana I"
-                      className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600 mb-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
                       Setores Vinculados
                     </label>
-                    <div className="space-y-1 max-h-40 overflow-y-auto border border-slate-200/80 rounded-lg p-2">
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto border border-slate-200 rounded-xl p-2.5">
                       {sectors.map((s) => {
                         const checked = discSectorIds.includes(s.id);
                         return (
@@ -1801,7 +1801,7 @@ export function CadastrosEstruturaView({
                     <button
                       type="submit"
                       disabled={savingDisc}
-                      className="flex-1 min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 transition-colors shadow-2xs"
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
                       {savingDisc ? (
                         <>
@@ -1819,7 +1819,7 @@ export function CadastrosEstruturaView({
                       <button
                         type="button"
                         onClick={() => { setEditingDiscId(null); setDiscName(''); setDiscSectorIds([]); }}
-                        className="min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                       >
                         Cancelar
                       </button>
@@ -1828,14 +1828,14 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                <div className="shrink-0 border-b border-slate-200/80 bg-slate-50 px-3 py-2.5 space-y-2">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm sm:text-base font-semibold text-slate-900">{toUppercaseTitle('Disciplinas Cadastradas')}</h3>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Disciplinas Cadastradas')}</h3>
                       <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">disciplines</code> no Supabase</p>
                     </div>
-                    <span className="inline-flex h-5 px-2 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums shrink-0">
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
                       {getSectionSearch('disciplines').trim()
                         ? `${filteredDisciplines.length} / ${disciplines.length}`
                         : disciplines.length}
@@ -1857,7 +1857,7 @@ export function CadastrosEstruturaView({
                     </div>
                   ) : (
                     filteredDisciplines.map((d) => (
-                      <div key={d.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                      <div key={d.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                         <div>
                           <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(d.name)}</h4>
                           <p className="text-xs text-slate-500 mt-0.5">
@@ -1874,14 +1874,14 @@ export function CadastrosEstruturaView({
                               setDiscName(d.name);
                               setDiscSectorIds(d.sector_ids || []);
                             }}
-                            className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                            className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                           >
                             <Edit2 className="h-3.5 w-3.5" /> Editar
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleteTarget({ type: 'discipline', id: d.id, name: d.name })}
-                            className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -1897,18 +1897,18 @@ export function CadastrosEstruturaView({
 
         {/* SEÇÃO: TURMAS */}
         {!isGlobalSearching && activeSection === 'turmas' && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-              <div className="rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 shadow-2xs h-fit">
-                <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                   <Users className="h-5 w-5 text-slate-800" />
-                  <h3 className="text-sm sm:text-base font-semibold text-slate-900">
+                  <h3 className="text-base font-bold text-slate-900">
                     {editingTurmaId ? 'Editar Turma' : 'Nova Turma'}
                   </h3>
                 </div>
-                <form onSubmit={handleSaveTurmaSubmit} className="mt-2.5 space-y-2">
+                <form onSubmit={handleSaveTurmaSubmit} className="mt-4 space-y-4">
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Nome da Turma <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -1917,14 +1917,14 @@ export function CadastrosEstruturaView({
                       value={turmaName}
                       onChange={(e) => setTurmaName(e.target.value)}
                       placeholder="Ex.: MED-1A"
-                      className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600 mb-1.5">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">
                       Setores Vinculados
                     </label>
-                    <div className="space-y-1 max-h-40 overflow-y-auto border border-slate-200/80 rounded-lg p-2">
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto border border-slate-200 rounded-xl p-2.5">
                       {sectors.map((s) => {
                         const checked = turmaSectorIds.includes(s.id);
                         return (
@@ -1951,7 +1951,7 @@ export function CadastrosEstruturaView({
                     <button
                       type="submit"
                       disabled={savingTurma}
-                      className="flex-1 min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 transition-colors shadow-2xs"
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
                       {savingTurma ? (
                         <>
@@ -1969,7 +1969,7 @@ export function CadastrosEstruturaView({
                       <button
                         type="button"
                         onClick={() => { setEditingTurmaId(null); setTurmaName(''); setTurmaSectorIds([]); }}
-                        className="min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                       >
                         Cancelar
                       </button>
@@ -1978,14 +1978,14 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                <div className="shrink-0 border-b border-slate-200/80 bg-slate-50 px-3 py-2.5 space-y-2">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm sm:text-base font-semibold text-slate-900">{toUppercaseTitle('Turmas Cadastradas')}</h3>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Turmas Cadastradas')}</h3>
                       <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">turmas</code> no Supabase</p>
                     </div>
-                    <span className="inline-flex h-5 px-2 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums shrink-0">
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
                       {getSectionSearch('turmas').trim()
                         ? `${filteredTurmas.length} / ${turmas.length}`
                         : turmas.length}
@@ -2007,7 +2007,7 @@ export function CadastrosEstruturaView({
                     </div>
                   ) : (
                     filteredTurmas.map((t) => (
-                      <div key={t.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                      <div key={t.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                         <div>
                           <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(t.name)}</h4>
                           <p className="text-xs text-slate-500 mt-0.5">
@@ -2024,14 +2024,14 @@ export function CadastrosEstruturaView({
                               setTurmaName(t.name);
                               setTurmaSectorIds(t.sector_ids || []);
                             }}
-                            className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                            className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                           >
                             <Edit2 className="h-3.5 w-3.5" /> Editar
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleteTarget({ type: 'turma', id: t.id, name: t.name })}
-                            className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -2047,16 +2047,16 @@ export function CadastrosEstruturaView({
 
         {/* SEÇÃO: CONTEÚDO DA AULA (TEMAS) */}
         {!isGlobalSearching && activeSection === 'temas' && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-              <div className="rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 shadow-2xs h-fit">
-                <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                   <FileText className="h-5 w-5 text-slate-800" />
-                  <h3 className="text-sm sm:text-base font-semibold text-slate-900">Novo Conteúdo da Aula</h3>
+                  <h3 className="text-base font-bold text-slate-900">Novo Conteúdo da Aula</h3>
                 </div>
-                <form onSubmit={handleSaveThemeSubmit} className="mt-2.5 space-y-2">
+                <form onSubmit={handleSaveThemeSubmit} className="mt-4 space-y-4">
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Tema / Conteúdo <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -2065,16 +2065,16 @@ export function CadastrosEstruturaView({
                       value={themeName}
                       onChange={(e) => setThemeName(e.target.value)}
                       placeholder="Ex.: Osteologia do Crânio"
-                      className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Setor Vinculado (Opcional)
                     </label>
                     <div className="mt-1.5">
                       <SearchableSelect
-                        size="sm"
+                        size="lg"
                         ariaLabel="Setor Vinculado"
                         value={themeSectorId}
                         onChange={setThemeSectorId}
@@ -2089,7 +2089,7 @@ export function CadastrosEstruturaView({
                   <button
                     type="submit"
                     disabled={savingTheme}
-                    className="w-full min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 transition-colors shadow-2xs"
+                    className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                   >
                     {savingTheme ? (
                       <>
@@ -2106,14 +2106,14 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                <div className="shrink-0 border-b border-slate-200/80 bg-slate-50 px-3 py-2.5 space-y-2">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm sm:text-base font-semibold text-slate-900">{toUppercaseTitle('Conteúdos Cadastrados')}</h3>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Conteúdos Cadastrados')}</h3>
                       <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">catalog_items</code> (tipo 'conteudo')</p>
                     </div>
-                    <span className="inline-flex h-5 px-2 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums shrink-0">
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
                       {getSectionSearch('temas').trim()
                         ? `${filteredThemes.length} / ${themesList.length}`
                         : themesList.length}
@@ -2137,7 +2137,7 @@ export function CadastrosEstruturaView({
                     filteredThemes.map((item) => {
                       const sec = item.sector_id ? sectorMap.get(item.sector_id) : null;
                       return (
-                        <div key={item.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                        <div key={item.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                           <div>
                             <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(item.valor)}</h4>
                             <p className="text-xs text-slate-500 mt-0.5">
@@ -2147,7 +2147,7 @@ export function CadastrosEstruturaView({
                           <button
                             type="button"
                             onClick={() => setDeleteTarget({ type: 'catalog', id: item.id, name: item.valor })}
-                            className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -2163,18 +2163,18 @@ export function CadastrosEstruturaView({
 
         {/* SEÇÃO: CURSOS */}
         {!isGlobalSearching && activeSection === 'cursos' && (
-          <div className="space-y-2">
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-2">
-              <div className="rounded-lg border border-slate-200/80 bg-white p-2.5 sm:p-3 shadow-2xs h-fit">
-                <div className="flex items-center gap-1.5 border-b border-slate-100 pb-2">
+          <div className="space-y-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs h-fit">
+                <div className="flex items-center gap-2 border-b border-slate-100 pb-3">
                   <GraduationCap className="h-5 w-5 text-slate-800" />
-                  <h3 className="text-sm sm:text-base font-semibold text-slate-900">
+                  <h3 className="text-base font-bold text-slate-900">
                     {editingCourseId ? 'Editar Curso' : 'Novo Curso'}
                   </h3>
                 </div>
-                <form onSubmit={handleSaveCourseSubmit} className="mt-2.5 space-y-2">
+                <form onSubmit={handleSaveCourseSubmit} className="mt-4 space-y-4">
                   <div>
-                    <label className="block text-[11px] font-semibold uppercase tracking-normal text-slate-600">
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-600">
                       Nome do Curso <span className="text-rose-500">*</span>
                     </label>
                     <input
@@ -2183,14 +2183,14 @@ export function CadastrosEstruturaView({
                       value={courseName}
                       onChange={(e) => setCourseName(e.target.value)}
                       placeholder="Ex.: Medicina"
-                      className="mt-1 w-full min-h-[40px] sm:min-h-[32px] sm:h-8 rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                      className="mt-1.5 w-full min-h-[44px] rounded-xl border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
                     />
                   </div>
                   <div className="flex items-center gap-2 pt-2">
                     <button
                       type="submit"
                       disabled={savingCourse}
-                      className="flex-1 min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D]/90 px-2.5 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#003B6D] disabled:opacity-60 transition-colors shadow-2xs"
+                      className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
                       {savingCourse ? (
                         <>
@@ -2208,7 +2208,7 @@ export function CadastrosEstruturaView({
                       <button
                         type="button"
                         onClick={() => { setEditingCourseId(null); setCourseName(''); }}
-                        className="min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                        className="min-h-[44px] px-4 rounded-xl border border-slate-200 text-sm font-semibold text-slate-700 hover:bg-slate-50 transition-colors"
                       >
                         Cancelar
                       </button>
@@ -2217,14 +2217,14 @@ export function CadastrosEstruturaView({
                 </form>
               </div>
 
-              <div className="lg:col-span-2 rounded-lg border border-slate-200/80 bg-white shadow-2xs overflow-hidden flex flex-col">
-                <div className="shrink-0 border-b border-slate-200/80 bg-slate-50 px-3 py-2.5 space-y-2">
+              <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden flex flex-col">
+                <div className="shrink-0 border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
                   <div className="flex items-center justify-between gap-3">
                     <div>
-                      <h3 className="text-sm sm:text-base font-semibold text-slate-900">{toUppercaseTitle('Cursos Cadastrados')}</h3>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Cursos Cadastrados')}</h3>
                       <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">courses</code> no Supabase</p>
                     </div>
-                    <span className="inline-flex h-5 px-2 items-center rounded-full bg-slate-200 text-[11px] font-semibold text-slate-700 tabular-nums shrink-0">
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
                       {getSectionSearch('cursos').trim()
                         ? `${filteredCourses.length} / ${courses.length}`
                         : courses.length}
@@ -2246,7 +2246,7 @@ export function CadastrosEstruturaView({
                     </div>
                   ) : (
                     filteredCourses.map((c) => (
-                      <div key={c.id} className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-slate-50/80 transition-colors">
+                      <div key={c.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                         <div>
                           <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(c.name)}</h4>
                           <p className="text-xs text-slate-500 mt-0.5">ID: <code className="font-mono text-slate-600">{c.id}</code></p>
@@ -2255,14 +2255,14 @@ export function CadastrosEstruturaView({
                           <button
                             type="button"
                             onClick={() => { setEditingCourseId(c.id); setCourseName(c.name); }}
-                            className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 items-center gap-1 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                            className="inline-flex h-9 px-3 items-center gap-1 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100 transition-colors"
                           >
                             <Edit2 className="h-3.5 w-3.5" /> Editar
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleteTarget({ type: 'course', id: c.id, name: c.name })}
-                            className="inline-flex min-h-[40px] sm:min-h-[32px] sm:h-8 w-10 sm:w-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/60 text-rose-700 hover:bg-rose-100 transition-colors"
+                            className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-rose-200 bg-rose-50/50 text-rose-700 hover:bg-rose-100 transition-colors"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -2287,16 +2287,16 @@ export function CadastrosEstruturaView({
 
       {/* Confirmação de exclusão */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-3">
-          <div className="w-full max-w-md rounded-xl border border-slate-200/80 bg-white p-3 sm:p-4 shadow-2xs space-y-2.5">
-            <h3 className="text-sm sm:text-base font-semibold text-slate-900">Excluir "{deleteTarget.name}"?</h3>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/50 p-4">
+          <div className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4">
+            <h3 className="text-lg font-bold text-slate-900">Excluir "{deleteTarget.name}"?</h3>
             <p className="text-xs text-slate-600">Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.</p>
-            <div className="flex items-center justify-end gap-1.5 pt-1">
+            <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
                 disabled={deleting}
                 onClick={() => setDeleteTarget(null)}
-                className="min-h-[40px] sm:min-h-[32px] sm:h-8 px-2.5 rounded-lg border border-slate-200 bg-white text-[11px] sm:text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancelar
               </button>
@@ -2304,7 +2304,7 @@ export function CadastrosEstruturaView({
                 type="button"
                 disabled={deleting}
                 onClick={() => void handleConfirmDelete()}
-                className="min-h-[40px] sm:min-h-[32px] sm:h-8 inline-flex items-center gap-1.5 px-2.5 rounded-lg bg-[#D9162A]/90 text-[11px] sm:text-xs font-semibold text-white hover:bg-[#D9162A] disabled:opacity-60 shadow-2xs"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60 shadow-xs"
               >
                 {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 <span>{deleting ? 'Excluindo...' : 'Excluir definitivamente'}</span>
