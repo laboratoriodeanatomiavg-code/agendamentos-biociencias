@@ -118,10 +118,12 @@ export function CronogramasModal({
   } | null>(null);
   const [savingLesson, setSavingLesson] = useState(false);
   const [deleteLessonTarget, setDeleteLessonTarget] = useState<CronogramaLesson | null>(null);
+  const [deletingLesson, setDeletingLesson] = useState(false);
 
   // Exclusão com opção de manter ou excluir agendamentos vinculados
   const [deleteTarget, setDeleteTarget] = useState<Cronograma | null>(null);
   const [deleteLinkedBookings, setDeleteLinkedBookings] = useState(false);
+  const [deletingCronograma, setDeletingCronograma] = useState(false);
   const [openingFileId, setOpeningFileId] = useState<string | null>(null);
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
@@ -626,7 +628,8 @@ export function CronogramasModal({
   };
 
   const handleConfirmDeleteLesson = async () => {
-    if (!supabase || !canEdit || !deleteLessonTarget) return;
+    if (!supabase || !canEdit || !deleteLessonTarget || deletingLesson) return;
+    setDeletingLesson(true);
     try {
       const { error } = await supabase
         .from('cronograma_lessons')
@@ -638,6 +641,8 @@ export function CronogramasModal({
       showToast('success', 'Aula removida do cronograma');
     } catch (err) {
       showToast('error', 'Erro ao excluir aula', err instanceof Error ? err.message : '');
+    } finally {
+      setDeletingLesson(false);
     }
   };
 
@@ -738,7 +743,8 @@ export function CronogramasModal({
   };
 
   const handleConfirmDelete = async () => {
-    if (!supabase || !deleteTarget) return;
+    if (!supabase || !deleteTarget || deletingCronograma) return;
+    setDeletingCronograma(true);
     try {
       const { data, error } = await supabase.rpc('delete_cronograma_with_options', {
         p_cronograma_id: deleteTarget.id,
@@ -767,6 +773,8 @@ export function CronogramasModal({
       );
     } catch (err) {
       showToast('error', 'Erro ao excluir cronograma', err instanceof Error ? err.message : '');
+    } finally {
+      setDeletingCronograma(false);
     }
   };
 
@@ -1790,20 +1798,23 @@ export function CronogramasModal({
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
+                disabled={deletingCronograma}
                 onClick={() => setDeleteTarget(null)}
-                className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 cursor-pointer hover:bg-slate-50"
+                className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 cursor-pointer hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancelar
               </button>
               <button
                 type="button"
+                disabled={deletingCronograma}
                 onClick={async () => {
                   await handleConfirmDelete();
                   setDeleteTarget(null);
                 }}
-                className="min-h-[44px] rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 cursor-pointer disabled:opacity-60"
               >
-                Excluir cronograma
+                {deletingCronograma && <Loader2 className="h-4 w-4 animate-spin" />}
+                {deletingCronograma ? 'Excluindo...' : 'Excluir cronograma'}
               </button>
             </div>
           </div>
@@ -1828,17 +1839,20 @@ export function CronogramasModal({
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
+                disabled={deletingLesson}
                 onClick={() => setDeleteLessonTarget(null)}
-                className="min-h-[40px] rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="min-h-[40px] rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
               >
                 Cancelar
               </button>
               <button
                 type="button"
+                disabled={deletingLesson}
                 onClick={() => void handleConfirmDeleteLesson()}
-                className="min-h-[40px] rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer"
+                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer disabled:opacity-60"
               >
-                Excluir aula
+                {deletingLesson && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {deletingLesson ? 'Excluindo...' : 'Excluir aula'}
               </button>
             </div>
           </div>

@@ -133,13 +133,6 @@ export interface Course {
   updated_by?: string | null;
 }
 
-export interface PeriodItem {
-  id: string;
-  name: string;
-  created_at?: string;
-  updated_at?: string;
-  updated_by?: string | null;
-}
 
 export interface Cronograma {
   id: string;
@@ -194,7 +187,7 @@ export interface Booking {
   curso: string;
   turma: string;
   periodo: string;
-  periodo_academico: string;
+  periodo_academico?: string;
   aula: string;
   tema: string;
   qtd_alunos: number;

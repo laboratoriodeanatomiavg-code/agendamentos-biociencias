@@ -22,7 +22,6 @@ import type {
   Professor,
   Discipline,
   Course,
-  PeriodItem,
   Turma,
 } from '../types';
 import { BOOKING_STATUS_OPTIONS } from '../utils/colorPalette';
@@ -30,6 +29,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { useToast } from './ToastProvider';
 import { SearchableSelect } from './SearchableSelect';
 import { supabase } from '../lib/supabase';
+import { toUppercaseTitle, toTitleCase } from '../utils/textUtils';
 
 function formatFullDateTime(isoString?: string | null): string {
   if (!isoString) return '—';
@@ -65,7 +65,6 @@ const FIELD_TRANSLATIONS: Record<string, string> = {
   professor: 'professor',
   curso: 'curso',
   turma: 'turma',
-  periodo_academico: 'período',
   aula: 'aula',
   tema: 'tema',
   qtd_alunos: 'nº de alunos',
@@ -93,7 +92,6 @@ interface BookingModalProps {
   disciplines: Discipline[];
   turmas?: Turma[];
   courses?: Course[];
-  periods?: PeriodItem[];
   cronogramas: Cronograma[];
   autoReallocate: boolean;
   findFreeLabsForSlot: (
@@ -130,7 +128,6 @@ export function BookingModal({
   disciplines,
   turmas = [],
   courses = [],
-  periods = [],
   cronogramas,
   autoReallocate,
   findFreeLabsForSlot,
@@ -160,8 +157,8 @@ export function BookingModal({
   const [professor, setProfessor] = useState('');
   const [curso, setCurso] = useState('');
   const [turma, setTurma] = useState('');
-  const [periodoAcademico, setPeriodoAcademico] = useState('');
   const [tema, setTema] = useState('');
+  const [savingQuickAddType, setSavingQuickAddType] = useState<CatalogItemType | null>(null);
   const [qtdAlunos, setQtdAlunos] = useState(0);
   const [status, setStatus] = useState<BookingStatus>('agendada');
   const [observacoes, setObservacoes] = useState('');
@@ -229,7 +226,6 @@ export function BookingModal({
       setProfessor('');
       setCurso('');
       setTurma('');
-      setPeriodoAcademico('');
       setTema('');
       setQtdAlunos(0);
       setStatus('agendada');
@@ -277,7 +273,6 @@ export function BookingModal({
       setProfessor(initialBooking.professor);
       setCurso(initialBooking.curso);
       setTurma(initialBooking.turma);
-      setPeriodoAcademico(initialBooking.periodo_academico || initialBooking.periodo || '');
       setTema(initialBooking.tema || initialBooking.aula || '');
       setQtdAlunos(initialBooking.qtd_alunos || 0);
       setStatus(isDuplicateMode ? 'agendada' : initialBooking.status);
@@ -298,7 +293,6 @@ export function BookingModal({
       setProfessor('');
       setCurso('');
       setTurma('');
-      setPeriodoAcademico('');
       setTema('');
       setQtdAlunos(0);
       setStatus('agendada');
@@ -482,26 +476,6 @@ export function BookingModal({
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'pt-BR', { sensitivity: 'base' }));
   }, [localCatalogItems, activeSectorId]);
 
-  const periodOptions = useMemo(() => {
-    const set = new Set<string>();
-    periods.forEach((p) => set.add(p.name));
-    [
-      '1º Período',
-      '2º Período',
-      '3º Período',
-      '4º Período',
-      '5º Período',
-      '6º Período',
-      '7º Período',
-      '8º Período',
-      '9º Período',
-      '10º Período',
-      '11º Período',
-      '12º Período',
-    ].forEach((def) => set.add(def));
-    return Array.from(set);
-  }, [periods]);
-
   const materialOptions = useMemo(() => getOptionsFor('material'), [localCatalogItems, activeSectorId]);
 
   const submitWithLab = async (targetLabId: string) => {
@@ -544,7 +518,6 @@ export function BookingModal({
       curso: curso.trim(),
       turma: turma.trim(),
       periodo: targetSlot.rotulo,
-      periodo_academico: periodoAcademico.trim(),
       aula: tema.trim(),
       tema: tema.trim(),
       qtd_alunos: Math.max(0, Number(qtdAlunos) || 0),
@@ -584,6 +557,7 @@ export function BookingModal({
 
   const handleQuickAdd = async (tipo: CatalogItemType, value: string) => {
     if (!value.trim()) return;
+    setSavingQuickAddType(tipo);
     try {
       await onQuickAddCatalog(
         tipo,
@@ -593,6 +567,8 @@ export function BookingModal({
       showToast('success', 'Item adicionado aos cadastros', value.trim());
     } catch (err) {
       showToast('error', 'Não foi possível cadastrar', err instanceof Error ? err.message : '');
+    } finally {
+      setSavingQuickAddType(null);
     }
   };
 
@@ -621,11 +597,13 @@ export function BookingModal({
           <div>
             <div className="flex items-center gap-2">
               <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                {isEditing
-                  ? 'Editar Agendamento'
-                  : isDuplicateMode
-                    ? 'Duplicar Agendamento'
-                    : 'Novo Agendamento'}
+                {toUppercaseTitle(
+                  isEditing
+                    ? 'Editar Agendamento'
+                    : isDuplicateMode
+                      ? 'Duplicar Agendamento'
+                      : 'Novo Agendamento'
+                )}
               </p>
               {selectedSector && (
                 <span
@@ -641,14 +619,14 @@ export function BookingModal({
                       : 'bg-slate-100 text-slate-700 border-slate-200'
                   }`}
                 >
-                  {selectedSector.nome}
+                  {toTitleCase(selectedSector.nome)}
                 </span>
               )}
             </div>
             <h2 className="mt-0.5 text-lg font-bold text-slate-900">
               {selectedLab
-                ? `${selectedLab.nome}${selectedCategory ? ` · ${selectedCategory.nome}` : ''}`
-                : 'Selecione o laboratório'}
+                ? `${toUppercaseTitle(selectedLab.nome)}${selectedCategory ? ` · ${toTitleCase(selectedCategory.nome)}` : ''}`
+                : 'SELECIONE O LABORATÓRIO'}
             </h2>
           </div>
 
@@ -771,10 +749,11 @@ export function BookingModal({
                 {canEdit && professor.trim() && !professorOptions.includes(professor.trim()) && (
                   <button
                     type="button"
+                    disabled={savingQuickAddType === 'professor'}
                     onClick={() => void handleQuickAdd('professor', professor)}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer disabled:opacity-50"
                   >
-                    <Plus className="h-3 w-3" /> Salvar no catálogo
+                    {savingQuickAddType === 'professor' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />} Salvar no catálogo
                   </button>
                 )}
               </div>
@@ -795,10 +774,11 @@ export function BookingModal({
                 {canEdit && curso.trim() && !courseOptions.includes(curso.trim()) && (
                   <button
                     type="button"
+                    disabled={savingQuickAddType === 'curso'}
                     onClick={() => void handleQuickAdd('curso', curso)}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer disabled:opacity-50"
                   >
-                    <Plus className="h-3 w-3" /> Salvar curso
+                    {savingQuickAddType === 'curso' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />} Salvar curso
                   </button>
                 )}
               </div>
@@ -821,10 +801,11 @@ export function BookingModal({
                 {canEdit && disciplina.trim() && !disciplineOptions.includes(disciplina.trim()) && (
                   <button
                     type="button"
+                    disabled={savingQuickAddType === 'disciplina'}
                     onClick={() => void handleQuickAdd('disciplina', disciplina)}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer disabled:opacity-50"
                   >
-                    <Plus className="h-3 w-3" /> Salvar no catálogo
+                    {savingQuickAddType === 'disciplina' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />} Salvar no catálogo
                   </button>
                 )}
               </div>
@@ -845,10 +826,11 @@ export function BookingModal({
                 {canEdit && turma.trim() && !turmaOptions.includes(turma.trim()) && (
                   <button
                     type="button"
+                    disabled={savingQuickAddType === 'turma'}
                     onClick={() => void handleQuickAdd('turma', turma)}
-                    className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer disabled:opacity-50"
                   >
-                    <Plus className="h-3 w-3" /> Salvar
+                    {savingQuickAddType === 'turma' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />} Salvar
                   </button>
                 )}
               </div>
@@ -872,10 +854,11 @@ export function BookingModal({
               {canEdit && tema.trim() && !themeOptions.includes(tema.trim()) && (
                 <button
                   type="button"
+                  disabled={savingQuickAddType === 'conteudo'}
                   onClick={() => void handleQuickAdd('conteudo', tema)}
-                  className="inline-flex items-center gap-0.5 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer disabled:opacity-50"
                 >
-                  <Plus className="h-3 w-3" /> Salvar conteúdo
+                  {savingQuickAddType === 'conteudo' ? <Loader2 className="h-3 w-3 animate-spin" /> : <Plus className="h-3 w-3" />} Salvar conteúdo
                 </button>
               )}
             </div>
@@ -1020,8 +1003,9 @@ export function BookingModal({
                 <>
                   <button
                     type="button"
+                    disabled={saving}
                     onClick={() => setConfirmDeleteOpen(true)}
-                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-50"
                   >
                     <Trash2 className="h-4 w-4" />
                     Excluir
@@ -1038,8 +1022,9 @@ export function BookingModal({
             <div className="flex items-center gap-2 ml-auto">
               <button
                 type="button"
+                disabled={saving}
                 onClick={onClose}
-                className="min-h-[44px] rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                className="min-h-[44px] rounded-lg border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 {canEdit ? 'Cancelar' : 'Fechar'}
               </button>

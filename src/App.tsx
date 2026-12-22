@@ -86,7 +86,6 @@ function LabSchedulerWorkspace() {
     disciplines,
     turmas,
     courses,
-    periods,
     cronogramas,
     cronogramaLessons,
     bookings,
@@ -299,7 +298,6 @@ function LabSchedulerWorkspace() {
           curso: booking.curso,
           turma: booking.turma,
           periodo: targetSlot.rotulo,
-          periodo_academico: booking.periodo_academico,
           aula: booking.aula,
           tema: booking.tema,
           qtd_alunos: booking.qtd_alunos,
@@ -361,7 +359,6 @@ function LabSchedulerWorkspace() {
       curso: crono.curso,
       turma: lesson.turma || crono.turma,
       periodo: crono.periodo,
-      periodo_academico: crono.periodo_academico,
       aula: lesson.tema,
       tema: lesson.tema,
       qtd_alunos: 0,
@@ -420,7 +417,6 @@ function LabSchedulerWorkspace() {
       curso: crono.curso || '',
       turma: lesson.turma || crono.turma || '',
       periodo: targetSlot.rotulo,
-      periodo_academico: crono.periodo_academico || crono.periodo || '',
       aula: lesson.tema || '',
       tema: lesson.tema || '',
       qtd_alunos: 0,
@@ -1467,7 +1463,6 @@ function LabSchedulerWorkspace() {
         disciplines={disciplines}
         turmas={turmas}
         courses={courses}
-        periods={periods}
         cronogramas={cronogramas}
         autoReallocate={autoReallocate}
         findFreeLabsForSlot={findFreeLabsForSlot}

@@ -20,6 +20,7 @@ import {
 import type { Booking, BookingStatus, Cronograma, Lab, LabCategory, Sector, ShiftId, TimeSlot } from '../types';
 import { getLabFixedColor } from '../utils/colorPalette';
 import { addDaysISO, formatDateLongPT, formatDateShortPT, getTodayISO } from '../utils/dateUtils';
+import { toUppercaseTitle, toTitleCase } from '../utils/textUtils';
 import { exportCategoryOccupancyPDF } from '../utils/pdfExport';
 import { useToast } from './ToastProvider';
 import { CategoryReportModal } from './CategoryReportModal';
@@ -582,17 +583,17 @@ export function DashboardView({
           {/* Left: Título e Subtítulo */}
           <div className="min-w-0 space-y-0.5 sm:space-y-1">
             <div className="flex items-center gap-1.5 text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-500 min-w-0">
-              <span className="shrink-0">Visão Executiva</span>
+              <span className="shrink-0">{toTitleCase('Visão Executiva')}</span>
               <span aria-hidden="true" className="shrink-0">·</span>
-              <span className="truncate">{formatDateLongPT(selectedDate)}</span>
+              <span className="truncate">{toTitleCase(formatDateLongPT(selectedDate))}</span>
             </div>
 
             <h2 className="text-sm sm:text-base font-bold tracking-tight text-slate-800 leading-tight">
-              Painel Operacional de Laboratórios
+              {toUppercaseTitle('Painel Operacional de Laboratórios')}
             </h2>
 
             <p className="text-xs sm:text-sm text-slate-500 leading-snug">
-              Monitoramento de ocupação, agendamentos em tempo real e capacidade física integrada.
+              {toTitleCase('Monitoramento de ocupação, agendamentos em tempo real e capacidade física integrada.')}
             </p>
           </div>
 
@@ -772,10 +773,10 @@ export function DashboardView({
               <div className="flex items-center justify-between text-slate-500 text-xs font-semibold">
                 <span className="flex items-center gap-1.5">
                   <Calendar className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                  <span>Aulas de Hoje</span>
+                  <span>{toUppercaseTitle('Aulas de Hoje')}</span>
                 </span>
                 <span className="text-[10px] sm:text-[11px] font-medium text-slate-400">
-                  {formatDateShortPT(selectedDate)}
+                  {toTitleCase(formatDateShortPT(selectedDate))}
                 </span>
               </div>
 
@@ -840,10 +841,10 @@ export function DashboardView({
               <div className="flex items-center justify-between text-slate-500 text-[11px] sm:text-xs font-semibold">
                 <span className="flex items-center gap-1.5">
                   <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4 text-slate-400" />
-                  <span>Aulas de Amanhã</span>
+                  <span>{toUppercaseTitle('Aulas de Amanhã')}</span>
                 </span>
                 <span className="text-[10px] sm:text-[11px] font-medium text-slate-400">
-                  {formatDateShortPT(tomorrowISO)}
+                  {toTitleCase(formatDateShortPT(tomorrowISO))}
                 </span>
               </div>
 
@@ -912,8 +913,8 @@ export function DashboardView({
         <div>
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <h3 className="text-sm sm:text-base font-bold text-slate-800">Demanda por Turno</h3>
-              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">Ocupação das salas em {formatDateShortPT(selectedDate)}</p>
+              <h3 className="text-sm sm:text-base font-bold text-slate-800">{toUppercaseTitle('Demanda por Turno')}</h3>
+              <p className="text-xs sm:text-sm text-slate-500 mt-0.5">{toTitleCase(`Ocupação das salas em ${formatDateShortPT(selectedDate)}`)}</p>
             </div>
             <Clock className="h-4 w-4 text-slate-400 shrink-0" />
           </div>
@@ -996,7 +997,7 @@ export function DashboardView({
             <div className="min-w-0">
               <div className="flex items-center gap-1.5">
                 <h3 className="text-sm sm:text-base font-bold text-slate-800 group-hover:text-[#003B6D] transition-colors">
-                  Ocupação por Categoria de Laboratório
+                  {toUppercaseTitle('Ocupação por Categoria de Laboratório')}
                 </h3>
                 {/* Ícone principal para abrir/recolher a relação na secção */}
                 <span className="p-0.5 rounded text-slate-400 group-hover:text-[#003B6D] transition-colors shrink-0">
@@ -1004,7 +1005,7 @@ export function DashboardView({
                 </span>
               </div>
               <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                Contagem total de aulas agrupada por categoria (excluindo reservas canceladas)
+                {toTitleCase('Contagem total de aulas agrupada por categoria (excluindo reservas canceladas)')}
               </p>
             </div>
           </button>

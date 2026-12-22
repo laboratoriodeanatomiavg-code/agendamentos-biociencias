@@ -94,6 +94,7 @@ export function CadastrosModal({
   const [catName, setCatName] = useState('');
   const [catSectorId, setCatSectorId] = useState(sectors[0]?.id || 'anatomia');
   const [catColor, setCatColor] = useState('blue');
+  const [savingCategory, setSavingCategory] = useState(false);
 
   // Novo Horário
   const [slotShift, setSlotShift] = useState<ShiftId>('manha');
@@ -101,6 +102,8 @@ export function CadastrosModal({
   const [slotTime, setSlotTime] = useState('');
   const [slotExtra, setSlotExtra] = useState(false);
   const [savingSlot, setSavingSlot] = useState(false);
+  const [deletingCatalogId, setDeletingCatalogId] = useState<string | null>(null);
+  const [deletingSlotId, setDeletingSlotId] = useState<string | null>(null);
 
   const filteredCatalogItems = useMemo(() => {
     return catalogItems.filter(
@@ -188,7 +191,7 @@ export function CadastrosModal({
   const handleCreateCategory = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!supabase || !catName.trim()) return;
-    setSavingLab(true);
+    setSavingCategory(true);
     try {
       const slug = `cat-${catSectorId}-${Date.now().toString(36)}`;
       const { error } = await supabase.from('lab_categories').insert({
@@ -206,7 +209,7 @@ export function CadastrosModal({
     } catch (err) {
       showToast('error', 'Erro ao criar categoria', err instanceof Error ? err.message : '');
     } finally {
-      setSavingLab(false);
+      setSavingCategory(false);
     }
   };
 
@@ -241,17 +244,22 @@ export function CadastrosModal({
   const handleDeleteTimeSlot = async (slotId: string) => {
     if (!supabase) return;
     if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
-    const { error } = await supabase.from('time_slots').delete().eq('id', slotId);
-    if (error) {
-      showToast(
-        'error',
-        'Não foi possível excluir horário',
-        'Verifique se já existem aulas vinculadas a este horário.'
-      );
-      return;
+    setDeletingSlotId(slotId);
+    try {
+      const { error } = await supabase.from('time_slots').delete().eq('id', slotId);
+      if (error) {
+        showToast(
+          'error',
+          'Não foi possível excluir horário',
+          'Verifique se já existem aulas vinculadas a este horário.'
+        );
+        return;
+      }
+      await onRefreshAll();
+      showToast('success', 'Horário excluído');
+    } finally {
+      setDeletingSlotId(null);
     }
-    await onRefreshAll();
-    showToast('success', 'Horário excluído');
   };
 
   const tabs: { id: TabKey; label: string; icon: React.ReactNode; adminOnly?: boolean }[] = [
@@ -383,8 +391,10 @@ export function CadastrosModal({
                       <span className="font-medium text-slate-800">{item.valor}</span>
                       <button
                         type="button"
+                        disabled={deletingCatalogId === item.id}
                         onClick={async () => {
                           if (!window.confirm('Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.')) return;
+                          setDeletingCatalogId(item.id);
                           try {
                             await onDeleteCatalogItem(item.id);
                             showToast('success', 'Item removido');
@@ -394,12 +404,18 @@ export function CadastrosModal({
                               'Erro ao excluir',
                               err instanceof Error ? err.message : ''
                             );
+                          } finally {
+                            setDeletingCatalogId(null);
                           }
                         }}
                         aria-label={`Remover ${item.valor}`}
-                        className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                        className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
                       >
-                        <Trash2 className="h-4 w-4" />
+                        {deletingCatalogId === item.id ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <Trash2 className="h-4 w-4" />
+                        )}
                       </button>
                     </div>
                   ))
@@ -465,10 +481,19 @@ export function CadastrosModal({
                   <button
                     type="submit"
                     disabled={savingLab}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-800"
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
                   >
-                    <Plus className="h-4 w-4" />
-                    Criar Lab
+                    {savingLab ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Salvando...
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" />
+                        Criar Lab
+                      </>
+                    )}
                   </button>
                 </div>
               </form>
@@ -497,11 +522,20 @@ export function CadastrosModal({
                   />
                   <button
                     type="submit"
-                    disabled={savingLab}
-                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50"
+                    disabled={savingCategory}
+                    className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-60"
                   >
-                    <Plus className="h-4 w-4" />
-                    Criar Categoria
+                    {savingCategory ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Salvando...
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" />
+                        Criar Categoria
+                      </>
+                    )}
                   </button>
                 </div>
               </form>
@@ -605,10 +639,19 @@ export function CadastrosModal({
                   <button
                     type="submit"
                     disabled={savingSlot}
-                    className="ml-auto min-h-[44px] inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white"
+                    className="ml-auto min-h-[44px] inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 text-xs font-semibold text-white disabled:opacity-60"
                   >
-                    <Plus className="h-4 w-4" />
-                    Incluir
+                    {savingSlot ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        Salvando...
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" />
+                        Incluir
+                      </>
+                    )}
                   </button>
                 </div>
               </form>
@@ -627,10 +670,15 @@ export function CadastrosModal({
                     </div>
                     <button
                       type="button"
+                      disabled={deletingSlotId === slot.id}
                       onClick={() => void handleDeleteTimeSlot(slot.id)}
-                      className="flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-700"
+                      className="flex h-8 w-8 items-center justify-center rounded text-slate-400 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      {deletingSlotId === slot.id ? (
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                      ) : (
+                        <Trash2 className="h-4 w-4" />
+                      )}
                     </button>
                   </div>
                 ))}

@@ -15,6 +15,7 @@ import {
   Clock,
   X,
   FileText,
+  Loader2,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { LabCategory, Sector, Lab, Professor, Discipline, Turma, Course, CatalogItem, CatalogItemType } from '../types';
@@ -22,7 +23,8 @@ import { useToast } from './ToastProvider';
 import { getColorTheme, getLabFixedColor } from '../utils/colorPalette';
 import { UserManagementPanel } from './UserManagementPanel';
 import { SearchableSelect } from './SearchableSelect';
-import { toUppercaseTitle, toTitleCase } from '../utils/textUtils';
+import { ListSearchBar } from './ListSearchBar';
+import { toUppercaseTitle, toTitleCase, normalizeSearchText } from '../utils/textUtils';
 
 interface CadastrosEstruturaViewProps {
   sectors: Sector[];
@@ -134,6 +136,14 @@ export function CadastrosEstruturaView({
     id: string;
     name: string;
   } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
+  // Pesquisa por seção
+  const [searchBySection, setSearchBySection] = useState<Partial<Record<SectionKey, string>>>({});
+  const getSectionSearch = (key: SectionKey) => searchBySection[key] || '';
+  const setSectionSearch = (key: SectionKey, value: string) => {
+    setSearchBySection((prev) => ({ ...prev, [key]: value }));
+  };
 
   const sectorMap = useMemo(() => new Map(sectors.map((s) => [s.id, s])), [sectors]);
   const categoryMap = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
@@ -319,7 +329,8 @@ export function CadastrosEstruturaView({
 
   // --- DELETE CONFIRMATION ---
   const handleConfirmDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleting) return;
+    setDeleting(true);
     try {
       if (deleteTarget.type === 'sector') {
         const { error } = await supabase.from('sectors').delete().eq('id', deleteTarget.id);
@@ -352,12 +363,86 @@ export function CadastrosEstruturaView({
       await onRefreshAll();
     } catch (err) {
       showToast('error', 'Erro ao excluir registro', err instanceof Error ? err.message : '');
+    } finally {
+      setDeleting(false);
     }
   };
 
   const themesList = useMemo(() => {
     return catalogItems.filter((i) => i.tipo === 'conteudo' || (i.tipo as string) === 'tema');
   }, [catalogItems]);
+
+  const matchesSearch = (query: string, ...fields: Array<string | null | undefined>) => {
+    const normalizedQuery = normalizeSearchText(query);
+    if (!normalizedQuery) return true;
+    return fields.some((field) => normalizeSearchText(field).includes(normalizedQuery));
+  };
+
+  const filteredSectors = useMemo(() => {
+    const q = searchBySection.sectors || '';
+    if (!q.trim()) return sectors;
+    return sectors.filter((s) => matchesSearch(q, s.nome, s.id));
+  }, [sectors, searchBySection.sectors]);
+
+  const filteredCategories = useMemo(() => {
+    const q = searchBySection.categories || '';
+    if (!q.trim()) return categories;
+    return categories.filter((c) => {
+      const sec = sectorMap.get(c.sector_id);
+      return matchesSearch(q, c.nome, c.id, c.cor, sec?.nome);
+    });
+  }, [categories, searchBySection.categories, sectorMap]);
+
+  const filteredLabs = useMemo(() => {
+    const q = searchBySection.labs || '';
+    if (!q.trim()) return labs;
+    return labs.filter((l) => {
+      const cat = categoryMap.get(l.category_id);
+      return matchesSearch(q, l.nome, l.id, l.andar, cat?.nome);
+    });
+  }, [labs, searchBySection.labs, categoryMap]);
+
+  const filteredProfessors = useMemo(() => {
+    const q = searchBySection.professors || '';
+    if (!q.trim()) return professors;
+    return professors.filter((p) => {
+      const sectorNames = (p.sector_ids || []).map((id) => sectorMap.get(id)?.nome);
+      return matchesSearch(q, p.name, p.id, ...sectorNames);
+    });
+  }, [professors, searchBySection.professors, sectorMap]);
+
+  const filteredDisciplines = useMemo(() => {
+    const q = searchBySection.disciplines || '';
+    if (!q.trim()) return disciplines;
+    return disciplines.filter((d) => {
+      const sectorNames = (d.sector_ids || []).map((id) => sectorMap.get(id)?.nome);
+      return matchesSearch(q, d.name, d.id, ...sectorNames);
+    });
+  }, [disciplines, searchBySection.disciplines, sectorMap]);
+
+  const filteredTurmas = useMemo(() => {
+    const q = searchBySection.turmas || '';
+    if (!q.trim()) return turmas;
+    return turmas.filter((t) => {
+      const sectorNames = (t.sector_ids || []).map((id) => sectorMap.get(id)?.nome);
+      return matchesSearch(q, t.name, t.id, ...sectorNames);
+    });
+  }, [turmas, searchBySection.turmas, sectorMap]);
+
+  const filteredThemes = useMemo(() => {
+    const q = searchBySection.temas || '';
+    if (!q.trim()) return themesList;
+    return themesList.filter((item) => {
+      const sec = item.sector_id ? sectorMap.get(item.sector_id) : null;
+      return matchesSearch(q, item.valor, item.id, sec?.nome || 'Transversal');
+    });
+  }, [themesList, searchBySection.temas, sectorMap]);
+
+  const filteredCourses = useMemo(() => {
+    const q = searchBySection.cursos || '';
+    if (!q.trim()) return courses;
+    return courses.filter((c) => matchesSearch(q, c.name, c.id));
+  }, [courses, searchBySection.cursos]);
 
   return (
     <div className="flex flex-col max-w-6xl mx-auto rounded-2xl border border-slate-200 bg-slate-50/40 shadow-xs">
@@ -523,8 +608,17 @@ export function CadastrosEstruturaView({
                       disabled={savingSector}
                       className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
-                      <Plus className="h-4 w-4" />
-                      <span>{editingSectorId ? 'Salvar' : 'Cadastrar Setor'}</span>
+                      {savingSector ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Salvando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-4 w-4" />
+                          <span>{editingSectorId ? 'Salvar' : 'Cadastrar Setor'}</span>
+                        </>
+                      )}
                     </button>
                     {editingSectorId && (
                       <button
@@ -540,27 +634,41 @@ export function CadastrosEstruturaView({
               </div>
 
               <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Setores Cadastrados</h3>
-                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">sectors</code> no Supabase</p>
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Setores Cadastrados')}</h3>
+                      <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">sectors</code> no Supabase</p>
+                    </div>
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
+                      {getSectionSearch('sectors').trim()
+                        ? `${filteredSectors.length} / ${sectors.length}`
+                        : sectors.length}
+                    </span>
                   </div>
-                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
-                    {sectors.length}
-                  </span>
+                  <ListSearchBar
+                    value={getSectionSearch('sectors')}
+                    onChange={(val) => setSectionSearch('sectors', val)}
+                    placeholder="Pesquisar setor por nome ou ID..."
+                    ariaLabel="Pesquisar setores cadastrados"
+                  />
                 </div>
                 <div className="divide-y divide-slate-100">
                   {sectors.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhum setor cadastrado.</div>
+                  ) : filteredSectors.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">
+                      Nenhum item encontrado para &ldquo;{getSectionSearch('sectors').trim()}&rdquo;.
+                    </div>
                   ) : (
-                    sectors.map((s) => {
+                    filteredSectors.map((s) => {
                       const displayNome = (s.nome || '').toLocaleUpperCase('pt-BR');
-                      const displayId = (s.id || '').toLocaleUpperCase('pt-BR');
+                      const displayId = s.id || '';
                       return (
                         <div key={s.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                           <div>
-                            <h4 className="text-base font-bold text-slate-900">{displayNome}</h4>
-                            <p className="text-xs text-slate-500 mt-0.5 uppercase">ID: <code className="font-mono text-slate-600">{displayId}</code></p>
+                            <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(s.nome)}</h4>
+                            <p className="text-xs text-slate-500 mt-0.5">ID: <code className="font-mono text-slate-600">{displayId.toLowerCase()}</code></p>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
                             <button
@@ -656,8 +764,17 @@ export function CadastrosEstruturaView({
                       disabled={savingCategory}
                       className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
-                      <Plus className="h-4 w-4" />
-                      <span>{editingCategoryId ? 'Salvar' : 'Cadastrar Categoria'}</span>
+                      {savingCategory ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Salvando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-4 w-4" />
+                          <span>{editingCategoryId ? 'Salvar' : 'Cadastrar Categoria'}</span>
+                        </>
+                      )}
                     </button>
                     {editingCategoryId && (
                       <button
@@ -673,27 +790,41 @@ export function CadastrosEstruturaView({
               </div>
 
               <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Categorias Cadastradas</h3>
-                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">lab_categories</code> no Supabase</p>
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Categorias Cadastradas')}</h3>
+                      <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">lab_categories</code> no Supabase</p>
+                    </div>
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
+                      {getSectionSearch('categories').trim()
+                        ? `${filteredCategories.length} / ${categories.length}`
+                        : categories.length}
+                    </span>
                   </div>
-                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
-                    {categories.length}
-                  </span>
+                  <ListSearchBar
+                    value={getSectionSearch('categories')}
+                    onChange={(val) => setSectionSearch('categories', val)}
+                    placeholder="Pesquisar categoria por nome, setor, cor ou ID..."
+                    ariaLabel="Pesquisar categorias cadastradas"
+                  />
                 </div>
                 <div className="divide-y divide-slate-100">
                   {categories.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhuma categoria cadastrada.</div>
+                  ) : filteredCategories.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">
+                      Nenhum item encontrado para &ldquo;{getSectionSearch('categories').trim()}&rdquo;.
+                    </div>
                   ) : (
-                    categories.map((c) => {
+                    filteredCategories.map((c) => {
                       const sec = sectorMap.get(c.sector_id);
                       return (
                         <div key={c.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                           <div>
-                            <h4 className="text-sm font-bold text-slate-900">{c.nome}</h4>
+                            <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(c.nome)}</h4>
                             <p className="text-xs text-slate-500 mt-0.5">
-                              {sec ? `Setor: ${sec.nome}` : ''} · Cor: {c.cor || 'default'} · ID: <code className="font-mono text-slate-600">{c.id}</code>
+                              {sec ? `Setor: ${toTitleCase(sec.nome)}` : ''} · Cor: {c.cor || 'default'} · ID: <code className="font-mono text-slate-600">{c.id}</code>
                             </p>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
@@ -802,8 +933,17 @@ export function CadastrosEstruturaView({
                       disabled={savingLab}
                       className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
-                      <Plus className="h-4 w-4" />
-                      <span>{editingLabId ? 'Salvar' : 'Cadastrar Laboratório'}</span>
+                      {savingLab ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Salvando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-4 w-4" />
+                          <span>{editingLabId ? 'Salvar' : 'Cadastrar Laboratório'}</span>
+                        </>
+                      )}
                     </button>
                     {editingLabId && (
                       <button
@@ -819,27 +959,41 @@ export function CadastrosEstruturaView({
               </div>
 
               <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Laboratórios Cadastrados</h3>
-                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">labs</code> no Supabase</p>
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Laboratórios Cadastrados')}</h3>
+                      <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">labs</code> no Supabase</p>
+                    </div>
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
+                      {getSectionSearch('labs').trim()
+                        ? `${filteredLabs.length} / ${labs.length}`
+                        : labs.length}
+                    </span>
                   </div>
-                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
-                    {labs.length}
-                  </span>
+                  <ListSearchBar
+                    value={getSectionSearch('labs')}
+                    onChange={(val) => setSectionSearch('labs', val)}
+                    placeholder="Pesquisar laboratório por nome, categoria ou andar..."
+                    ariaLabel="Pesquisar laboratórios cadastrados"
+                  />
                 </div>
                 <div className="divide-y divide-slate-100">
                   {labs.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhum laboratório cadastrado.</div>
+                  ) : filteredLabs.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">
+                      Nenhum item encontrado para &ldquo;{getSectionSearch('labs').trim()}&rdquo;.
+                    </div>
                   ) : (
-                    labs.map((l) => {
+                    filteredLabs.map((l) => {
                       const cat = categoryMap.get(l.category_id);
                       return (
                         <div key={l.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                           <div>
-                            <h4 className="text-sm font-bold text-slate-900">{l.nome}</h4>
+                            <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(l.nome)}</h4>
                             <p className="text-xs text-slate-500 mt-0.5">
-                              {cat ? `Categoria: ${cat.nome}` : ''} {l.andar ? `· ${l.andar}` : ''} · {l.capacidade} vagas
+                              {cat ? `Categoria: ${toTitleCase(cat.nome)}` : ''} {l.andar ? `· ${toTitleCase(l.andar)}` : ''} · {l.capacidade} vagas
                             </p>
                           </div>
                           <div className="flex items-center gap-1.5 shrink-0">
@@ -932,8 +1086,17 @@ export function CadastrosEstruturaView({
                       disabled={savingProf}
                       className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
-                      <Plus className="h-4 w-4" />
-                      <span>{editingProfId ? 'Salvar' : 'Cadastrar Professor'}</span>
+                      {savingProf ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Salvando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-4 w-4" />
+                          <span>{editingProfId ? 'Salvar' : 'Cadastrar Professor'}</span>
+                        </>
+                      )}
                     </button>
                     {editingProfId && (
                       <button
@@ -949,26 +1112,40 @@ export function CadastrosEstruturaView({
               </div>
 
               <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Professores Cadastrados</h3>
-                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">professors</code> no Supabase</p>
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Professores Cadastrados')}</h3>
+                      <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">professors</code> no Supabase</p>
+                    </div>
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
+                      {getSectionSearch('professors').trim()
+                        ? `${filteredProfessors.length} / ${professors.length}`
+                        : professors.length}
+                    </span>
                   </div>
-                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
-                    {professors.length}
-                  </span>
+                  <ListSearchBar
+                    value={getSectionSearch('professors')}
+                    onChange={(val) => setSectionSearch('professors', val)}
+                    placeholder="Pesquisar professor por nome ou setor..."
+                    ariaLabel="Pesquisar professores cadastrados"
+                  />
                 </div>
                 <div className="divide-y divide-slate-100">
                   {professors.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhum professor cadastrado.</div>
+                  ) : filteredProfessors.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">
+                      Nenhum item encontrado para &ldquo;{getSectionSearch('professors').trim()}&rdquo;.
+                    </div>
                   ) : (
-                    professors.map((p) => (
+                    filteredProfessors.map((p) => (
                       <div key={p.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                         <div>
-                          <h4 className="text-sm font-bold text-slate-900">{p.name}</h4>
+                          <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(p.name)}</h4>
                           <p className="text-xs text-slate-500 mt-0.5">
                             {p.sector_ids && p.sector_ids.length > 0
-                              ? `Setores: ${p.sector_ids.map((id) => sectorMap.get(id)?.nome).filter(Boolean).join(', ')}`
+                              ? `Setores: ${p.sector_ids.map((id) => toTitleCase(sectorMap.get(id)?.nome)).filter(Boolean).join(', ')}`
                               : 'Sem setor restrito'}
                           </p>
                         </div>
@@ -1059,8 +1236,17 @@ export function CadastrosEstruturaView({
                       disabled={savingDisc}
                       className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
-                      <Plus className="h-4 w-4" />
-                      <span>{editingDiscId ? 'Salvar' : 'Cadastrar Disciplina'}</span>
+                      {savingDisc ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Salvando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-4 w-4" />
+                          <span>{editingDiscId ? 'Salvar' : 'Cadastrar Disciplina'}</span>
+                        </>
+                      )}
                     </button>
                     {editingDiscId && (
                       <button
@@ -1076,26 +1262,40 @@ export function CadastrosEstruturaView({
               </div>
 
               <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Disciplinas Cadastradas</h3>
-                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">disciplines</code> no Supabase</p>
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Disciplinas Cadastradas')}</h3>
+                      <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">disciplines</code> no Supabase</p>
+                    </div>
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
+                      {getSectionSearch('disciplines').trim()
+                        ? `${filteredDisciplines.length} / ${disciplines.length}`
+                        : disciplines.length}
+                    </span>
                   </div>
-                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
-                    {disciplines.length}
-                  </span>
+                  <ListSearchBar
+                    value={getSectionSearch('disciplines')}
+                    onChange={(val) => setSectionSearch('disciplines', val)}
+                    placeholder="Pesquisar disciplina por nome ou setor..."
+                    ariaLabel="Pesquisar disciplinas cadastradas"
+                  />
                 </div>
                 <div className="divide-y divide-slate-100">
                   {disciplines.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhuma disciplina cadastrada.</div>
+                  ) : filteredDisciplines.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">
+                      Nenhum item encontrado para &ldquo;{getSectionSearch('disciplines').trim()}&rdquo;.
+                    </div>
                   ) : (
-                    disciplines.map((d) => (
+                    filteredDisciplines.map((d) => (
                       <div key={d.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                         <div>
-                          <h4 className="text-sm font-bold text-slate-900">{d.name}</h4>
+                          <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(d.name)}</h4>
                           <p className="text-xs text-slate-500 mt-0.5">
                             {d.sector_ids && d.sector_ids.length > 0
-                              ? `Setores: ${d.sector_ids.map((id) => sectorMap.get(id)?.nome).filter(Boolean).join(', ')}`
+                              ? `Setores: ${d.sector_ids.map((id) => toTitleCase(sectorMap.get(id)?.nome)).filter(Boolean).join(', ')}`
                               : 'Transversal'}
                           </p>
                         </div>
@@ -1186,8 +1386,17 @@ export function CadastrosEstruturaView({
                       disabled={savingTurma}
                       className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
-                      <Plus className="h-4 w-4" />
-                      <span>{editingTurmaId ? 'Salvar' : 'Cadastrar Turma'}</span>
+                      {savingTurma ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Salvando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-4 w-4" />
+                          <span>{editingTurmaId ? 'Salvar' : 'Cadastrar Turma'}</span>
+                        </>
+                      )}
                     </button>
                     {editingTurmaId && (
                       <button
@@ -1203,26 +1412,40 @@ export function CadastrosEstruturaView({
               </div>
 
               <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Turmas Cadastradas</h3>
-                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">turmas</code> no Supabase</p>
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Turmas Cadastradas')}</h3>
+                      <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">turmas</code> no Supabase</p>
+                    </div>
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
+                      {getSectionSearch('turmas').trim()
+                        ? `${filteredTurmas.length} / ${turmas.length}`
+                        : turmas.length}
+                    </span>
                   </div>
-                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
-                    {turmas.length}
-                  </span>
+                  <ListSearchBar
+                    value={getSectionSearch('turmas')}
+                    onChange={(val) => setSectionSearch('turmas', val)}
+                    placeholder="Pesquisar turma por nome ou setor..."
+                    ariaLabel="Pesquisar turmas cadastradas"
+                  />
                 </div>
                 <div className="divide-y divide-slate-100">
                   {turmas.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhuma turma cadastrada.</div>
+                  ) : filteredTurmas.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">
+                      Nenhum item encontrado para &ldquo;{getSectionSearch('turmas').trim()}&rdquo;.
+                    </div>
                   ) : (
-                    turmas.map((t) => (
+                    filteredTurmas.map((t) => (
                       <div key={t.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                         <div>
-                          <h4 className="text-sm font-bold text-slate-900">{t.name}</h4>
+                          <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(t.name)}</h4>
                           <p className="text-xs text-slate-500 mt-0.5">
                             {t.sector_ids && t.sector_ids.length > 0
-                              ? `Setores: ${t.sector_ids.map((id) => sectorMap.get(id)?.nome).filter(Boolean).join(', ')}`
+                              ? `Setores: ${t.sector_ids.map((id) => toTitleCase(sectorMap.get(id)?.nome)).filter(Boolean).join(', ')}`
                               : 'Transversal'}
                           </p>
                         </div>
@@ -1301,34 +1524,57 @@ export function CadastrosEstruturaView({
                     disabled={savingTheme}
                     className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                   >
-                    <Plus className="h-4 w-4" />
-                    <span>Cadastrar Conteúdo</span>
+                    {savingTheme ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        <span>Salvando...</span>
+                      </>
+                    ) : (
+                      <>
+                        <Plus className="h-4 w-4" />
+                        <span>Cadastrar Conteúdo</span>
+                      </>
+                    )}
                   </button>
                 </form>
               </div>
 
               <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Conteúdos Cadastrados</h3>
-                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">catalog_items</code> (tipo 'conteudo')</p>
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Conteúdos Cadastrados')}</h3>
+                      <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">catalog_items</code> (tipo 'conteudo')</p>
+                    </div>
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
+                      {getSectionSearch('temas').trim()
+                        ? `${filteredThemes.length} / ${themesList.length}`
+                        : themesList.length}
+                    </span>
                   </div>
-                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
-                    {themesList.length}
-                  </span>
+                  <ListSearchBar
+                    value={getSectionSearch('temas')}
+                    onChange={(val) => setSectionSearch('temas', val)}
+                    placeholder="Pesquisar conteúdo por tema, setor ou ID..."
+                    ariaLabel="Pesquisar conteúdos cadastrados"
+                  />
                 </div>
                 <div className="divide-y divide-slate-100">
                   {themesList.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhum conteúdo cadastrado.</div>
+                  ) : filteredThemes.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">
+                      Nenhum item encontrado para &ldquo;{getSectionSearch('temas').trim()}&rdquo;.
+                    </div>
                   ) : (
-                    themesList.map((item) => {
+                    filteredThemes.map((item) => {
                       const sec = item.sector_id ? sectorMap.get(item.sector_id) : null;
                       return (
                         <div key={item.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                           <div>
-                            <h4 className="text-sm font-bold text-slate-900">{item.valor}</h4>
+                            <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(item.valor)}</h4>
                             <p className="text-xs text-slate-500 mt-0.5">
-                              {sec ? `Setor: ${sec.nome}` : 'Transversal'} · ID: <code className="font-mono text-slate-600">{item.id}</code>
+                              {sec ? `Setor: ${toTitleCase(sec.nome)}` : 'Transversal'} · ID: <code className="font-mono text-slate-600">{item.id}</code>
                             </p>
                           </div>
                           <button
@@ -1379,8 +1625,17 @@ export function CadastrosEstruturaView({
                       disabled={savingCourse}
                       className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors shadow-xs"
                     >
-                      <Plus className="h-4 w-4" />
-                      <span>{editingCourseId ? 'Salvar' : 'Cadastrar Curso'}</span>
+                      {savingCourse ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>Salvando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="h-4 w-4" />
+                          <span>{editingCourseId ? 'Salvar' : 'Cadastrar Curso'}</span>
+                        </>
+                      )}
                     </button>
                     {editingCourseId && (
                       <button
@@ -1396,23 +1651,37 @@ export function CadastrosEstruturaView({
               </div>
 
               <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 flex items-center justify-between">
-                  <div>
-                    <h3 className="text-base font-bold text-slate-900">Cursos Cadastrados</h3>
-                    <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">courses</code> no Supabase</p>
+                <div className="border-b border-slate-200 bg-slate-50 px-6 py-4 space-y-3">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <h3 className="text-base sm:text-lg font-bold text-slate-900">{toUppercaseTitle('Cursos Cadastrados')}</h3>
+                      <p className="text-xs text-slate-500">Tabela <code className="text-slate-700 font-mono">courses</code> no Supabase</p>
+                    </div>
+                    <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums shrink-0">
+                      {getSectionSearch('cursos').trim()
+                        ? `${filteredCourses.length} / ${courses.length}`
+                        : courses.length}
+                    </span>
                   </div>
-                  <span className="inline-flex h-7 px-2.5 items-center rounded-full bg-slate-200 text-xs font-bold text-slate-800 tabular-nums">
-                    {courses.length}
-                  </span>
+                  <ListSearchBar
+                    value={getSectionSearch('cursos')}
+                    onChange={(val) => setSectionSearch('cursos', val)}
+                    placeholder="Pesquisar curso por nome ou ID..."
+                    ariaLabel="Pesquisar cursos cadastrados"
+                  />
                 </div>
                 <div className="divide-y divide-slate-100">
                   {courses.length === 0 ? (
                     <div className="p-8 text-center text-sm text-slate-500">Nenhum curso cadastrado.</div>
+                  ) : filteredCourses.length === 0 ? (
+                    <div className="p-8 text-center text-sm text-slate-500">
+                      Nenhum item encontrado para &ldquo;{getSectionSearch('cursos').trim()}&rdquo;.
+                    </div>
                   ) : (
-                    courses.map((c) => (
+                    filteredCourses.map((c) => (
                       <div key={c.id} className="flex items-center justify-between gap-4 px-6 py-4 hover:bg-slate-50/80 transition-colors">
                         <div>
-                          <h4 className="text-sm font-bold text-slate-900">{c.name}</h4>
+                          <h4 className="text-sm font-semibold text-slate-900">{toTitleCase(c.name)}</h4>
                           <p className="text-xs text-slate-500 mt-0.5">ID: <code className="font-mono text-slate-600">{c.id}</code></p>
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
@@ -1458,17 +1727,20 @@ export function CadastrosEstruturaView({
             <div className="flex items-center justify-end gap-2 pt-2">
               <button
                 type="button"
+                disabled={deleting}
                 onClick={() => setDeleteTarget(null)}
-                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
               >
                 Cancelar
               </button>
               <button
                 type="button"
+                disabled={deleting}
                 onClick={() => void handleConfirmDelete()}
-                className="px-4 py-2 rounded-xl bg-rose-600 text-xs font-semibold text-white hover:bg-rose-700 shadow-xs"
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-rose-600 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-60 shadow-xs"
               >
-                Excluir definitivamente
+                {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                <span>{deleting ? 'Excluindo...' : 'Excluir definitivamente'}</span>
               </button>
             </div>
           </div>

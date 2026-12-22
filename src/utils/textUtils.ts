@@ -38,3 +38,13 @@ export function toUppercaseTitle(str: string | null | undefined): string {
   if (!str) return '';
   return String(str).trim().toUpperCase();
 }
+
+export function normalizeSearchText(str: string | null | undefined): string {
+  if (!str) return '';
+  return String(str)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
