@@ -62,7 +62,8 @@ export async function getCronogramaSignedUrl(
     const { data, error } = await supabase.storage
       .from('cronogramas')
       .createSignedUrl(crono.arquivo_path, expiresInSeconds, {
-        download: shouldDownload ? (crono.arquivo_nome || true) : undefined,
+        // Quando download for false, o Supabase preserva Content-Disposition: inline permitindo iframe no Chrome
+        download: shouldDownload ? (crono.arquivo_nome || true) : false,
       });
 
     if (error || !data?.signedUrl) {
@@ -94,7 +95,18 @@ export async function getCronogramaSignedUrl(
       };
     }
 
-    return { url: data.signedUrl, shouldDownload };
+    let signedUrl = data.signedUrl;
+    if (!shouldDownload && signedUrl.includes('download=')) {
+      try {
+        const parsed = new URL(signedUrl);
+        parsed.searchParams.delete('download');
+        signedUrl = parsed.toString();
+      } catch {
+        // ignore
+      }
+    }
+
+    return { url: signedUrl, shouldDownload };
   } catch (err) {
     const errMsg = err instanceof Error ? err.message : String(err);
     console.error('Exceção ao tentar gerar URL assinada:', err);
