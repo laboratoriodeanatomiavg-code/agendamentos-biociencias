@@ -16,6 +16,7 @@ import {
 import mammoth from 'mammoth';
 import * as pdfjsLib from 'pdfjs-dist';
 import * as XLSX from 'xlsx';
+import { ensurePdfForWordUpload } from '../lib/convertDocxToPdf';
 import { supabase } from '../lib/supabase';
 import type { Booking, Lab, LabCategory, Sector, TimeSlot } from '../types';
 import {
@@ -1023,20 +1024,37 @@ export function ImportScheduleModal({
     let uploadType: string | null = file?.type || (batchFiles.length > 0 ? batchFiles[0]?.type : null);
     let uploadSize: number | null = file?.size || (batchFiles.length > 0 ? batchFiles.reduce((acc, f) => acc + f.size, 0) : null);
 
+    let convertedFromWord = false;
+
     try {
       const targetFile = file || (batchFiles.length > 0 ? batchFiles[0] : null);
       if (targetFile) {
-        const safeName = targetFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const prepared = await ensurePdfForWordUpload(targetFile, supabase);
+        const fileToUpload = prepared.file;
+        convertedFromWord = prepared.convertedFromWord;
+
+        const safeName = fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         uploadedPath = `${sectorId}/${Date.now()}_${safeName}`;
+        const contentType =
+          fileToUpload.type ||
+          (fileToUpload.name.toLowerCase().endsWith('.pdf')
+            ? 'application/pdf'
+            : 'application/octet-stream');
+
         const { error: uploadErr } = await supabase.storage
           .from('cronogramas')
-          .upload(uploadedPath, targetFile, {
-            contentType: targetFile.type || 'application/octet-stream',
+          .upload(uploadedPath, fileToUpload, {
+            contentType,
             upsert: false,
           });
         if (uploadErr) {
           throw new Error(`Falha no upload do arquivo: ${uploadErr.message}`);
         }
+
+        // Garante que arquivo_nome, arquivo_tipo e arquivo_tamanho reflitam o PDF salvo no bucket
+        uploadName = fileToUpload.name;
+        uploadType = contentType;
+        uploadSize = fileToUpload.size;
       }
 
       const payload = {
@@ -1091,7 +1109,9 @@ export function ImportScheduleModal({
       showToast(
         'success',
         'Importação concluída',
-        `${result.inserted_count} aula(s) agendada(s) em transação única.`
+        convertedFromWord
+          ? `${result.inserted_count} aula(s) agendada(s) e documento Word salvo em PDF.`
+          : `${result.inserted_count} aula(s) agendada(s) em transação única.`
       );
     } catch (err) {
       showToast('error', 'Erro ao gravar lote', err instanceof Error ? err.message : '');

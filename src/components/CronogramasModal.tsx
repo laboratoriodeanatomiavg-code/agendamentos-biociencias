@@ -23,6 +23,7 @@ import {
 } from 'lucide-react';
 import { BookingConflictError } from '../hooks/useLabData';
 import { supabase } from '../lib/supabase';
+import { ensurePdfForWordUpload } from '../lib/convertDocxToPdf';
 import {
   getCronogramaSignedUrl,
   isCronogramaDownloadOnly,
@@ -158,7 +159,7 @@ export function CronogramasModal({
     error: string | null;
     fetchedAt: number;
   } | null>(null);
-  const [showInlinePreview, setShowInlinePreview] = useState(false);
+  const [showInlinePreview, setShowInlinePreview] = useState(true);
   const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
@@ -459,13 +460,19 @@ export function CronogramasModal({
     setUploading(true);
     let uploadedPath: string | null = null;
     try {
-      if (file) {
-        const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      let fileToUpload: File | null = file;
+      let convertedFromWord = false;
+      if (fileToUpload) {
+        const prepared = await ensurePdfForWordUpload(fileToUpload, supabase);
+        fileToUpload = prepared.file;
+        convertedFromWord = prepared.convertedFromWord;
+
+        const safeName = fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         uploadedPath = `${sectorId}/${Date.now()}_${safeName}`;
         const { error: uploadErr } = await supabase.storage
           .from('cronogramas')
-          .upload(uploadedPath, file, {
-            contentType: getContentType(file),
+          .upload(uploadedPath, fileToUpload, {
+            contentType: getContentType(fileToUpload),
             upsert: false,
           });
         if (uploadErr) throw new Error(uploadErr.message);
@@ -483,9 +490,9 @@ export function CronogramasModal({
           periodo_academico: periodoAcademico.trim(),
           descricao: descricao.trim(),
           arquivo_path: uploadedPath,
-          arquivo_nome: file?.name || null,
-          arquivo_tipo: file ? getContentType(file) : null,
-          arquivo_tamanho: file?.size || null,
+          arquivo_nome: fileToUpload?.name || null,
+          arquivo_tipo: fileToUpload ? getContentType(fileToUpload) : null,
+          arquivo_tamanho: fileToUpload?.size || null,
           updated_by: actorName,
         })
         .select('*')
@@ -511,7 +518,11 @@ export function CronogramasModal({
       await onRefreshAll();
       setSelectedId((inserted as Cronograma).id);
       setMobileView('details');
-      showToast('success', 'Cronograma salvo no banco');
+      showToast(
+        'success',
+        'Cronograma salvo no banco',
+        convertedFromWord ? 'Ficheiro Word convertido automaticamente para PDF para visualização inline.' : undefined
+      );
     } catch (err) {
       showToast('error', 'Erro ao enviar cronograma', err instanceof Error ? err.message : '');
     } finally {
@@ -545,14 +556,20 @@ export function CronogramasModal({
 
     setSavingEdit(true);
     let uploadedPath: string | null = null;
+    let fileToUpload: File | null = null;
+    let convertedFromWord = false;
     try {
       if (editFile) {
-        const safeName = editFile.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+        const prepared = await ensurePdfForWordUpload(editFile, supabase);
+        fileToUpload = prepared.file;
+        convertedFromWord = prepared.convertedFromWord;
+
+        const safeName = fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, '_');
         uploadedPath = `${editSectorId}/${Date.now()}_${safeName}`;
         const { error: uploadErr } = await supabase.storage
           .from('cronogramas')
-          .upload(uploadedPath, editFile, {
-            contentType: getContentType(editFile),
+          .upload(uploadedPath, fileToUpload, {
+            contentType: getContentType(fileToUpload),
             upsert: false,
           });
         if (uploadErr) throw new Error(uploadErr.message);
@@ -586,11 +603,11 @@ export function CronogramasModal({
         updated_at: new Date().toISOString(),
       };
 
-      if (editFile && uploadedPath) {
+      if (fileToUpload && uploadedPath) {
         updatePayload.arquivo_path = uploadedPath;
-        updatePayload.arquivo_nome = editFile.name;
-        updatePayload.arquivo_tipo = getContentType(editFile);
-        updatePayload.arquivo_tamanho = editFile.size;
+        updatePayload.arquivo_nome = fileToUpload.name;
+        updatePayload.arquivo_tipo = getContentType(fileToUpload);
+        updatePayload.arquivo_tamanho = fileToUpload.size;
       } else if (editRemoveFile) {
         updatePayload.arquivo_path = null;
         updatePayload.arquivo_nome = null;
@@ -642,7 +659,13 @@ export function CronogramasModal({
       setEditRemoveFile(false);
       setMobileView('details');
       await onRefreshAll();
-      showToast('success', 'Cronograma atualizado', 'As alterações foram salvas com sucesso.');
+      showToast(
+        'success',
+        'Cronograma atualizado',
+        convertedFromWord
+          ? 'Ficheiro Word convertido para PDF e salvo com sucesso.'
+          : 'As alterações foram salvas com sucesso.'
+      );
     } catch (err) {
       if (uploadedPath) {
         try {

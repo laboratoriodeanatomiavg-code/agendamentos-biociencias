@@ -12,6 +12,9 @@
   "functions": {
     "api/parse-schedule.ts": {
       "maxDuration": 60
+    },
+    "api/convert-docx.ts": {
+      "maxDuration": 60
     }
   }
 }
