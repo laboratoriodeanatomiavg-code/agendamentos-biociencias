@@ -43,7 +43,6 @@ import { ClearDataModal } from './components/ClearDataModal';
 import { ConfirmDialog } from './components/ConfirmDialog';
 import { CronogramasModal } from './components/CronogramasModal';
 import { DashboardView } from './components/DashboardView';
-import { ImportScheduleModal } from './components/ImportScheduleModal';
 import { LoginScreen } from './components/LoginScreen';
 import { MissingConfigScreen } from './components/MissingConfigScreen';
 import { SplashScreen } from './components/SplashScreen';
@@ -241,8 +240,8 @@ function LabSchedulerWorkspace() {
   const [cronogramasState, setCronogramasState] = useState<{
     open: boolean;
     initialId: string | null;
-  }>({ open: false, initialId: null });
-  const [importOpen, setImportOpen] = useState(false);
+    initialMode?: 'list' | 'selector' | 'fast' | 'ai';
+  }>({ open: false, initialId: null, initialMode: 'list' });
   const [byProfessorOpen, setByProfessorOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
   const [clearOpen, setClearOpen] = useState(false);
@@ -982,19 +981,17 @@ function LabSchedulerWorkspace() {
                   )}
 
                   {canEdit && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActionsMenuOpen(false);
-                          setImportOpen(true);
-                        }}
-                        className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
-                      >
-                        <Sparkles className="h-4 w-4 text-amber-600" />
-                        <span>Importar com Gemini (IA)</span>
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setActionsMenuOpen(false);
+                        setCronogramasState({ open: true, initialId: null, initialMode: 'selector' });
+                      }}
+                      className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
+                    >
+                      <Sparkles className="h-4 w-4 text-amber-600" />
+                      <span>Importar Cronograma (IA / Rápida)</span>
+                    </button>
                   )}
 
                   <div className="my-1 border-t border-slate-100" />
@@ -1453,7 +1450,7 @@ function LabSchedulerWorkspace() {
               setViewMode('day');
               setWorkspaceView('grid');
             }}
-            onOpenImport={() => setImportOpen(true)}
+            onOpenImport={() => setCronogramasState({ open: true, initialId: null, initialMode: 'selector' })}
             onOpenExport={() => handleExportPDF('periodo')}
             onCustomExport={handleCustomExport}
             onOpenCronogramas={(initialId?: string) => setCronogramasState({ open: true, initialId: initialId || null })}
@@ -1641,7 +1638,9 @@ function LabSchedulerWorkspace() {
         isAdmin={isAdmin}
         actorName={sessionUser.nome}
         initialCronogramaId={cronogramasState.initialId}
+        initialMode={cronogramasState.initialMode}
         sectors={sectors}
+        categories={categories}
         labs={labs}
         timeSlots={timeSlots}
         cronogramas={cronogramas}
@@ -1650,18 +1649,7 @@ function LabSchedulerWorkspace() {
         onRefreshAll={() => refreshAll(true)}
         onScheduleLesson={handleScheduleCronogramaLesson}
         onScheduleLessonDirect={handleScheduleCronogramaLessonDirect}
-        onClose={() => setCronogramasState({ open: false, initialId: null })}
-      />
-
-      <ImportScheduleModal
-        open={importOpen}
-        sectors={sectors}
-        categories={categories}
-        labs={labs}
-        timeSlots={timeSlots}
-        bookings={bookings}
-        onRefreshAll={() => refreshAll(true)}
-        onClose={() => setImportOpen(false)}
+        onClose={() => setCronogramasState({ open: false, initialId: null, initialMode: 'list' })}
       />
 
       <ByProfessorModal

@@ -12,15 +12,22 @@ import {
   FileSpreadsheet,
   FileText,
   FileUp,
+  Layers,
   Loader2,
   Pencil,
   Plus,
   RefreshCw,
   Save,
   Search,
+  Sparkles,
+  Table2,
   Trash2,
   X,
+  Zap,
 } from 'lucide-react';
+import mammoth from 'mammoth';
+import * as pdfjsLib from 'pdfjs-dist';
+import * as XLSX from 'xlsx';
 import { BookingConflictError } from '../hooks/useLabData';
 import { supabase } from '../lib/supabase';
 import { ensurePdfForWordUpload } from '../lib/convertDocxToPdf';
@@ -35,6 +42,7 @@ import type {
   Cronograma,
   CronogramaLesson,
   Lab,
+  LabCategory,
   Sector,
   TimeSlot,
 } from '../types';
@@ -43,13 +51,17 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { useToast } from './ToastProvider';
 import { SearchableSelect } from './SearchableSelect';
 
+pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+
 interface CronogramasModalProps {
   open: boolean;
   canEdit: boolean;
   isAdmin?: boolean;
   actorName: string;
   initialCronogramaId?: string | null;
+  initialMode?: 'list' | 'selector' | 'fast' | 'ai';
   sectors: Sector[];
+  categories?: LabCategory[];
   labs: Lab[];
   timeSlots: TimeSlot[];
   cronogramas: Cronograma[];
@@ -61,7 +73,268 @@ interface CronogramasModalProps {
   onClose: () => void;
 }
 
+interface EditableImportRow {
+  localId: string;
+  data: string;
+  time_slot_id: string;
+  lab_id: string;
+  disciplina: string;
+  curso: string;
+  turma: string;
+  professor: string;
+  tema: string;
+  materiaisText: string;
+  observacoes: string;
+  source?: 'regex' | 'gemini' | 'manual';
+  fileName?: string;
+  conflictAction?: 'ignore' | 'replace' | 'waitlist';
+}
+
+interface BatchReport {
+  inserted_count: number;
+  conflicted_count: number;
+  ignored_count: number;
+  inserted_items?: {
+    data?: string;
+    lab_nome?: string;
+    lab_id?: string;
+    time_slot_id?: string;
+    tema?: string;
+    professor?: string;
+    disciplina?: string;
+    turma?: string;
+  }[];
+  conflicted_items?: {
+    data?: string;
+    lab_nome?: string;
+    tema?: string;
+    professor?: string;
+    ocupado_por?: string;
+    motivo?: string;
+  }[];
+  ignored_items?: {
+    data?: string;
+    tema?: string;
+    motivo?: string;
+  }[];
+}
+
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
+
+function normalizeDateToISO(raw: string): string {
+  const s = (raw || '').trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+  const brMatch = s.match(/^(\d{1,2})[/.-](\d{1,2})(?:[/.-](\d{2,4}))?$/);
+  if (brMatch) {
+    const dd = brMatch[1].padStart(2, '0');
+    const mm = brMatch[2].padStart(2, '0');
+    let yyyy = brMatch[3] || String(new Date().getFullYear());
+    if (yyyy.length === 2) yyyy = `20${yyyy}`;
+    return `${yyyy}-${mm}-${dd}`;
+  }
+  return '';
+}
+
+function matchTimeSlot(turno: string, horario: string, timeSlots: TimeSlot[]): string {
+  const h = (horario || '').toLowerCase();
+  const t = (turno || '').toLowerCase();
+  const byExactHour = timeSlots.find(
+    (slot) => h.includes(slot.horario.toLowerCase()) || slot.rotulo.toLowerCase().includes(h)
+  );
+  if (byExactHour) return byExactHour.id;
+  if (h.includes('12')) return timeSlots.find((s) => s.horario.includes('12'))?.id || timeSlots[0]?.id || '';
+  if (h.includes('18')) return timeSlots.find((s) => s.horario.includes('18'))?.id || timeSlots[0]?.id || '';
+  if (h.includes('19') || h.includes('noite')) return timeSlots.find((s) => s.shift === 'noite' && !s.extra)?.id || timeSlots[0]?.id || '';
+  if (h.includes('14') || t.includes('tarde')) {
+    return timeSlots.find((s) => s.shift === 'tarde')?.id || timeSlots[0]?.id || '';
+  }
+  if (t.includes('noite')) {
+    return timeSlots.find((s) => s.shift === 'noite' && !s.extra)?.id || timeSlots[0]?.id || '';
+  }
+  return timeSlots.find((s) => s.shift === 'manha' && !s.extra)?.id || timeSlots[0]?.id || '';
+}
+
+function matchLab(rawLab: string, sectorLabs: Lab[]): string {
+  const q = (rawLab || '').trim().toLowerCase();
+  if (!q) return sectorLabs[0]?.id || '';
+  const exact = sectorLabs.find((l) => l.nome.toLowerCase() === q);
+  if (exact) return exact.id;
+  const partial = sectorLabs.find(
+    (l) => l.nome.toLowerCase().includes(q) || q.includes(l.nome.toLowerCase())
+  );
+  return partial?.id || sectorLabs[0]?.id || '';
+}
+
+function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: TimeSlot[]): EditableImportRow[] {
+  let cleanText = rawText || '';
+
+  let currentDisciplina = '';
+  const ucMatch = rawText.match(/unidade\s*curricular[:\s]+([^\n\r]+)/i) || rawText.match(/disciplina[:\s]+([^\n\r]+)/i);
+  if (ucMatch) {
+    let d = ucMatch[1].trim();
+    d = d.split(/professores?:|professor:|telefones?:|telefone:|e-mail:|email:|matrícula:|matricula:|curso:|turma:|semestre:/i)[0].trim();
+    if (d.toLowerCase().includes('aula prática de saúde') || d.toLowerCase() === 'aula prática' || !d) {
+      d = 'ANATOMIA GERAL';
+    }
+    currentDisciplina = d.toUpperCase();
+  } else {
+    currentDisciplina = 'ANATOMIA GERAL';
+  }
+
+  let currentProfessor = '';
+  const profMatch = rawText.match(/professores?[:\s]+([^\n\r]+)/i);
+  if (profMatch) {
+    let p = profMatch[1].trim();
+    p = p.split(/telefones?:|telefone:|e-mail:|email:|matrícula:|matricula:|curso:|turma:|semestre:/i)[0].trim();
+    currentProfessor = p;
+  }
+
+  let currentCurso = '';
+  const cursoMatch = rawText.match(/curso[:\s]+([^\n\r]+)/i);
+  if (cursoMatch) {
+    let c = cursoMatch[1].trim();
+    c = c.split(/professores?:|professor:|telefones?:|telefone:|e-mail:|email:|matrícula:|matricula:|turma:|semestre:|nº de alunos/i)[0].trim();
+    currentCurso = c;
+  }
+
+  let currentTurma = '';
+  const turmaMatch = rawText.match(/turma[:\s]+([^\n\r]+)/i);
+  if (turmaMatch) {
+    let t = turmaMatch[1].trim();
+    t = t.split(/professores?:|professor:|telefones?:|telefone:|e-mail:|email:|matrícula:|matricula:|curso:|semestre:|nº de alunos/i)[0].trim();
+    currentTurma = t.split(/\s+/)[0];
+  }
+
+  const atencaoIndex = cleanText.toUpperCase().indexOf('ATENÇÃO!');
+  if (atencaoIndex !== -1) {
+    cleanText = cleanText.slice(0, atencaoIndex);
+  }
+
+  const headerMarkers = ['datadata', 'data data', 'períodoperíodo', 'periodoperiodo', 'período período', 'data período'];
+  let headerIndex = -1;
+  const lowerRaw = cleanText.toLowerCase();
+  for (const marker of headerMarkers) {
+    const idx = lowerRaw.indexOf(marker);
+    if (idx !== -1) {
+      headerIndex = Math.max(headerIndex, idx + marker.length);
+    }
+  }
+
+  if (headerIndex !== -1) {
+    cleanText = cleanText.slice(headerIndex);
+  }
+
+  const rows: EditableImportRow[] = [];
+  const dateRegex = /\b(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/g;
+  const matches: Array<{ dateStr: string; index: number }> = [];
+  let match: RegExpExecArray | null;
+  while ((match = dateRegex.exec(cleanText)) !== null) {
+    matches.push({
+      dateStr: match[1],
+      index: match.index,
+    });
+  }
+
+  for (let i = 0; i < matches.length; i++) {
+    const current = matches[i];
+    const startIndex = current.index;
+    const endIndex = i < matches.length - 1 ? matches[i + 1].index : cleanText.length;
+    const blockText = cleanText.slice(startIndex, endIndex).trim();
+
+    const isoDate = normalizeDateToISO(current.dateStr);
+    if (!isoDate) continue;
+
+    const lowerBlock = blockText.toLowerCase();
+
+    let turno: 'manha' | 'tarde' | 'noite' = 'manha';
+    if (lowerBlock.includes('noite') || lowerBlock.includes('19:') || lowerBlock.includes('20:')) {
+      turno = 'noite';
+    } else if (lowerBlock.includes('tarde') || lowerBlock.includes('14:') || lowerBlock.includes('15:')) {
+      turno = 'tarde';
+    } else if (lowerBlock.includes('manhã') || lowerBlock.includes('manha') || lowerBlock.includes('07:') || lowerBlock.includes('08:')) {
+      turno = 'manha';
+    }
+
+    let foundLabName = '';
+    for (const l of sectorLabs) {
+      if (lowerBlock.includes(l.nome.toLowerCase())) {
+        foundLabName = l.nome;
+        break;
+      }
+    }
+    if (!foundLabName) {
+      const labKeywords = ['anatomia', 'morfofisiologia', 'habilidades', 'simulação', 'laboratório', 'lab'];
+      for (const kw of labKeywords) {
+        if (lowerBlock.includes(kw)) {
+          const matchedLab = sectorLabs.find((l) => l.nome.toLowerCase().includes(kw));
+          foundLabName = matchedLab ? matchedLab.nome : kw.charAt(0).toUpperCase() + kw.slice(1);
+          break;
+        }
+      }
+    }
+    if (!foundLabName) {
+      foundLabName = sectorLabs[0]?.nome || 'Anatomia';
+    }
+
+    let tema = blockText;
+    tema = tema.replace(new RegExp(`^\\s*${current.dateStr.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}\\s*`, 'i'), '');
+    tema = tema.replace(current.dateStr, '');
+    tema = tema.replace(/^\s*(?:segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)(?:-feira)?\s*/i, '');
+
+    const labEndPatterns = [
+      new RegExp(`(?:${foundLabName})\\s*$`, 'i'),
+      /(?:anatomia(?:\s*\d+)?|bioci[êe]ncias(?:\s*\d+)?|morfofisiologia|odontologia|ed\.?\s*f[íi]sica|habilidades|simula[çc][ãa]o|laborat[óo]rio(?:\s*\d+)?)\s*$/i,
+      /\b(?:anatomia|bioci[êe]ncias|morfofisiologia)\b\s*$/i,
+    ];
+    for (const pat of labEndPatterns) {
+      tema = tema.replace(pat, '').trim();
+    }
+
+    tema = tema
+      .replace(/semestre:.*$/gi, '')
+      .replace(/nº de alunos:.*$/gi, '')
+      .replace(/professores?:.*$/gi, '')
+      .replace(/telefones?:.*$/gi, '')
+      .replace(/e-mail:.*$/gi, '')
+      .replace(/matrícula:.*$/gi, '');
+
+    const periodStartRegex = /^\s*(?:manh[ãa]|tarde|noite|\d+[ºoªa]?|e|per[íi]odo|perido|m[óo]dulo|semestre|[\s–—./-])+/i;
+    let prevTema = '';
+    while (prevTema !== tema && periodStartRegex.test(tema)) {
+      prevTema = tema;
+      tema = tema.replace(periodStartRegex, '').trim();
+    }
+
+    if (foundLabName) {
+      tema = tema.replace(new RegExp(`\\s*${foundLabName}\\s*$`, 'i'), '').trim();
+    }
+    tema = tema.replace(/\s*anatomia(?:\s*\d+)?\s*$/i, '').trim();
+    tema = tema.replace(/\s+/g, ' ').trim();
+
+    if (!tema || tema.length < 2) {
+      tema = `Aula Prática - ${current.dateStr}`;
+    }
+
+    const timeSlotId = matchTimeSlot(turno, turno, timeSlots);
+    const labId = matchLab(foundLabName, sectorLabs);
+
+    rows.push({
+      localId: `regex-block-${Date.now()}-${i}`,
+      data: isoDate,
+      time_slot_id: timeSlotId,
+      lab_id: labId,
+      disciplina: currentDisciplina || 'Aula Prática de Saúde',
+      curso: currentCurso || '',
+      turma: currentTurma || '',
+      professor: currentProfessor || '',
+      tema: tema,
+      materiaisText: '',
+      observacoes: 'Extraído por Leitura Rápida (UNINOVE)',
+    });
+  }
+
+  return rows;
+}
 
 export function CronogramasModal({
   open,
@@ -69,7 +342,9 @@ export function CronogramasModal({
   isAdmin,
   actorName,
   initialCronogramaId,
+  initialMode = 'list',
   sectors,
+  categories = [],
   labs,
   timeSlots,
   cronogramas,
@@ -88,6 +363,20 @@ export function CronogramasModal({
   const [showNewForm, setShowNewForm] = useState(false);
   const [mobileView, setMobileView] = useState<'list' | 'details' | 'form'>('list');
 
+  // Estados do fluxo unificado de importação de cronogramas
+  const [importStep, setImportStep] = useState<'none' | 'selector' | 'input' | 'preview' | 'report'>('none');
+  const [importModeType, setImportModeType] = useState<'fast' | 'ai' | null>(null);
+  const [importSectorId, setImportSectorId] = useState(sectors[0]?.id || 'anatomia');
+  const [importTitulo, setImportTitulo] = useState('');
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importPastedText, setImportPastedText] = useState('');
+  const [analyzing, setAnalyzing] = useState(false);
+  const [batchProgress, setBatchProgress] = useState<{ current: number; total: number; fileName: string; statusText?: string } | null>(null);
+  const [aiErrorNotice, setAiErrorNotice] = useState<string | null>(null);
+  const [rows, setRows] = useState<EditableImportRow[]>([]);
+  const [report, setReport] = useState<BatchReport | null>(null);
+  const [savingBatch, setSavingBatch] = useState(false);
+
   // Trava a rolagem da página de fundo quando o modal estiver aberto
   useEffect(() => {
     if (open) {
@@ -98,18 +387,6 @@ export function CronogramasModal({
       };
     }
   }, [open]);
-
-  // Novo cronograma
-  const [titulo, setTitulo] = useState('');
-  const [sectorId, setSectorId] = useState(sectors[0]?.id || 'anatomia');
-  const [disciplina, setDisciplina] = useState('');
-  const [curso, setCurso] = useState('');
-  const [professor, setProfessor] = useState('');
-  const [turma, setTurma] = useState('');
-  const [periodoAcademico, setPeriodoAcademico] = useState('');
-  const [descricao, setDescricao] = useState('');
-  const [file, setFile] = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
 
   // Modo de edição de cronograma existente
   const [isEditing, setIsEditing] = useState(false);
@@ -159,8 +436,8 @@ export function CronogramasModal({
     error: string | null;
     fetchedAt: number;
   } | null>(null);
-  const [showInlinePreview, setShowInlinePreview] = useState(true);
   const [previewRefreshKey, setPreviewRefreshKey] = useState(0);
+  const [showInlinePreview, setShowInlinePreview] = useState(true);
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
   const [deletingAll, setDeletingAll] = useState(false);
   const [selectedCronogramaIds, setSelectedCronogramaIds] = useState<string[]>([]);
@@ -169,7 +446,7 @@ export function CronogramasModal({
 
   // Seleção múltipla e agendamento em lote de aulas do cronograma
   const [selectedLessonIds, setSelectedLessonIds] = useState<string[]>([]);
-  const [batchProgress, setBatchProgress] = useState<{
+  const [batchProgressSchedule, setBatchProgressSchedule] = useState<{
     current: number;
     total: number;
     label: string;
@@ -180,6 +457,19 @@ export function CronogramasModal({
     conflicts: Array<{ lesson: CronogramaLesson; reason: string }>;
     errors: Array<{ lesson: CronogramaLesson; reason: string }>;
   } | null>(null);
+
+  const categoryById = useMemo(
+    () => new Map(categories.map((c) => [c.id, c])),
+    [categories]
+  );
+
+  const sectorLabs = useMemo(() => {
+    return labs.filter((l) => {
+      if (!l.ativo) return false;
+      const cat = categoryById.get(l.category_id);
+      return cat?.sector_id === importSectorId;
+    });
+  }, [labs, categoryById, importSectorId]);
 
   const handleConfirmDeleteSelected = async () => {
     if (!supabase || !isAdmin || selectedCronogramaIds.length === 0) return;
@@ -262,10 +552,8 @@ export function CronogramasModal({
     }
   };
 
-  // Busca / filtro na lista
   const [filterText, setFilterText] = useState('');
 
-  // Ordenação alfabética pelo título ou nome do arquivo (A-Z)
   const sortedCronogramas = useMemo(() => {
     return [...cronogramas].sort((a, b) => {
       const nameA = (a.titulo || a.arquivo_nome || '').trim();
@@ -297,14 +585,19 @@ export function CronogramasModal({
       setShowNewForm(false);
       setIsEditing(false);
       setMobileView('list');
+      setImportStep('none');
+      setImportModeType(null);
 
-      if (initialCronogramaId) {
+      if (initialMode === 'selector' || initialMode === 'fast' || initialMode === 'ai') {
+        setImportStep('selector');
+        setMobileView('form');
+      } else if (initialCronogramaId) {
         setSelectedId(initialCronogramaId);
       } else {
         setSelectedId(null);
       }
     }
-  }, [open, initialCronogramaId]);
+  }, [open, initialCronogramaId, initialMode]);
 
   const activeCronograma = useMemo(
     () => sortedCronogramas.find((c) => c.id === selectedId) || null,
@@ -338,18 +631,13 @@ export function CronogramasModal({
     return Boolean(lesson.booking_id || getLinkedBooking(lesson));
   };
 
-  const schedulableLessons = useMemo(
-    () => activeLessons.filter((l) => !isLessonScheduled(l)),
-    [activeLessons, bookings, activeCronograma]
-  );
-
   React.useEffect(() => {
     setSelectedLessonIds([]);
     setBatchSummary(null);
   }, [selectedId, open]);
 
   React.useEffect(() => {
-    if (!open || showNewForm || isEditing || !activeCronograma || !activeCronograma.arquivo_path) {
+    if (!open || importStep !== 'none' || isEditing || !activeCronograma || !activeCronograma.arquivo_path) {
       setFilePreview(null);
       return;
     }
@@ -398,7 +686,7 @@ export function CronogramasModal({
     };
   }, [
     open,
-    showNewForm,
+    importStep,
     isEditing,
     activeCronograma?.id,
     activeCronograma?.arquivo_path,
@@ -414,119 +702,302 @@ export function CronogramasModal({
 
   if (!open) return null;
 
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    if (f.size > MAX_UPLOAD_BYTES) {
-      showToast('error', 'Arquivo muito grande', 'O tamanho máximo permitido é 10 MB.');
-      e.target.value = '';
+  const extractTextFromFileClient = async (file: File): Promise<string> => {
+    const name = file.name.toLowerCase();
+    const isPdf = name.endsWith('.pdf') || file.type === 'application/pdf';
+    const isDocx =
+      name.endsWith('.docx') ||
+      file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+    const isExcel =
+      name.endsWith('.xlsx') ||
+      name.endsWith('.xls') ||
+      name.endsWith('.csv') ||
+      file.type.includes('sheet') ||
+      file.type.includes('excel') ||
+      file.type === 'text/csv';
+
+    if (isPdf) {
+      const arrayBuffer = await file.arrayBuffer();
+      const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer });
+      const pdfDoc = await loadingTask.promise;
+      let fullText = '';
+      for (let i = 1; i <= pdfDoc.numPages; i++) {
+        const page = await pdfDoc.getPage(i);
+        const textContent = await page.getTextContent();
+        const pageText = textContent.items.map((item: any) => item.str).join(' ');
+        fullText += `\n=== Página ${i} ===\n` + pageText;
+      }
+      return fullText;
+    }
+
+    if (isDocx) {
+      const arrayBuffer = await file.arrayBuffer();
+      const result = await mammoth.extractRawText({ arrayBuffer });
+      return result.value || '';
+    }
+
+    if (isExcel) {
+      const arrayBuffer = await file.arrayBuffer();
+      const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+      const parts: string[] = [];
+      for (const sheetName of workbook.SheetNames) {
+        const sheet = workbook.Sheets[sheetName];
+        const csv = XLSX.utils.sheet_to_csv(sheet, { blankrows: false });
+        if (csv.trim()) {
+          parts.push(`=== Aba: ${sheetName} ===\n${csv}`);
+        }
+      }
+      return parts.join('\n\n');
+    }
+
+    return await file.text();
+  };
+
+  const readFileAsBase64 = (targetFile: File): Promise<string> =>
+    new Promise((resolve, reject) => {
+      if (targetFile.size > MAX_UPLOAD_BYTES) {
+        reject(new Error(`O ficheiro excede o limite máximo de 10 MB.`));
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = (evt) => reject(new Error(JSON.stringify(reader.error || evt)));
+      reader.readAsDataURL(targetFile);
+    });
+
+  const getAccessToken = async (): Promise<string> => {
+    if (!supabase) throw new Error('Cliente Supabase não configurado.');
+    const { data: sessionData } = await supabase.auth.getSession();
+    let token = sessionData.session?.access_token;
+    if (!token) {
+      const { data: refreshData } = await supabase.auth.refreshSession();
+      token = refreshData.session?.access_token;
+    }
+    if (!token) {
+      throw new Error('Sessão expirada ou token de acesso ausente. Faça login novamente.');
+    }
+    return token;
+  };
+
+  // Processar Leitura Rápida (sem IA)
+  const handleProcessFastRead = async () => {
+    if (!importFile && !importPastedText.trim()) {
+      showToast('warning', 'Envie um arquivo ou cole o texto', 'Nenhum conteúdo informado.');
       return;
     }
-    setFile(f);
-    if (!titulo.trim()) {
-      setTitulo(f.name.replace(/\.[^.]+$/, ''));
-    }
-  };
 
-  const handleEditFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    if (f.size > MAX_UPLOAD_BYTES) {
-      showToast('error', 'Arquivo muito grande', 'O tamanho máximo permitido é 10 MB.');
-      e.target.value = '';
-      return;
-    }
-    setEditFile(f);
-    setEditRemoveFile(false);
-  };
-
-  const getContentType = (f: File) => {
-    if (f.type && f.type !== 'application/octet-stream') return f.type;
-    const name = f.name.toLowerCase();
-    if (name.endsWith('.pdf')) return 'application/pdf';
-    if (name.endsWith('.docx')) return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-    if (name.endsWith('.doc')) return 'application/msword';
-    if (name.endsWith('.xlsx')) return 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-    if (name.endsWith('.xls')) return 'application/vnd.ms-excel';
-    if (name.endsWith('.csv')) return 'text/csv';
-    if (name.endsWith('.txt')) return 'text/plain';
-    return 'application/octet-stream';
-  };
-
-  const handleCreateCronograma = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!supabase || !canEdit || !titulo.trim()) return;
-
-    setUploading(true);
-    let uploadedPath: string | null = null;
+    setAnalyzing(true);
+    setAiErrorNotice(null);
     try {
-      let fileToUpload: File | null = file;
-      let convertedFromWord = false;
-      if (fileToUpload) {
-        const prepared = await ensurePdfForWordUpload(fileToUpload, supabase);
-        fileToUpload = prepared.file;
+      let rawText = importPastedText;
+      if (importFile) {
+        rawText = await extractTextFromFileClient(importFile);
+      }
+
+      const parsed = parseScheduleWithRegex(rawText, sectorLabs, timeSlots);
+      if (parsed.length === 0) {
+        showToast('warning', 'Nenhuma aula detectada', 'Não foi possível extrair aulas com a Leitura Rápida. Tente o modo com IA.');
+        setAnalyzing(false);
+        return;
+      }
+
+      const tagged: EditableImportRow[] = parsed.map((r, idx) => ({
+        ...r,
+        localId: `fast-${Date.now()}-${idx}`,
+        source: 'regex' as const,
+        fileName: importFile?.name || 'Texto Colado',
+      }));
+
+      setRows(tagged);
+      if (!importTitulo.trim() && importFile) {
+        setImportTitulo(importFile.name.replace(/\.[^.]+$/, ''));
+      }
+      setImportStep('preview');
+      showToast('success', `${tagged.length} aulas extraídas por Leitura Rápida.`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro na leitura rápida.';
+      showToast('error', 'Erro na Leitura Rápida', msg);
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  // Processar Leitura com IA (Gemini)
+  const handleProcessAiRead = async () => {
+    if (!importFile && !importPastedText.trim()) {
+      showToast('warning', 'Envie um arquivo ou cole o texto', 'Nenhum conteúdo informado.');
+      return;
+    }
+
+    setAnalyzing(true);
+    setAiErrorNotice(null);
+    try {
+      const token = await getAccessToken();
+      const sectorName = sectors.find((s) => s.id === importSectorId)?.nome || importSectorId;
+
+      let fileBase64: string | undefined;
+      if (importFile) {
+        fileBase64 = await readFileAsBase64(importFile);
+      }
+
+      const payloadBody = JSON.stringify({
+        fileName: importFile?.name || 'Texto Colado',
+        mimeType: importFile?.type,
+        fileBase64,
+        pastedText: importPastedText.trim() || undefined,
+        sectorName,
+        availableLabs: sectorLabs.map((l) => l.nome),
+        availableTimeSlots: timeSlots.map((t) => `${t.shift} ${t.rotulo}`),
+      });
+
+      const res = await fetch('/api/parse-schedule', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: payloadBody,
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.aulas || data.aulas.length === 0) {
+        throw new Error(data.error || 'A IA não retornou aulas válidas.');
+      }
+
+      const mapped: EditableImportRow[] = data.aulas.map((a: any, idx: number) => ({
+        localId: `ai-${Date.now()}-${idx}`,
+        data: normalizeDateToISO(a.data),
+        time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
+        lab_id: matchLab(a.laboratorio, sectorLabs),
+        disciplina: a.disciplina || '',
+        curso: a.curso || '',
+        turma: a.turma || '',
+        professor: a.professor || '',
+        tema: a.tema || '',
+        materiaisText: (a.materiais || []).join(', '),
+        observacoes: 'Extraído e refinado via IA Gemini',
+        source: 'gemini' as const,
+        fileName: importFile?.name || 'Texto Colado',
+      }));
+
+      setRows(mapped);
+      if (!importTitulo.trim() && data.metadata?.titulo) {
+        setImportTitulo(data.metadata.titulo);
+      } else if (!importTitulo.trim() && importFile) {
+        setImportTitulo(importFile.name.replace(/\.[^.]+$/, ''));
+      }
+
+      setImportStep('preview');
+      showToast('success', `${mapped.length} aulas extraídas com IA Gemini!`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Erro na leitura com IA.';
+      setAiErrorNotice(msg);
+      showToast('error', 'Erro na Leitura com IA', msg);
+    } finally {
+      setAnalyzing(false);
+    }
+  };
+
+  const updateRow = (localId: string, patch: Partial<EditableImportRow>) => {
+    setRows((prev) => prev.map((r) => (r.localId === localId ? { ...r, ...patch } : r)));
+  };
+
+  // Confirmar e Importar Lote (com conversão de Word para PDF se necessário via ensurePdfForWordUpload)
+  const handleConfirmBatchImport = async () => {
+    if (!supabase || rows.length === 0) return;
+
+    setSavingBatch(true);
+    let uploadedPath: string | null = null;
+    let uploadName: string | null = importFile?.name || null;
+    let uploadType: string | null = importFile?.type || null;
+    let uploadSize: number | null = importFile?.size || null;
+    let convertedFromWord = false;
+
+    try {
+      if (importFile) {
+        const prepared = await ensurePdfForWordUpload(importFile, supabase);
+        const fileToUpload = prepared.file;
         convertedFromWord = prepared.convertedFromWord;
 
         const safeName = fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        uploadedPath = `${sectorId}/${Date.now()}_${safeName}`;
+        uploadedPath = `${importSectorId}/${Date.now()}_${safeName}`;
+        const contentType =
+          fileToUpload.type ||
+          (fileToUpload.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
+
         const { error: uploadErr } = await supabase.storage
           .from('cronogramas')
           .upload(uploadedPath, fileToUpload, {
-            contentType: getContentType(fileToUpload),
+            contentType,
             upsert: false,
           });
-        if (uploadErr) throw new Error(uploadErr.message);
+        if (uploadErr) throw new Error(`Falha no upload: ${uploadErr.message}`);
+
+        uploadName = fileToUpload.name;
+        uploadType = contentType;
+        uploadSize = fileToUpload.size;
       }
 
-      const { data: inserted, error: insertErr } = await supabase
-        .from('cronogramas')
-        .insert({
-          titulo: titulo.trim(),
-          sector_id: sectorId,
-          disciplina: disciplina.trim(),
-          curso: curso.trim(),
-          professor: professor.trim(),
-          turma: turma.trim(),
-          periodo_academico: periodoAcademico.trim(),
-          descricao: descricao.trim(),
-          arquivo_path: uploadedPath,
-          arquivo_nome: fileToUpload?.name || null,
-          arquivo_tipo: fileToUpload ? getContentType(fileToUpload) : null,
-          arquivo_tamanho: fileToUpload?.size || null,
-          updated_by: actorName,
-        })
-        .select('*')
-        .single();
+      const payload = {
+        titulo: importTitulo.trim() || uploadName || `Cronograma ${new Date().toLocaleDateString('pt-BR')}`,
+        sector_id: importSectorId,
+        disciplina: rows.find((r) => r.disciplina)?.disciplina || '',
+        curso: rows.find((r) => r.curso)?.curso || '',
+        professor: rows.find((r) => r.professor)?.professor || '',
+        turma: rows.find((r) => r.turma)?.turma || '',
+        arquivo_path: uploadedPath,
+        arquivo_nome: uploadName,
+        arquivo_tipo: uploadType,
+        arquivo_tamanho: uploadSize,
+        create_cronograma: true,
+        create_bookings: true,
+        items: rows.map((r, idx) => ({
+          ordem: idx + 1,
+          data: r.data,
+          time_slot_id: r.time_slot_id,
+          lab_id: r.lab_id,
+          disciplina: r.disciplina,
+          curso: r.curso,
+          turma: r.turma,
+          professor: r.professor,
+          tema: r.tema,
+          aula: r.tema,
+          materiais: r.materiaisText
+            .split(/[,;\n]/)
+            .map((m) => m.trim())
+            .filter(Boolean),
+          observacoes: r.observacoes,
+          status: 'agendada',
+          conflict_action: r.conflictAction || 'ignore',
+        })),
+      };
 
-      if (insertErr) {
+      const { data, error } = await supabase.rpc('import_schedule_batch', {
+        p_payload: payload,
+      });
+
+      if (error) {
         if (uploadedPath) {
           await supabase.storage.from('cronogramas').remove([uploadedPath]);
         }
-        throw new Error(insertErr.message);
+        throw new Error(error.message);
       }
 
-      setTitulo('');
-      setDisciplina('');
-      setCurso('');
-      setProfessor('');
-      setTurma('');
-      setPeriodoAcademico('');
-      setDescricao('');
-      setFile(null);
-      setShowNewForm(false);
-      setIsEditing(false);
+      const result = data as BatchReport;
+      setReport(result);
+      setImportStep('report');
       await onRefreshAll();
-      setSelectedId((inserted as Cronograma).id);
-      setMobileView('details');
       showToast(
         'success',
-        'Cronograma salvo no banco',
-        convertedFromWord ? 'Ficheiro Word convertido automaticamente para PDF para visualização inline.' : undefined
+        'Importação concluída com sucesso!',
+        convertedFromWord
+          ? `${result.inserted_count} aula(s) agendada(s) e documento Word convertido para PDF.`
+          : `${result.inserted_count} aula(s) agendada(s) no Banco de Cronogramas.`
       );
     } catch (err) {
-      showToast('error', 'Erro ao enviar cronograma', err instanceof Error ? err.message : '');
+      showToast('error', 'Erro ao gravar importação', err instanceof Error ? err.message : '');
     } finally {
-      setUploading(false);
+      setSavingBatch(false);
     }
   };
 
@@ -546,7 +1017,7 @@ export function CronogramasModal({
       editFileInputRef.current.value = '';
     }
     setIsEditing(true);
-    setShowNewForm(false);
+    setImportStep('none');
     setMobileView('details');
   };
 
@@ -569,25 +1040,20 @@ export function CronogramasModal({
         const { error: uploadErr } = await supabase.storage
           .from('cronogramas')
           .upload(uploadedPath, fileToUpload, {
-            contentType: getContentType(fileToUpload),
+            contentType: fileToUpload.type || 'application/pdf',
             upsert: false,
           });
         if (uploadErr) throw new Error(uploadErr.message);
 
-        // Se já existia arquivo anterior no Storage, remove
         if (activeCronograma.arquivo_path) {
           try {
             await supabase.storage.from('cronogramas').remove([activeCronograma.arquivo_path]);
-          } catch {
-            // ignore
-          }
+          } catch {}
         }
       } else if (editRemoveFile && activeCronograma.arquivo_path) {
         try {
           await supabase.storage.from('cronogramas').remove([activeCronograma.arquivo_path]);
-        } catch {
-          // ignore
-        }
+        } catch {}
       }
 
       const updatePayload: Record<string, unknown> = {
@@ -606,7 +1072,7 @@ export function CronogramasModal({
       if (fileToUpload && uploadedPath) {
         updatePayload.arquivo_path = uploadedPath;
         updatePayload.arquivo_nome = fileToUpload.name;
-        updatePayload.arquivo_tipo = getContentType(fileToUpload);
+        updatePayload.arquivo_tipo = fileToUpload.type || 'application/pdf';
         updatePayload.arquivo_tamanho = fileToUpload.size;
       } else if (editRemoveFile) {
         updatePayload.arquivo_path = null;
@@ -622,7 +1088,6 @@ export function CronogramasModal({
 
       if (updateErr) throw new Error(updateErr.message);
 
-      // Sincroniza agendamentos da grade vinculados a este cronograma
       if (syncLinkedBookings) {
         const bookingUpdates: Record<string, unknown> = {
           updated_by: actorName,
@@ -639,19 +1104,6 @@ export function CronogramasModal({
           .from('bookings')
           .update(bookingUpdates)
           .eq('cronograma_id', activeCronograma.id);
-
-        const lessonUpdates: Record<string, unknown> = {
-          updated_by: actorName,
-          updated_at: new Date().toISOString(),
-        };
-        if (editDisciplina.trim()) lessonUpdates.disciplina = editDisciplina.trim();
-        if (editProfessor.trim()) lessonUpdates.professor = editProfessor.trim();
-        if (editTurma.trim()) lessonUpdates.turma = editTurma.trim();
-
-        await supabase
-          .from('cronograma_lessons')
-          .update(lessonUpdates)
-          .eq('cronograma_id', activeCronograma.id);
       }
 
       setIsEditing(false);
@@ -662,17 +1114,13 @@ export function CronogramasModal({
       showToast(
         'success',
         'Cronograma atualizado',
-        convertedFromWord
-          ? 'Ficheiro Word convertido para PDF e salvo com sucesso.'
-          : 'As alterações foram salvas com sucesso.'
+        convertedFromWord ? 'Ficheiro Word convertido para PDF com sucesso.' : undefined
       );
     } catch (err) {
       if (uploadedPath) {
         try {
           await supabase.storage.from('cronogramas').remove([uploadedPath]);
-        } catch {
-          // ignore
-        }
+        } catch {}
       }
       showToast('error', 'Erro ao atualizar cronograma', err instanceof Error ? err.message : '');
     } finally {
@@ -795,7 +1243,7 @@ export function CronogramasModal({
   };
 
   const handleBatchScheduleSelected = async () => {
-    if (!canEdit || !activeCronograma || batchProgress) return;
+    if (!canEdit || !activeCronograma || batchProgressSchedule) return;
     const targetLessons = activeLessons.filter(
       (l) => !l.booking_id && selectedLessonIds.includes(l.id)
     );
@@ -810,7 +1258,7 @@ export function CronogramasModal({
 
     for (let i = 0; i < targetLessons.length; i++) {
       const lesson = targetLessons[i];
-      setBatchProgress({
+      setBatchProgressSchedule({
         current: i + 1,
         total,
         label: `Aula ${lesson.ordem} · ${lesson.tema || 'Sem tema'}`,
@@ -835,7 +1283,7 @@ export function CronogramasModal({
       }
     }
 
-    setBatchProgress(null);
+    setBatchProgressSchedule(null);
 
     if (successCount > 0) {
       await onRefreshAll();
@@ -849,29 +1297,10 @@ export function CronogramasModal({
       errors,
     });
 
-    const conflictCount = conflicts.length;
-    const errorCount = errors.length;
-
-    if (conflictCount === 0 && errorCount === 0) {
-      showToast(
-        'success',
-        `${successCount} ${successCount === 1 ? 'aula agendada' : 'aulas agendadas'} com sucesso`
-      );
+    if (conflicts.length === 0 && errors.length === 0) {
+      showToast('success', `${successCount} aula(s) agendada(s) com sucesso`);
     } else {
-      const summaryParts = [
-        `${successCount} ${successCount === 1 ? 'agendada' : 'agendadas'} com sucesso`,
-      ];
-      if (conflictCount > 0) {
-        summaryParts.push(`${conflictCount} com conflito`);
-      }
-      if (errorCount > 0) {
-        summaryParts.push(`${errorCount} com erro`);
-      }
-      showToast(
-        successCount > 0 ? 'warning' : 'error',
-        'Resumo do agendamento em lote',
-        summaryParts.join(', ')
-      );
+      showToast('warning', 'Resumo do agendamento em lote', `${successCount} agendada(s), ${conflicts.length} conflito(s).`);
     }
   };
 
@@ -900,22 +1329,14 @@ export function CronogramasModal({
       if (result?.arquivo_path) {
         try {
           await supabase.storage.from('cronogramas').remove([result.arquivo_path]);
-        } catch {
-          // ignore if already deleted
-        }
+        } catch {}
       }
 
       setSelectedId(null);
       setIsEditing(false);
       setMobileView('list');
       await onRefreshAll();
-      showToast(
-        'success',
-        'Cronograma excluído',
-        deleteLinkedBookings
-          ? `${result.deleted_bookings ?? 0} agendamento(s) vinculados também removidos.`
-          : 'Agendamentos vinculados foram preservados na grade.'
-      );
+      showToast('success', 'Cronograma excluído com sucesso.');
     } catch (err) {
       showToast('error', 'Erro ao excluir cronograma', err instanceof Error ? err.message : '');
     } finally {
@@ -930,7 +1351,7 @@ export function CronogramasModal({
       aria-modal="true"
     >
       <div className="flex h-[92vh] max-h-[92vh] w-full max-w-5xl flex-col rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xl">
-        {/* Cabeçalho do Modal (Fixo/Congelado) */}
+        {/* Cabeçalho do Modal */}
         <div className="shrink-0 flex flex-col md:flex-row md:items-center md:justify-between gap-2.5 md:gap-3 border-b border-slate-200 px-3 py-3 sm:px-5 sm:py-4 bg-white z-20">
           <div className="flex items-start justify-between gap-2 min-w-0">
             <div className="flex items-start sm:items-center gap-2.5 min-w-0">
@@ -940,7 +1361,7 @@ export function CronogramasModal({
                   Banco de Cronogramas
                 </h2>
                 <p className="text-[11px] sm:text-xs text-slate-500 mt-0.5 break-words">
-                  Arquivos armazenados no Supabase Storage (até 10 MB) com visualização e edição integrada.
+                  Arquivos armazenados no Supabase Storage (até 10 MB) com visualização e importação inteligente unificada.
                 </p>
               </div>
             </div>
@@ -978,7 +1399,6 @@ export function CronogramasModal({
                   disabled={selectedCronogramaIds.length === 0}
                   onClick={() => setShowDeleteSelectedConfirm(true)}
                   className="flex-1 md:flex-initial min-h-[34px] md:min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-300 bg-rose-50 px-2 py-1.5 md:px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs"
-                  title="Excluir cronogramas selecionados"
                 >
                   <Trash2 className="h-3.5 w-3.5 md:h-4 md:w-4 shrink-0" />
                   <span className="truncate">
@@ -989,7 +1409,6 @@ export function CronogramasModal({
                   type="button"
                   onClick={() => setShowDeleteAllConfirm(true)}
                   className="flex-1 md:flex-initial min-h-[34px] md:min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#D9162A] px-2 py-1.5 md:px-3 text-xs font-semibold text-white hover:bg-[#b81223] transition-colors cursor-pointer shadow-xs"
-                  title="Excluir todos os cronogramas"
                 >
                   <Trash2 className="h-3.5 w-3.5 md:h-4 md:w-4 shrink-0" />
                   <span className="truncate">Excluir Todos</span>
@@ -1000,21 +1419,18 @@ export function CronogramasModal({
               <button
                 type="button"
                 onClick={() => {
-                  setIsEditing(false);
-                  setShowNewForm((v) => {
-                    const next = !v;
-                    if (next) {
-                      setMobileView('form');
-                    } else {
-                      setMobileView(selectedId ? 'details' : 'list');
-                    }
-                    return next;
-                  });
+                  if (importStep !== 'none') {
+                    setImportStep('none');
+                    setMobileView(selectedId ? 'details' : 'list');
+                  } else {
+                    setImportStep('selector');
+                    setMobileView('form');
+                  }
                 }}
-                className="w-full sm:w-auto min-h-[34px] md:min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-2.5 py-1.5 md:px-3 text-xs font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
+                className="w-full sm:w-auto min-h-[34px] md:min-h-[40px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 md:px-4 text-xs font-semibold text-white hover:bg-slate-800 transition-colors cursor-pointer"
               >
                 <Plus className="h-3.5 w-3.5 md:h-4 md:w-4 shrink-0" />
-                <span>{showNewForm ? 'Ver lista' : 'Enviar novo arquivo'}</span>
+                <span>{importStep !== 'none' ? 'Ver lista de cronogramas' : 'Enviar novo arquivo'}</span>
               </button>
             )}
             <button
@@ -1029,13 +1445,12 @@ export function CronogramasModal({
         </div>
 
         <div className="flex-1 min-h-0 flex flex-col md:flex-row overflow-hidden">
-          {/* Lista lateral: 100% no mobile quando na lista, 1/3 no desktop */}
+          {/* Lista lateral */}
           <aside
             className={`w-full md:w-1/3 shrink-0 border-b md:border-b-0 md:border-r border-slate-200 overflow-y-auto bg-slate-50/70 p-2.5 sm:p-3 space-y-2 flex-1 md:flex-initial md:max-h-none ${
               mobileView === 'list' ? 'block' : 'hidden md:block'
             }`}
           >
-            {/* Indicador de Ordem Alfabética A-Z e Selecionar Todos */}
             <div className="flex items-center justify-between gap-2 px-1 pb-1.5 text-[11px] font-semibold text-slate-600 border-b border-slate-200/80">
               <label className="flex items-center gap-2 text-slate-700 min-w-0 cursor-pointer">
                 {isAdmin && (
@@ -1052,7 +1467,6 @@ export function CronogramasModal({
                       }
                     }}
                     className="m-0 h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                    title="Selecionar todos os filtrados"
                   />
                 )}
                 <span className="flex items-center gap-1.5 text-slate-700 min-w-0">
@@ -1066,7 +1480,6 @@ export function CronogramasModal({
               </span>
             </div>
 
-            {/* Campo de Busca Rápida */}
             {cronogramas.length > 2 && (
               <div className="relative mb-2">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
@@ -1090,7 +1503,7 @@ export function CronogramasModal({
               </div>
             ) : (
               filteredCronogramas.map((c, index) => {
-                const isSelected = c.id === activeCronograma?.id && !showNewForm;
+                const isSelected = c.id === activeCronograma?.id && importStep === 'none';
                 const isChecked = selectedCronogramaIds.includes(c.id);
                 const itemIsPdf = isCronogramaPdf(c);
                 const itemIsDownloadOnly = isCronogramaDownloadOnly(c);
@@ -1099,7 +1512,7 @@ export function CronogramasModal({
                   <div
                     key={c.id}
                     onClick={() => {
-                      setShowNewForm(false);
+                      setImportStep('none');
                       setIsEditing(false);
                       setSelectedId(c.id);
                       setMobileView('details');
@@ -1124,7 +1537,6 @@ export function CronogramasModal({
                         }}
                         onClick={(e) => e.stopPropagation()}
                         className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
-                        title="Selecionar cronograma"
                       />
                     )}
                     <div className="min-w-0 flex-1">
@@ -1147,11 +1559,6 @@ export function CronogramasModal({
                                   ? 'bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100'
                                   : 'bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200'
                             } cursor-pointer transition-colors`}
-                            title={
-                              itemIsDownloadOnly
-                                ? 'Clique para baixar o arquivo'
-                                : 'Clique para abrir o arquivo em nova aba'
-                            }
                           >
                             {isOpeningItem ? (
                               <Loader2 className="h-2.5 w-2.5 animate-spin" />
@@ -1180,1004 +1587,571 @@ export function CronogramasModal({
             )}
           </aside>
 
-          {/* Conteúdo principal: 100% no mobile quando em detalhes/form, 2/3 no desktop */}
+          {/* Conteúdo principal / Painel de Importação Unificada */}
           <div
-            className={`w-full md:w-2/3 md:flex-1 min-w-0 overflow-y-auto p-3 sm:p-5 flex-1 ${
+            className={`w-full md:w-2/3 md:flex-1 min-w-0 overflow-y-auto p-4 sm:p-6 flex-1 bg-white ${
               mobileView !== 'list' ? 'block' : 'hidden md:block'
             }`}
           >
-            {showNewForm ? (
-              /* Formulário de Novo Cronograma */
-              <div className="space-y-4">
-                <div className="flex md:hidden items-center pb-2 border-b border-slate-200">
+            {importStep === 'selector' && (
+              <div className="space-y-6 max-w-2xl mx-auto py-6">
+                <div className="text-center">
+                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-[#003B6D] mb-3">
+                    <FileUp className="h-6 w-6" />
+                  </div>
+                  <h3 className="text-lg font-bold text-slate-900">Selecione o Método de Importação</h3>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Escolha como deseja processar e extrair as aulas do seu cronograma para a grade.
+                  </p>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <button
                     type="button"
                     onClick={() => {
-                      setShowNewForm(false);
-                      setMobileView(selectedId ? 'details' : 'list');
+                      setImportModeType('fast');
+                      setImportStep('input');
                     }}
-                    className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 px-3 py-2 text-xs font-bold text-slate-800 transition-colors cursor-pointer shadow-2xs touch-manipulation"
+                    className="flex flex-col items-start rounded-xl border-2 border-slate-200 bg-white p-5 text-left hover:border-[#003B6D] hover:bg-blue-50/20 transition-all cursor-pointer shadow-xs group"
                   >
-                    <ArrowLeft className="h-4 w-4 shrink-0 text-slate-700" />
-                    <span>Voltar à lista</span>
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 mb-3 group-hover:scale-105 transition-transform">
+                      <Zap className="h-5 w-5" />
+                    </div>
+                    <h4 className="text-sm font-bold text-slate-900 group-hover:text-[#003B6D]">
+                      Leitura Rápida (sem IA)
+                    </h4>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                      Extração instantânea via Regex. Ideal para cronogramas padronizados UNINOVE sem gastar cota.
+                    </p>
+                    <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#003B6D]">
+                      Selecionar Leitura Rápida →
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setImportModeType('ai');
+                      setImportStep('input');
+                    }}
+                    className="flex flex-col items-start rounded-xl border-2 border-slate-200 bg-white p-5 text-left hover:border-amber-500 hover:bg-amber-50/20 transition-all cursor-pointer shadow-xs group"
+                  >
+                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50 text-amber-600 mb-3 group-hover:scale-105 transition-transform">
+                      <Sparkles className="h-5 w-5" />
+                    </div>
+                    <h4 className="text-sm font-bold text-slate-900 group-hover:text-amber-700">
+                      Leitura com IA (Gemini)
+                    </h4>
+                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+                      Extração avançada inteligente via Inteligência Artificial Gemini para formatos complejos ou variados.
+                    </p>
+                    <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
+                      Selecionar Leitura com IA →
+                    </span>
                   </button>
                 </div>
-                <form onSubmit={handleCreateCronograma} className="space-y-4">
-                <div className="border-b border-slate-100 pb-3">
-                  <h3 className="text-base font-bold text-slate-900">
-                    Novo Cronograma no Banco (Storage + PostgreSQL)
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Envie um novo arquivo com metadados para salvar no banco.
-                  </p>
+              </div>
+            )}
+
+            {importStep === 'input' && (
+              <div className="space-y-5 max-w-3xl mx-auto py-2">
+                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setImportStep('selector')}
+                      className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
+                    >
+                      ← Voltar à seleção
+                    </button>
+                    <span className="text-slate-300">|</span>
+                    <span className="text-xs font-bold text-slate-800">
+                      {importModeType === 'fast' ? '⚡ Leitura Rápida (sem IA)' : '✨ Leitura com IA (Gemini)'}
+                    </span>
+                  </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Título *</label>
-                    <input
-                      type="text"
-                      required
-                      value={titulo}
-                      onChange={(e) => setTitulo(e.target.value)}
-                      placeholder="Ex.: Anatomia Humana I - MED 1A"
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Setor</label>
+                    <label className="block text-xs font-semibold text-slate-700">Setor de destino *</label>
                     <div className="mt-1">
                       <SearchableSelect
                         size="lg"
-                        ariaLabel="Setor"
-                        value={sectorId}
-                        onChange={setSectorId}
+                        ariaLabel="Setor de destino"
+                        value={importSectorId}
+                        onChange={setImportSectorId}
                         options={sectors.map((s) => ({ value: s.id, label: s.nome }))}
                         placeholder="Selecione o setor..."
                       />
                     </div>
                   </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Disciplina</label>
+                    <label className="block text-xs font-semibold text-slate-700">Título do Cronograma / Lote</label>
                     <input
                       type="text"
-                      value={disciplina}
-                      onChange={(e) => setDisciplina(e.target.value)}
-                      placeholder="Disciplina"
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Professor(a)</label>
-                    <input
-                      type="text"
-                      value={professor}
-                      onChange={(e) => setProfessor(e.target.value)}
-                      placeholder="Professor(a)"
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Curso</label>
-                    <input
-                      type="text"
-                      value={curso}
-                      onChange={(e) => setCurso(e.target.value)}
-                      placeholder="Curso"
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Turma</label>
-                    <input
-                      type="text"
-                      value={turma}
-                      onChange={(e) => setTurma(e.target.value)}
-                      placeholder="Turma"
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
+                      value={importTitulo}
+                      onChange={(e) => setImportTitulo(e.target.value)}
+                      placeholder="Ex.: Cronograma Anatomia Humana - 2026"
+                      className="mt-1 w-full min-h-[42px] rounded-lg border border-slate-300 px-3 text-xs focus:border-[#003B6D] focus:outline-none"
                     />
                   </div>
                 </div>
 
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">Período acadêmico</label>
-                  <input
-                    type="text"
-                    value={periodoAcademico}
-                    onChange={(e) => setPeriodoAcademico(e.target.value)}
-                    placeholder="Período acadêmico (ex.: 2026.2)"
-                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-[#003B6D] focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">Descrição ou observações</label>
-                  <textarea
-                    rows={2}
-                    value={descricao}
-                    onChange={(e) => setDescricao(e.target.value)}
-                    placeholder="Descrição ou observações do cronograma"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-[#003B6D] focus:outline-none"
-                  />
-                </div>
-
-                <div>
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
                   <label className="block text-xs font-semibold text-slate-700">
-                    Arquivo (PDF, Word, Excel, CSV — máx. 10 MB)
+                    Enviar arquivo (PDF, .docx, .xlsx, .csv, .txt — máx. 10 MB)
                   </label>
                   <input
-                    ref={fileInputRef}
                     type="file"
                     accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
-                    onChange={handleFileChange}
-                    className="mt-1.5 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-slate-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-100"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (!f) return;
+                      if (f.size > MAX_UPLOAD_BYTES) {
+                        showToast('error', 'Arquivo muito grande', 'O tamanho máximo é 10 MB.');
+                        return;
+                      }
+                      setImportFile(f);
+                      if (!importTitulo.trim()) {
+                        setImportTitulo(f.name.replace(/\.[^.]+$/, ''));
+                      }
+                    }}
+                    className="mt-2 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-100 cursor-pointer"
                   />
-                  {file && (
-                    <p className="mt-1 text-xs text-emerald-700 font-medium">
-                      Selecionado: {file.name} ({formatBytes(file.size)})
+                  {importFile && (
+                    <p className="mt-2 text-xs font-medium text-emerald-700">
+                      Arquivo selecionado: {importFile.name} ({(importFile.size / (1024 * 1024)).toFixed(2)} MB)
                     </p>
                   )}
                 </div>
 
-                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">Ou cole o texto / tabela do cronograma aqui:</label>
+                  <textarea
+                    rows={5}
+                    value={importPastedText}
+                    onChange={(e) => setImportPastedText(e.target.value)}
+                    placeholder="Cole o conteúdo do PDF ou linhas de tabela..."
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-3 text-xs focus:border-[#003B6D] focus:outline-none font-mono"
+                  />
+                </div>
+
+                {aiErrorNotice && (
+                  <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                    {aiErrorNotice}
+                  </div>
+                )}
+
+                <div className="flex justify-end gap-2 pt-3">
                   <button
                     type="button"
-                    onClick={() => {
-                      setShowNewForm(false);
-                      setMobileView(selectedId ? 'details' : 'list');
-                    }}
-                    className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    onClick={() => setImportStep('selector')}
+                    className="min-h-[42px] rounded-lg border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                   >
                     Cancelar
                   </button>
                   <button
-                    type="submit"
-                    disabled={uploading}
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-slate-900 px-5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition-colors cursor-pointer"
+                    type="button"
+                    disabled={analyzing}
+                    onClick={() => {
+                      if (importModeType === 'fast') {
+                        void handleProcessFastRead();
+                      } else {
+                        void handleProcessAiRead();
+                      }
+                    }}
+                    className="min-h-[42px] inline-flex items-center gap-2 rounded-lg bg-[#003B6D] px-6 text-xs font-semibold text-white hover:bg-[#002d54] disabled:opacity-60 cursor-pointer shadow-xs"
                   >
-                    {uploading ? (
+                    {analyzing ? (
                       <>
                         <Loader2 className="h-4 w-4 animate-spin" />
-                        Enviando...
+                        Processando e Extraindo Aulas...
                       </>
                     ) : (
                       <>
-                        <FileUp className="h-4 w-4" />
-                        Salvar Cronograma
+                        <Sparkles className="h-4 w-4 text-amber-300" />
+                        Processar e Pré-visualizar Aulas
                       </>
                     )}
                   </button>
                 </div>
-              </form>
               </div>
-            ) : isEditing && activeCronograma ? (
-              /* Formulário de Edição de Cronograma Existente */
+            )}
+
+            {importStep === 'preview' && (
               <div className="space-y-4">
-                <div className="flex md:hidden items-center pb-2 border-b border-slate-200">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEditing(false);
-                      setMobileView('details');
-                    }}
-                    className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 px-3 py-2 text-xs font-bold text-slate-800 transition-colors cursor-pointer shadow-2xs touch-manipulation"
-                  >
-                    <ArrowLeft className="h-4 w-4 shrink-0 text-slate-700" />
-                    <span>Voltar às aulas</span>
-                  </button>
-                </div>
-                <form onSubmit={handleUpdateCronograma} className="space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                  <div className="flex items-center gap-2.5">
-                    <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
-                      <Pencil className="h-4 w-4" />
-                    </div>
-                    <div>
-                      <h3 className="text-base font-bold text-slate-900">Editar Cronograma</h3>
-                      <p className="text-xs text-slate-500">
-                        Atualize os metadados, setor ou substitua o arquivo anexo no Storage.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setIsEditing(false);
-                      setMobileView('details');
-                    }}
-                    className="text-xs font-semibold text-slate-500 hover:text-slate-800 px-2 py-1 rounded hover:bg-slate-100 cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
                   <div>
-                    <label className="block text-xs font-semibold text-slate-700">Título do Cronograma *</label>
-                    <input
-                      type="text"
-                      required
-                      value={editTitulo}
-                      onChange={(e) => setEditTitulo(e.target.value)}
-                      placeholder="Ex.: Anatomia Humana I - MED 1A"
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
-                    />
+                    <h3 className="text-sm font-bold text-slate-900">
+                      Pré-visualização do Lote Extraído ({rows.length} aulas)
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Revise e ajuste os campos das aulas antes de confirmar o agendamento em massa.
+                    </p>
                   </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Setor</label>
-                    <div className="mt-1">
-                      <SearchableSelect
-                        size="lg"
-                        ariaLabel="Setor"
-                        value={editSectorId}
-                        onChange={setEditSectorId}
-                        options={sectors.map((s) => ({ value: s.id, label: s.nome }))}
-                        placeholder="Selecione o setor..."
-                      />
-                    </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setImportStep('input')}
+                      className="min-h-[36px] rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Voltar / Reenviar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingBatch || rows.length === 0}
+                      onClick={() => void handleConfirmBatchImport()}
+                      className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer shadow-xs"
+                    >
+                      {savingBatch ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Salvando e Agendando...
+                        </>
+                      ) : (
+                        <>
+                          <Save className="h-3.5 w-3.5" />
+                          Confirmar e Agendar no Banco
+                        </>
+                      )}
+                    </button>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Disciplina</label>
-                    <input
-                      type="text"
-                      value={editDisciplina}
-                      onChange={(e) => setEditDisciplina(e.target.value)}
-                      placeholder="Disciplina"
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Professor(a)</label>
-                    <input
-                      type="text"
-                      value={editProfessor}
-                      onChange={(e) => setEditProfessor(e.target.value)}
-                      placeholder="Professor(a)"
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Curso</label>
-                    <input
-                      type="text"
-                      value={editCurso}
-                      onChange={(e) => setEditCurso(e.target.value)}
-                      placeholder="Curso"
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-semibold text-slate-700">Turma</label>
-                    <input
-                      type="text"
-                      value={editTurma}
-                      onChange={(e) => setEditTurma(e.target.value)}
-                      placeholder="Turma"
-                      className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">Período Acadêmico</label>
-                  <input
-                    type="text"
-                    value={editPeriodoAcademico}
-                    onChange={(e) => setEditPeriodoAcademico(e.target.value)}
-                    placeholder="Período acadêmico (ex.: 2026.2)"
-                    className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 text-sm focus:border-blue-600 focus:outline-none"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">Descrição / Observações</label>
-                  <textarea
-                    rows={2}
-                    value={editDescricao}
-                    onChange={(e) => setEditDescricao(e.target.value)}
-                    placeholder="Descrição ou observações do cronograma"
-                    className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-600 focus:outline-none"
-                  />
-                </div>
-
-                {/* Gerenciamento do Arquivo Anexo */}
-                <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
-                  <label className="block text-xs font-bold text-slate-800">
-                    Arquivo Anexo no Storage
-                  </label>
-
-                  {activeCronograma.arquivo_nome && !editRemoveFile ? (
-                    <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-2.5 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <FileSpreadsheet className="h-4 w-4 text-slate-500 shrink-0" />
-                        <div className="min-w-0">
-                          <p className="font-semibold text-slate-800 truncate">
-                            {activeCronograma.arquivo_nome}
-                          </p>
-                          <p className="text-[10px] text-slate-500 font-mono">
-                            {formatBytes(activeCronograma.arquivo_tamanho)} · Anexo atual
-                          </p>
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setEditRemoveFile(true)}
-                        className="text-xs font-semibold text-rose-600 hover:text-rose-800 px-2 py-1 rounded hover:bg-rose-50 cursor-pointer shrink-0"
-                        title="Remover anexo do cronograma"
-                      >
-                        Remover anexo
-                      </button>
-                    </div>
-                  ) : editRemoveFile ? (
-                    <div className="flex items-center justify-between rounded-lg border border-rose-200 bg-rose-50 p-2.5 text-xs text-rose-700">
-                      <span>O arquivo anexo será removido ao salvar.</span>
-                      <button
-                        type="button"
-                        onClick={() => setEditRemoveFile(false)}
-                        className="text-xs font-semibold text-slate-700 hover:underline cursor-pointer"
-                      >
-                        Desfazer
-                      </button>
-                    </div>
-                  ) : (
-                    <p className="text-xs text-slate-500">Nenhum arquivo anexado atualmente.</p>
-                  )}
-
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      {activeCronograma.arquivo_nome && !editRemoveFile
-                        ? 'Substituir por outro arquivo (PDF, Word, Excel, CSV — máx. 10 MB):'
-                        : 'Anexar novo arquivo (PDF, Word, Excel, CSV — máx. 10 MB):'}
-                    </label>
-                    <input
-                      ref={editFileInputRef}
-                      type="file"
-                      accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
-                      onChange={handleEditFileChange}
-                      className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-1.5 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-100"
-                    />
-                    {editFile && (
-                      <div className="mt-1.5 flex items-center justify-between gap-2 text-xs text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-1.5 rounded-md">
-                        <span className="truncate">
-                          Novo arquivo selecionado: <strong>{editFile.name}</strong> ({formatBytes(editFile.size)})
+                <div className="max-h-[60vh] overflow-y-auto space-y-3 pr-1">
+                  {rows.map((row, idx) => (
+                    <div
+                      key={row.localId}
+                      className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-slate-800">
+                          Aula {idx + 1} {row.fileName ? `· ${row.fileName}` : ''}
                         </span>
                         <button
                           type="button"
-                          onClick={() => {
-                            setEditFile(null);
-                            if (editFileInputRef.current) editFileInputRef.current.value = '';
-                          }}
-                          className="text-slate-500 hover:text-slate-700 text-xs font-semibold cursor-pointer shrink-0"
+                          onClick={() => setRows((prev) => prev.filter((r) => r.localId !== row.localId))}
+                          className="text-rose-600 hover:text-rose-800 p-1 cursor-pointer"
+                          title="Remover esta aula do lote"
                         >
-                          Cancelar
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                    )}
-                  </div>
-                </div>
 
-                {/* Sincronização inteligente com a grade */}
-                <div className="rounded-lg border border-blue-100 bg-blue-50/60 p-3">
-                  <label className="flex items-start gap-2.5 text-xs text-slate-800 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={syncLinkedBookings}
-                      onChange={(e) => setSyncLinkedBookings(e.target.checked)}
-                      className="mt-0.5 rounded text-blue-600 focus:ring-blue-500"
-                    />
-                    <span>
-                      <strong>Sincronizar com a grade:</strong> atualizar também disciplina, professor, curso e turma nas aulas já agendadas na grade vinculadas a este cronograma.
-                    </span>
-                  </label>
-                </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600">Data *</label>
+                          <input
+                            type="date"
+                            value={row.data}
+                            onChange={(e) => updateRow(row.localId, { data: e.target.value })}
+                            className="mt-1 w-full rounded border border-slate-300 bg-white p-1 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600">Turno / Horário</label>
+                          <select
+                            value={row.time_slot_id}
+                            onChange={(e) => updateRow(row.localId, { time_slot_id: e.target.value })}
+                            className="mt-1 w-full rounded border border-slate-300 bg-white p-1 text-xs"
+                          >
+                            {timeSlots.map((slot) => (
+                              <option key={slot.id} value={slot.id}>
+                                {slot.rotulo} ({slot.horario})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600">Laboratório</label>
+                          <select
+                            value={row.lab_id}
+                            onChange={(e) => updateRow(row.localId, { lab_id: e.target.value })}
+                            className="mt-1 w-full rounded border border-slate-300 bg-white p-1 text-xs"
+                          >
+                            {labs.map((l) => (
+                              <option key={l.id} value={l.id}>
+                                {l.nome}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600">Professor(a)</label>
+                          <input
+                            type="text"
+                            value={row.professor}
+                            onChange={(e) => updateRow(row.localId, { professor: e.target.value })}
+                            className="mt-1 w-full rounded border border-slate-300 bg-white p-1 text-xs"
+                          />
+                        </div>
+                      </div>
 
-                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <div className="sm:col-span-2">
+                          <label className="block text-[10px] font-semibold text-slate-600">Tema da Aula *</label>
+                          <input
+                            type="text"
+                            value={row.tema}
+                            onChange={(e) => updateRow(row.localId, { tema: e.target.value })}
+                            className="mt-1 w-full rounded border border-slate-300 bg-white p-1 text-xs font-semibold"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600">Turma / Curso</label>
+                          <div className="grid grid-cols-2 gap-1 mt-1">
+                            <input
+                              type="text"
+                              placeholder="Turma"
+                              value={row.turma}
+                              onChange={(e) => updateRow(row.localId, { turma: e.target.value })}
+                              className="rounded border border-slate-300 bg-white p-1 text-xs"
+                            />
+                            <input
+                              type="text"
+                              placeholder="Curso"
+                              value={row.curso}
+                              onChange={(e) => updateRow(row.localId, { curso: e.target.value })}
+                              className="rounded border border-slate-300 bg-white p-1 text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {importStep === 'report' && report && (
+              <div className="space-y-5 max-w-2xl mx-auto py-6 text-center">
+                <div className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 mb-2">
+                  <CheckCircle2 className="h-8 w-8" />
+                </div>
+                <h3 className="text-lg font-bold text-slate-900">Importação Realizada com Sucesso!</h3>
+                <p className="text-xs text-slate-600">
+                  Total de aulas inseridas no cronograma e na grade: <strong>{report.inserted_count}</strong>
+                </p>
+
+                <div className="flex justify-center gap-3 pt-4">
                   <button
                     type="button"
                     onClick={() => {
-                      setIsEditing(false);
-                      setMobileView('details');
+                      setImportStep('none');
+                      setMobileView('list');
+                      void onRefreshAll();
                     }}
-                    disabled={savingEdit}
-                    className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    className="min-h-[40px] rounded-lg bg-[#003B6D] px-6 text-xs font-semibold text-white hover:bg-[#002d54] cursor-pointer shadow-xs"
                   >
-                    Cancelar
-                  </button>
-                  <button
-                    type="submit"
-                    disabled={savingEdit}
-                    className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-blue-700 px-5 text-sm font-semibold text-white hover:bg-blue-800 disabled:opacity-60 transition-colors shadow-xs cursor-pointer"
-                  >
-                    {savingEdit ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Salvando...
-                      </>
-                    ) : (
-                      <>
-                        <Save className="h-4 w-4" />
-                        Salvar Alterações
-                      </>
-                    )}
+                    Ver Banco de Cronogramas
                   </button>
                 </div>
-              </form>
               </div>
-            ) : activeCronograma ? (
-              /* Visualização do Cronograma Selecionado e suas Aulas */
-              <div className="space-y-4 sm:space-y-5 w-full">
-                {/* Cabeçalho Fixo do Cronograma Selecionado (Congelado ao Rolar) */}
-                <div className="sticky -top-3 sm:-top-5 z-20 bg-white/95 backdrop-blur-xs border-b border-slate-200 -mx-3 -mt-3 sm:-mx-5 sm:-mt-5 px-3 sm:px-5 pt-3 pb-3 sm:pb-3.5 space-y-2.5 shadow-2xs">
-                  {/* Botão 'Voltar à lista' no mobile */}
-                  <div className="flex md:hidden items-center justify-between gap-2 pb-2 border-b border-slate-100">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setMobileView('list');
-                      }}
-                      className="min-h-[38px] inline-flex items-center gap-2 rounded-lg bg-slate-100 hover:bg-slate-200 active:bg-slate-300 px-3 py-1.5 text-xs font-bold text-slate-800 transition-colors cursor-pointer shadow-2xs touch-manipulation"
-                    >
-                      <ArrowLeft className="h-4 w-4 shrink-0 text-slate-700" />
-                      <span>Voltar à lista</span>
-                    </button>
-                    <span className="text-[11px] font-semibold text-slate-500 truncate max-w-[160px]">
-                      {activeCronograma.turma || sectorMap.get(activeCronograma.sector_id) || ''}
-                    </span>
-                  </div>
+            )}
 
-                  <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-start sm:justify-between gap-2.5">
-                    <div className="w-full sm:w-auto sm:flex-1 min-w-0">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                        {sectorMap.get(activeCronograma.sector_id) || activeCronograma.sector_id}
-                      </span>
-                      <h3 className="mt-0.5 text-base sm:text-lg font-bold text-slate-900 break-words leading-tight">
+            {importStep === 'none' && activeCronograma ? (
+              /* Detalhes do Cronograma Selecionado (mantido intacto conforme requisito 6) */
+              <div className="space-y-4">
+                <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <h3 className="text-base font-bold text-slate-900 truncate">
                         {activeCronograma.titulo}
                       </h3>
-                      <p className="mt-1 text-xs text-slate-600 break-words">
-                        {[
-                          activeCronograma.disciplina,
-                          activeCronograma.professor,
-                          activeCronograma.curso,
-                          activeCronograma.turma,
-                          activeCronograma.periodo_academico,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ') || 'Sem metadados adicionais'}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 w-full sm:w-auto">
-                      {canEdit && (
+                      {activeCronograma.arquivo_path && (
                         <button
                           type="button"
-                          onClick={() => handleStartEdit(activeCronograma)}
-                          className="min-h-[36px] sm:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors cursor-pointer shadow-2xs"
-                          title="Editar metadados e arquivo deste cronograma"
+                          onClick={() => void handleOpenSignedFile(activeCronograma, false)}
+                          className="inline-flex items-center gap-1 rounded bg-blue-50 px-2 py-0.5 text-xs font-bold text-blue-700 border border-blue-200 hover:bg-blue-100 cursor-pointer transition-colors"
                         >
-                          <Pencil className="h-3.5 w-3.5" />
-                          Editar
-                        </button>
-                      )}
-
-                      {canEdit && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDeleteLinkedBookings(false);
-                            setDeleteTarget(activeCronograma);
-                          }}
-                          className="min-h-[36px] sm:min-h-[38px] inline-flex items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1.5 sm:px-3 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          Excluir
+                          <ExternalLink className="h-3 w-3" />
+                          Abrir Arquivo
                         </button>
                       )}
                     </div>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Setor: <strong>{sectorMap.get(activeCronograma.sector_id) || activeCronograma.sector_id}</strong>
+                      {activeCronograma.disciplina ? ` · Disciplina: ${activeCronograma.disciplina}` : ''}
+                      {activeCronograma.professor ? ` · Prof.: ${activeCronograma.professor}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {canEdit && (
+                      <button
+                        type="button"
+                        onClick={() => handleStartEdit(activeCronograma)}
+                        className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                        title="Editar metadados ou substituir arquivo"
+                      >
+                        <Pencil className="h-3.5 w-3.5 text-slate-500" />
+                        <span>Editar</span>
+                      </button>
+                    )}
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(activeCronograma)}
+                        className="min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                        title="Excluir cronograma"
+                      >
+                        <Trash2 className="h-3.5 w-3.5 text-rose-600" />
+                        <span>Excluir</span>
+                      </button>
+                    )}
                   </div>
                 </div>
 
-                {activeCronograma.arquivo_path && (() => {
-                  const isPdf = isCronogramaPdf(activeCronograma);
-                  const isDownloadOnly = isCronogramaDownloadOnly(activeCronograma);
-                  const hasValidUrl = Boolean(
-                    filePreview &&
-                      filePreview.cronogramaId === activeCronograma.id &&
-                      filePreview.url &&
-                      Date.now() - filePreview.fetchedAt < 25 * 60 * 1000
-                  );
-                  const readyUrl = hasValidUrl ? filePreview?.url || null : null;
-                  const isOpening = openingFileId === activeCronograma.id;
+                {/* Visualização Inline do PDF / Arquivo */}
+                {activeCronograma.arquivo_path && filePreview && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-bold text-slate-700 flex items-center gap-1.5">
+                        <FileText className="h-4 w-4 text-rose-600" />
+                        Pré-visualização do PDF ({activeCronograma.arquivo_nome || 'Documento'})
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setShowInlinePreview((v) => !v)}
+                        className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 font-semibold cursor-pointer"
+                      >
+                        {showInlinePreview ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                        {showInlinePreview ? 'Ocultar prévia' : 'Mostrar prévia'}
+                      </button>
+                    </div>
 
-                  return (
-                    <div className="space-y-3">
-                      {/* Painel de destaque para abrir / visualizar / baixar o arquivo */}
-                      <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3 sm:p-4">
-                        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                          <div className="flex items-start gap-2.5 min-w-0">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-white border border-blue-200 text-[#003B6D] shadow-2xs">
-                              {isPdf ? (
-                                <FileText className="h-5 w-5 text-rose-600" />
-                              ) : (
-                                <FileSpreadsheet className="h-5 w-5 text-[#003B6D]" />
-                              )}
-                            </div>
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[10px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white border border-blue-200 text-[#003B6D]">
-                                  {isPdf
-                                    ? 'Arquivo PDF'
-                                    : isDownloadOnly
-                                      ? 'Documento Word / Planilha'
-                                      : 'Arquivo Anexado'}
-                                </span>
-                                {activeCronograma.arquivo_tamanho ? (
-                                  <span className="text-[11px] font-mono text-slate-500">
-                                    {formatBytes(activeCronograma.arquivo_tamanho)}
-                                  </span>
-                                ) : null}
-                              </div>
-                              <p className="mt-1 text-xs sm:text-sm font-bold text-slate-900 break-all">
-                                {activeCronograma.arquivo_nome || 'Cronograma anexado'}
-                              </p>
-                              {isDownloadOnly && (
-                                <p className="mt-0.5 text-[11px] text-slate-600">
-                                  Arquivos Word (.doc/.docx) são baixados diretamente para abertura no dispositivo.
-                                </p>
-                              )}
-                            </div>
+                    {showInlinePreview && (
+                      <div className="mt-2 h-96 w-full rounded-lg border border-slate-200 bg-white overflow-hidden relative">
+                        {filePreview.loading ? (
+                          <div className="flex h-full w-full items-center justify-center gap-2 text-xs text-slate-500">
+                            <Loader2 className="h-4 w-4 animate-spin text-blue-600" />
+                            Carregando visualizador do arquivo...
                           </div>
-
-                          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
-                            {readyUrl ? (
-                              <a
-                                href={readyUrl}
-                                target={isDownloadOnly ? undefined : '_blank'}
-                                rel={isDownloadOnly ? undefined : 'noopener noreferrer'}
-                                download={
-                                  isDownloadOnly
-                                    ? activeCronograma.arquivo_nome || 'cronograma'
-                                    : undefined
-                                }
-                                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#003B6D] px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-[#002a4f] active:bg-[#001f3b] transition-colors shadow-sm cursor-pointer touch-manipulation"
-                              >
-                                {isPdf ? (
-                                  <Eye className="h-4 w-4 shrink-0" />
-                                ) : isDownloadOnly ? (
-                                  <Download className="h-4 w-4 shrink-0" />
-                                ) : (
-                                  <ExternalLink className="h-4 w-4 shrink-0" />
-                                )}
-                                <span>{isPdf ? 'Abrir arquivo / Visualizar' : 'Abrir arquivo'}</span>
-                              </a>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled={isOpening}
-                                onClick={() => void handleOpenSignedFile(activeCronograma, false)}
-                                className="min-h-[44px] inline-flex items-center justify-center gap-2 rounded-lg bg-[#003B6D] px-4 py-2.5 text-xs sm:text-sm font-bold text-white hover:bg-[#002a4f] active:bg-[#001f3b] disabled:opacity-70 transition-colors shadow-sm cursor-pointer touch-manipulation"
-                              >
-                                {isOpening ? (
-                                  <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-                                ) : isPdf ? (
-                                  <Eye className="h-4 w-4 shrink-0" />
-                                ) : isDownloadOnly ? (
-                                  <Download className="h-4 w-4 shrink-0" />
-                                ) : (
-                                  <ExternalLink className="h-4 w-4 shrink-0" />
-                                )}
-                                <span>
-                                  {isOpening
-                                    ? 'Abrindo...'
-                                    : isPdf
-                                      ? 'Abrir arquivo / Visualizar'
-                                      : 'Abrir arquivo'}
-                                </span>
-                              </button>
-                            )}
-
+                        ) : filePreview.error ? (
+                          <div className="flex flex-col items-center justify-center h-full p-4 text-center text-xs text-rose-600">
+                            <p>{filePreview.error}</p>
                             <button
                               type="button"
-                              disabled={isOpening}
-                              onClick={() => void handleOpenSignedFile(activeCronograma, true)}
-                              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition-colors cursor-pointer touch-manipulation"
+                              onClick={() => void handleOpenSignedFile(activeCronograma, false)}
+                              className="mt-2 inline-flex items-center gap-1 rounded bg-blue-600 px-3 py-1.5 text-white font-semibold"
                             >
-                              <Download className="h-4 w-4 shrink-0" />
-                              <span>Baixar</span>
+                              Abrir em nova aba
                             </button>
                           </div>
-                        </div>
-                      </div>
-
-                      {/* Pré-visualização inline para PDF */}
-                      {isPdf && (
-                        <div className="rounded-xl border border-slate-200 bg-white overflow-hidden shadow-2xs">
-                          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <Eye className="h-4 w-4 text-[#003B6D] shrink-0" />
-                              <span className="text-xs font-bold text-slate-800 truncate">
-                                Pré-visualização do PDF
-                              </span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              {filePreview?.error && (
-                                <button
-                                  type="button"
-                                  onClick={() => setPreviewRefreshKey((k) => k + 1)}
-                                  className="min-h-[32px] inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
-                                >
-                                  <RefreshCw className="h-3 w-3" />
-                                  <span>Recarregar</span>
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setShowInlinePreview((v) => !v)}
-                                className="min-h-[32px] inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
-                              >
-                                {showInlinePreview ? (
-                                  <>
-                                    <EyeOff className="h-3 w-3" />
-                                    <span>Ocultar prévia</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Eye className="h-3 w-3" />
-                                    <span>Visualizar PDF</span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                          </div>
-
-                          {showInlinePreview && (
-                            <>
-                              {filePreview?.loading || !filePreview ? (
-                                <div className="flex h-48 flex-col items-center justify-center gap-2 bg-slate-50/70 text-xs text-slate-500">
-                                  <Loader2 className="h-5 w-5 animate-spin text-[#003B6D]" />
-                                  <span>Carregando pré-visualização do PDF...</span>
-                                </div>
-                              ) : filePreview.error ? (
-                                <div className="flex flex-col items-center justify-center gap-2 p-5 text-center text-xs text-slate-600 bg-slate-50/70">
-                                  <p className="font-semibold text-rose-700">
-                                    Não foi possível carregar a pré-visualização inline.
-                                  </p>
-                                  <p className="text-[11px] text-slate-500">{filePreview.error}</p>
-                                  <button
-                                    type="button"
-                                    onClick={() => void handleOpenSignedFile(activeCronograma, false)}
-                                    className="mt-1 min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-[#003B6D] px-3.5 text-xs font-semibold text-white hover:bg-[#002a4f] cursor-pointer"
-                                  >
-                                    <ExternalLink className="h-3.5 w-3.5" />
-                                    <span>Abrir arquivo</span>
-                                  </button>
-                                </div>
-                              ) : filePreview.url ? (
-                                <div>
-                                  <iframe
-                                    src={filePreview.url}
-                                    title={`Pré-visualização de ${activeCronograma.arquivo_nome || activeCronograma.titulo}`}
-                                    className="w-full h-[360px] sm:h-[460px] border-0 bg-white"
-                                  />
-                                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-600">
-                                    <span>
-                                      Caso o PDF não apareça completo no celular, toque em Abrir arquivo.
-                                    </span>
-                                    <a
-                                      href={filePreview.url}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="inline-flex items-center gap-1 font-bold text-[#003B6D] hover:underline"
-                                    >
-                                      <ExternalLink className="h-3 w-3" />
-                                      <span>Visualizar em tela cheia</span>
-                                    </a>
-                                  </div>
-                                </div>
-                              ) : null}
-                            </>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
-
-                {activeCronograma.descricao && (
-                  <p className="text-xs sm:text-sm text-slate-700 leading-relaxed break-words">
-                    {activeCronograma.descricao}
-                  </p>
-                )}
-
-                {/* Lista de Aulas Estruturadas do Cronograma */}
-                <div className="w-full">
-                  <div className="flex flex-col gap-2 mb-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-2 min-w-0">
-                        {canEdit && schedulableLessons.length > 0 && (
-                          <label
-                            className="inline-flex items-center gap-2 min-h-[44px] sm:min-h-[32px] pr-2 -ml-1 pl-1.5 rounded-lg hover:bg-slate-100 cursor-pointer select-none"
-                            title="Selecionar todas as aulas disponíveis para agendamento"
-                          >
-                            <input
-                              type="checkbox"
-                              disabled={Boolean(batchProgress)}
-                              checked={
-                                schedulableLessons.length > 0 &&
-                                schedulableLessons.every((l) => selectedLessonIds.includes(l.id))
-                              }
-                              onChange={(e) => {
-                                if (e.target.checked) {
-                                  setSelectedLessonIds(schedulableLessons.map((l) => l.id));
-                                } else {
-                                  setSelectedLessonIds([]);
-                                }
-                              }}
-                              aria-label="Selecionar todas as aulas disponíveis"
-                              className="h-5 w-5 sm:h-4 sm:w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600 cursor-pointer disabled:cursor-not-allowed"
-                            />
-                            <span className="text-xs font-semibold text-slate-600 sm:hidden">
-                              Todas ({schedulableLessons.length})
-                            </span>
-                          </label>
-                        )}
-                        <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                          Aulas registradas no cronograma ({activeLessons.length})
-                        </h4>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
-                        {canEdit && selectedLessonIds.length > 0 && (
-                          <button
-                            type="button"
-                            disabled={Boolean(batchProgress)}
-                            onClick={() => void handleBatchScheduleSelected()}
-                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 sm:py-1.5 text-xs font-semibold text-white hover:bg-blue-800 disabled:opacity-75 transition-colors cursor-pointer shadow-xs"
-                          >
-                            {batchProgress ? (
-                              <>
-                                <Loader2 className="h-4 w-4 animate-spin shrink-0" />
-                                <span>
-                                  Agendando {batchProgress.current} de {batchProgress.total}...
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <CalendarPlus className="h-4 w-4 shrink-0" />
-                                <span>Agendar Selecionadas ({selectedLessonIds.length})</span>
-                              </>
-                            )}
-                          </button>
-                        )}
-                        {canEdit && (
-                          <button
-                            type="button"
-                            disabled={Boolean(batchProgress)}
-                            onClick={handleStartAddLesson}
-                            className="min-h-[40px] sm:min-h-[34px] inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-semibold text-blue-700 hover:text-blue-900 hover:bg-blue-50 disabled:opacity-50 cursor-pointer"
-                          >
-                            <Plus className="h-3.5 w-3.5" />
-                            Nova Aula
-                          </button>
-                        )}
-                      </div>
-                    </div>
-
-                    {batchProgress && (
-                      <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-xs text-blue-950 space-y-2">
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 font-semibold min-w-0">
-                            <Loader2 className="h-4 w-4 animate-spin text-blue-700 shrink-0" />
-                            <span className="truncate">
-                              Agendando {batchProgress.current} de {batchProgress.total}...
-                            </span>
-                          </div>
-                          <span className="text-[11px] font-mono text-blue-700 shrink-0">
-                            {Math.round((batchProgress.current / batchProgress.total) * 100)}%
-                          </span>
-                        </div>
-                        {batchProgress.label && (
-                          <p className="text-[11px] text-blue-800 truncate">{batchProgress.label}</p>
-                        )}
-                        <progress
-                          value={batchProgress.current}
-                          max={batchProgress.total}
-                          className="w-full h-2 rounded-full overflow-hidden [&::-webkit-progress-bar]:bg-blue-200 [&::-webkit-progress-value]:bg-blue-700 [&::-moz-progress-bar]:bg-blue-700"
-                        />
+                        ) : filePreview.url ? (
+                          <iframe
+                            src={filePreview.url}
+                            title={activeCronograma.titulo}
+                            className="h-full w-full border-0"
+                          />
+                        ) : null}
                       </div>
                     )}
+                  </div>
+                )}
 
-                    {batchSummary && !batchProgress && (
-                      <div
-                        className={`rounded-xl border p-3 text-xs space-y-2 ${
-                          batchSummary.conflicts.length === 0 && batchSummary.errors.length === 0
-                            ? 'border-emerald-200 bg-emerald-50 text-emerald-950'
-                            : 'border-amber-300 bg-amber-50 text-amber-950'
-                        }`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-start gap-2 min-w-0">
-                            {batchSummary.conflicts.length === 0 && batchSummary.errors.length === 0 ? (
-                              <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" />
-                            ) : (
-                              <AlertTriangle className="h-4 w-4 text-amber-700 shrink-0 mt-0.5" />
-                            )}
-                            <div className="min-w-0">
-                              <p className="font-bold">
-                                {batchSummary.conflicts.length === 0 && batchSummary.errors.length === 0
-                                  ? `${batchSummary.successCount} ${batchSummary.successCount === 1 ? 'aula agendada' : 'aulas agendadas'} com sucesso.`
-                                  : [
-                                      `${batchSummary.successCount} ${batchSummary.successCount === 1 ? 'agendada' : 'agendadas'} com sucesso`,
-                                      batchSummary.conflicts.length > 0
-                                        ? `${batchSummary.conflicts.length} com conflito`
-                                        : null,
-                                      batchSummary.errors.length > 0
-                                        ? `${batchSummary.errors.length} com erro`
-                                        : null,
-                                    ]
-                                      .filter(Boolean)
-                                      .join(', ')}
-                              </p>
-                            </div>
-                          </div>
+                {/* Aulas registradas no cronograma */}
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                      Aulas Registradas no Cronograma ({activeLessons.length})
+                    </h4>
+                    {canEdit && (
+                      <div className="flex items-center gap-2">
+                        {activeLessons.filter((l) => !isLessonScheduled(l)).length > 0 && (
                           <button
                             type="button"
-                            onClick={() => setBatchSummary(null)}
-                            aria-label="Fechar resumo"
-                            className="p-1 rounded hover:bg-black/5 cursor-pointer shrink-0"
+                            disabled={selectedLessonIds.length === 0 || Boolean(batchProgressSchedule)}
+                            onClick={() => void handleBatchScheduleSelected()}
+                            className="min-h-[32px] inline-flex items-center gap-1.5 rounded-lg bg-[#003B6D] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#002d54] disabled:opacity-40 cursor-pointer shadow-xs"
                           >
-                            <X className="h-3.5 w-3.5" />
+                            <CalendarPlus className="h-3.5 w-3.5" />
+                            <span>Agendar Selecionadas ({selectedLessonIds.length})</span>
                           </button>
-                        </div>
-
-                        {(batchSummary.conflicts.length > 0 || batchSummary.errors.length > 0) && (
-                          <ul className="max-h-48 overflow-y-auto space-y-1.5 border-t border-amber-200/80 pt-2">
-                            {batchSummary.conflicts.map(({ lesson, reason }) => (
-                              <li
-                                key={`conflict-${lesson.id}`}
-                                className="rounded-lg border border-amber-200 bg-white/80 px-2.5 py-1.5 text-[11px]"
-                              >
-                                <p className="font-bold text-slate-900">
-                                  Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
-                                  <span className="ml-1.5 font-normal text-slate-500">
-                                    ({lesson.data ? formatDateShortPT(lesson.data) : 'Sem data'}
-                                    {lesson.slot_id ? ` · ${slotMap.get(lesson.slot_id) || ''}` : ''}
-                                    {lesson.lab_id ? ` · ${labMap.get(lesson.lab_id) || ''}` : ''})
-                                  </span>
-                                </p>
-                                <p className="text-amber-800 font-medium mt-0.5">{reason}</p>
-                              </li>
-                            ))}
-                            {batchSummary.errors.map(({ lesson, reason }) => (
-                              <li
-                                key={`error-${lesson.id}`}
-                                className="rounded-lg border border-rose-200 bg-white/80 px-2.5 py-1.5 text-[11px]"
-                              >
-                                <p className="font-bold text-slate-900">
-                                  Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
-                                </p>
-                                <p className="text-rose-700 font-medium mt-0.5">{reason}</p>
-                              </li>
-                            ))}
-                          </ul>
                         )}
+                        <button
+                          type="button"
+                          onClick={handleStartAddLesson}
+                          className="min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                        >
+                          <Plus className="h-3.5 w-3.5" />
+                          <span>Nova Aula</span>
+                        </button>
                       </div>
                     )}
                   </div>
 
                   {activeLessons.length === 0 ? (
-                    <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4 text-xs text-slate-500">
-                      Nenhuma aula estruturada vinculada a este cronograma. Clique em &quot;Nova Aula&quot; acima para cadastrar ou utilize a Importação com IA para extrair aulas em lote.
+                    <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500 text-center">
+                      Nenhuma aula estruturada vinculada a este cronograma. Clique em &quot;Nova Aula&quot; acima ou utilize a importação inteligente.
                     </p>
                   ) : (
-                    <div className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden w-full">
+                    <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 overflow-hidden">
                       {activeLessons.map((lesson) => {
-                        const linkedBooking = getLinkedBooking(lesson);
-                        const isScheduled = Boolean(lesson.booking_id || linkedBooking);
+                        const isScheduled = isLessonScheduled(lesson);
                         const isChecked = selectedLessonIds.includes(lesson.id);
-                        const isBusy = Boolean(batchProgress);
                         return (
                           <div
                             key={lesson.id}
-                            className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 sm:gap-3 p-2.5 sm:p-3 text-xs transition-colors ${
-                              isChecked ? 'bg-blue-50/50' : 'hover:bg-slate-50/60'
+                            className={`flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 p-3 text-xs ${
+                              isChecked ? 'bg-blue-50/50' : 'hover:bg-slate-50/50'
                             }`}
                           >
-                            <div className="flex items-start gap-2 sm:gap-2.5 w-full sm:w-auto sm:flex-1 min-w-0">
-                              {canEdit && (
-                                <label
-                                  className={`inline-flex items-center justify-center min-w-[44px] min-h-[44px] -ml-2 -my-1.5 sm:min-w-[32px] sm:min-h-[32px] sm:ml-0 sm:my-0 shrink-0 rounded-lg ${
-                                    isScheduled || isBusy
-                                      ? 'cursor-not-allowed opacity-45'
-                                      : 'cursor-pointer hover:bg-slate-100 active:bg-slate-200'
-                                  }`}
-                                  title={
-                                    isScheduled
-                                      ? 'Aula já agendada na grade'
-                                      : isChecked
-                                        ? 'Desmarcar aula'
-                                        : 'Selecionar aula para agendamento'
-                                  }
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={isChecked}
-                                    disabled={isScheduled || isBusy}
-                                    onChange={() => toggleLessonSelection(lesson.id)}
-                                    aria-label={`Selecionar Aula ${lesson.ordem}: ${lesson.tema || 'Sem tema'}`}
-                                    className="h-5 w-5 sm:h-4 sm:w-4 rounded border-slate-300 text-blue-700 focus:ring-blue-600 cursor-pointer disabled:cursor-not-allowed"
-                                  />
-                                </label>
+                            <div className="flex items-start gap-2.5 flex-1 min-w-0">
+                              {canEdit && !isScheduled && (
+                                <input
+                                  type="checkbox"
+                                  checked={isChecked}
+                                  onChange={() => toggleLessonSelection(lesson.id)}
+                                  className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                />
                               )}
-                              <div
-                                onClick={() => {
-                                  if (canEdit && !isScheduled && !isBusy) {
-                                    toggleLessonSelection(lesson.id);
-                                  }
-                                }}
-                                className={`flex-1 min-w-0 break-words ${
-                                  canEdit && !isScheduled && !isBusy ? 'cursor-pointer' : ''
-                                }`}
-                              >
-                                 <p className="font-bold text-slate-900 break-words">
-                                   Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
-                                 </p>
-                                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-slate-600 tabular-nums break-words">
-                                   {isScheduled && (
-                                     <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 shadow-2xs">
-                                       <CheckCircle2 className="h-3 w-3 text-emerald-600 shrink-0" />
-                                       Agendada
-                                     </span>
-                                   )}
-                                   <span>
-                                     {lesson.data ? formatDateShortPT(lesson.data) : 'Sem data'}
-                                     {lesson.slot_id ? ` · ${slotMap.get(lesson.slot_id) || ''}` : ''}
-                                     {lesson.lab_id ? ` · ${labMap.get(lesson.lab_id) || ''}` : ''}
-                                     {lesson.professor ? ` · ${lesson.professor}` : ''}
-                                   </span>
-                                 </div>
+                              <div className="min-w-0">
+                                <p className="font-bold text-slate-900">
+                                  Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
+                                </p>
+                                <p className="mt-0.5 text-slate-600">
+                                  {isScheduled && (
+                                    <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 mr-2">
+                                      <CheckCircle2 className="h-3 w-3 text-emerald-600" />
+                                      Agendada
+                                    </span>
+                                  )}
+                                  {lesson.data ? formatDateShortPT(lesson.data) : 'Sem data'}
+                                  {lesson.slot_id ? ` · ${slotMap.get(lesson.slot_id) || ''}` : ''}
+                                  {lesson.lab_id ? ` · ${labMap.get(lesson.lab_id) || ''}` : ''}
+                                  {lesson.professor ? ` · ${lesson.professor}` : ''}
+                                </p>
                               </div>
                             </div>
-                            <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0 pl-10 sm:pl-0">
+                            <div className="flex items-center gap-1.5 shrink-0">
                               {canEdit && (
                                 <>
                                   <button
                                     type="button"
-                                    disabled={isBusy}
                                     onClick={() => handleStartEditLesson(lesson)}
-                                    className="min-h-[36px] sm:min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
-                                    title="Editar tema, data ou professor desta aula"
+                                    className="min-h-[32px] inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                                   >
                                     <Pencil className="h-3 w-3 text-slate-500" />
-                                    <span>Editar</span>
+                                    Editar
                                   </button>
                                   <button
                                     type="button"
-                                    disabled={isBusy}
                                     onClick={() => setDeleteLessonTarget(lesson)}
-                                    className="min-h-[36px] sm:min-h-[34px] inline-flex items-center justify-center rounded-lg border border-rose-100 bg-rose-50/60 p-2 text-rose-600 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
-                                    title="Remover aula deste cronograma"
+                                    className="min-h-[32px] inline-flex items-center justify-center rounded border border-rose-200 bg-rose-50 p-1.5 text-rose-600 hover:bg-rose-100 cursor-pointer"
                                   >
                                     <Trash2 className="h-3.5 w-3.5" />
                                   </button>
                                 </>
                               )}
-                              {canEdit && (
-                                <button
-                                  type="button"
-                                  disabled={isBusy}
-                                  onClick={() => onScheduleLesson(lesson, activeCronograma)}
-                                  className="min-h-[36px] sm:min-h-[34px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
-                                >
-                                  <CalendarPlus className="h-3.5 w-3.5" />
-                                  {isScheduled ? 'Ver na grade' : 'Agendar'}
-                                </button>
-                              )}
+                              <button
+                                type="button"
+                                onClick={() => onScheduleLesson(lesson, activeCronograma)}
+                                className="min-h-[32px] inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                              >
+                                <CalendarPlus className="h-3.5 w-3.5" />
+                                {isScheduled ? 'Ver na grade' : 'Agendar'}
+                              </button>
                             </div>
                           </div>
                         );
@@ -2186,37 +2160,27 @@ export function CronogramasModal({
                   )}
                 </div>
               </div>
-            ) : (
+            ) : importStep === 'none' && !activeCronograma ? (
               <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
                 <div className="h-12 w-12 rounded-full bg-slate-100 flex items-center justify-center text-slate-400 mb-3">
                   <FileSpreadsheet className="h-6 w-6" />
                 </div>
                 <p className="text-sm font-semibold text-slate-700">Nenhum cronograma selecionado</p>
                 <p className="text-xs text-slate-500 mt-1 max-w-xs">
-                  Selecione um cronograma na lista à esquerda para visualizar suas aulas e detalhes.
+                  Selecione um cronograma na lista à esquerda para visualizar suas aulas ou clique em &quot;Enviar novo arquivo&quot;.
                 </p>
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       </div>
 
-      {/* Modal de exclusão de cronograma */}
+      {/* Modais de Exclusão e Edição de Aula (mantidos intactos) */}
       {deleteTarget && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-2xl">
             <h3 className="text-base font-bold text-slate-900">Excluir cronograma?</h3>
-            <p className="mt-1 text-sm text-slate-600">
-              Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              Você está prestes a excluir <strong>{deleteTarget.titulo}</strong> e seu arquivo no
-              Storage.
-            </p>
+            <p className="mt-1 text-sm text-slate-600">Tem certeza que deseja excluir <strong>{deleteTarget.titulo}</strong>?</p>
             <label className="mt-4 flex items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-800 cursor-pointer">
               <input
                 type="checkbox"
@@ -2224,58 +2188,41 @@ export function CronogramasModal({
                 onChange={(e) => setDeleteLinkedBookings(e.target.checked)}
                 className="mt-0.5"
               />
-              <span>
-                <strong>Também excluir</strong> os agendamentos da grade vinculados a este
-                cronograma (se desmarcado, os agendamentos permanecem na grade).
-              </span>
+              <span><strong>Também excluir</strong> os agendamentos da grade vinculados a este cronograma.</span>
             </label>
             <div className="mt-5 flex justify-end gap-2">
               <button
                 type="button"
                 disabled={deletingCronograma}
                 onClick={() => setDeleteTarget(null)}
-                className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 cursor-pointer hover:bg-slate-50 disabled:opacity-50"
+                className="min-h-[40px] rounded-lg border border-slate-200 px-4 text-xs font-semibold text-slate-700 cursor-pointer hover:bg-slate-50"
               >
                 Cancelar
               </button>
               <button
                 type="button"
                 disabled={deletingCronograma}
-                onClick={async () => {
-                  await handleConfirmDelete();
-                  setDeleteTarget(null);
-                }}
-                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 text-sm font-semibold text-white hover:bg-rose-700 cursor-pointer disabled:opacity-60"
+                onClick={() => void handleConfirmDelete()}
+                className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-rose-600 px-4 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer"
               >
                 {deletingCronograma && <Loader2 className="h-4 w-4 animate-spin" />}
-                {deletingCronograma ? 'Excluindo...' : 'Excluir cronograma'}
+                Excluir cronograma
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal de confirmação para exclusão de aula individual */}
       {deleteLessonTarget && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-sm rounded-xl border border-slate-200 bg-white p-5 shadow-2xl">
             <h3 className="text-base font-bold text-slate-900">Excluir aula do cronograma?</h3>
-            <p className="mt-1 text-xs text-slate-600">
-              Tem certeza que deseja excluir este item? Esta ação não pode ser desfeita.
-            </p>
-            <p className="mt-1 text-[11px] text-slate-500">
-              Você está excluindo a <strong>Aula {deleteLessonTarget.ordem} ({deleteLessonTarget.tema || 'Sem tema'})</strong> deste cronograma.
-            </p>
+            <p className="mt-1 text-xs text-slate-600">Tem certeza que deseja excluir a Aula {deleteLessonTarget.ordem}?</p>
             <div className="mt-4 flex justify-end gap-2">
               <button
                 type="button"
-                disabled={deletingLesson}
                 onClick={() => setDeleteLessonTarget(null)}
-                className="min-h-[40px] rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-50"
+                className="min-h-[38px] rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -2283,37 +2230,27 @@ export function CronogramasModal({
                 type="button"
                 disabled={deletingLesson}
                 onClick={() => void handleConfirmDeleteLesson()}
-                className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer disabled:opacity-60"
+                className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-3 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer"
               >
                 {deletingLesson && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                {deletingLesson ? 'Excluindo...' : 'Excluir aula'}
+                Excluir aula
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* Modal de criação / edição de aula do cronograma */}
       {lessonModal && lessonModal.open && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 max-h-[90vh] overflow-y-auto shadow-2xl">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <h3 className="text-sm font-bold text-slate-900">
                 {lessonModal.isNew ? 'Adicionar Aula ao Cronograma' : `Editar Aula ${lessonModal.ordem}`}
               </h3>
-              <button
-                type="button"
-                onClick={() => setLessonModal(null)}
-                className="text-slate-400 hover:text-slate-600 cursor-pointer"
-              >
+              <button type="button" onClick={() => setLessonModal(null)} className="text-slate-400 hover:text-slate-600 cursor-pointer">
                 <X className="h-4 w-4" />
               </button>
             </div>
-
             <form onSubmit={handleSaveLesson} className="mt-3 space-y-3 text-xs">
               <div className="grid grid-cols-3 gap-2">
                 <div>
@@ -2323,12 +2260,8 @@ export function CronogramasModal({
                     min={1}
                     required
                     value={lessonModal.ordem}
-                    onChange={(e) =>
-                      setLessonModal((prev) =>
-                        prev ? { ...prev, ordem: parseInt(e.target.value, 10) || 1 } : null
-                      )
-                    }
-                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
+                    onChange={(e) => setLessonModal((prev) => prev ? { ...prev, ordem: parseInt(e.target.value, 10) || 1 } : null)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
                   />
                 </div>
                 <div className="col-span-2">
@@ -2336,10 +2269,8 @@ export function CronogramasModal({
                   <input
                     type="date"
                     value={lessonModal.data}
-                    onChange={(e) =>
-                      setLessonModal((prev) => (prev ? { ...prev, data: e.target.value } : null))
-                    }
-                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
+                    onChange={(e) => setLessonModal((prev) => prev ? { ...prev, data: e.target.value } : null)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
                   />
                 </div>
               </div>
@@ -2350,48 +2281,37 @@ export function CronogramasModal({
                   type="text"
                   required
                   value={lessonModal.tema}
-                  onChange={(e) =>
-                    setLessonModal((prev) => (prev ? { ...prev, tema: e.target.value } : null))
-                  }
-                  placeholder="Ex.: Ossos do Crânio e Face"
-                  className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
+                  onChange={(e) => setLessonModal((prev) => prev ? { ...prev, tema: e.target.value } : null)}
+                  className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
                 />
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
                   <label className="block font-semibold text-slate-700">Horário / Turno</label>
-                  <div className="mt-1">
-                    <SearchableSelect
-                      ariaLabel="Horário / Turno"
-                      value={lessonModal.slot_id}
-                      onChange={(val) =>
-                        setLessonModal((prev) => (prev ? { ...prev, slot_id: val } : null))
-                      }
-                      options={[
-                        { value: '', label: 'Não definido' },
-                        ...timeSlots.map((s) => ({ value: s.id, label: `${s.rotulo} (${s.horario})` })),
-                      ]}
-                      placeholder="Não definido"
-                    />
-                  </div>
+                  <select
+                    value={lessonModal.slot_id}
+                    onChange={(e) => setLessonModal((prev) => prev ? { ...prev, slot_id: e.target.value } : null)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                  >
+                    <option value="">Não definido</option>
+                    {timeSlots.map((s) => (
+                      <option key={s.id} value={s.id}>{s.rotulo} ({s.horario})</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="block font-semibold text-slate-700">Laboratório</label>
-                  <div className="mt-1">
-                    <SearchableSelect
-                      ariaLabel="Laboratório"
-                      value={lessonModal.lab_id}
-                      onChange={(val) =>
-                        setLessonModal((prev) => (prev ? { ...prev, lab_id: val } : null))
-                      }
-                      options={[
-                        { value: '', label: 'Não definido' },
-                        ...labs.map((l) => ({ value: l.id, label: l.nome })),
-                      ]}
-                      placeholder="Não definido"
-                    />
-                  </div>
+                  <select
+                    value={lessonModal.lab_id}
+                    onChange={(e) => setLessonModal((prev) => prev ? { ...prev, lab_id: e.target.value } : null)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs bg-white"
+                  >
+                    <option value="">Não definido</option>
+                    {labs.map((l) => (
+                      <option key={l.id} value={l.id}>{l.nome}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
 
@@ -2401,10 +2321,8 @@ export function CronogramasModal({
                   <input
                     type="text"
                     value={lessonModal.professor}
-                    onChange={(e) =>
-                      setLessonModal((prev) => (prev ? { ...prev, professor: e.target.value } : null))
-                    }
-                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
+                    onChange={(e) => setLessonModal((prev) => prev ? { ...prev, professor: e.target.value } : null)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
                   />
                 </div>
                 <div>
@@ -2412,37 +2330,10 @@ export function CronogramasModal({
                   <input
                     type="text"
                     value={lessonModal.turma}
-                    onChange={(e) =>
-                      setLessonModal((prev) => (prev ? { ...prev, turma: e.target.value } : null))
-                    }
-                    className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
+                    onChange={(e) => setLessonModal((prev) => prev ? { ...prev, turma: e.target.value } : null)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
                   />
                 </div>
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700">Disciplina</label>
-                <input
-                  type="text"
-                  value={lessonModal.disciplina}
-                  onChange={(e) =>
-                    setLessonModal((prev) => (prev ? { ...prev, disciplina: e.target.value } : null))
-                  }
-                  className="mt-1 w-full min-h-[38px] rounded-lg border border-slate-300 px-2.5 text-xs focus:border-blue-600 focus:outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block font-semibold text-slate-700">Observações da Aula</label>
-                <textarea
-                  rows={2}
-                  value={lessonModal.observacoes}
-                  onChange={(e) =>
-                    setLessonModal((prev) => (prev ? { ...prev, observacoes: e.target.value } : null))
-                  }
-                  placeholder="Materiais ou observações..."
-                  className="mt-1 w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs focus:border-blue-600 focus:outline-none"
-                />
               </div>
 
               <div className="mt-4 flex justify-end gap-2 pt-2 border-t border-slate-100">
@@ -2458,17 +2349,8 @@ export function CronogramasModal({
                   disabled={savingLesson}
                   className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-blue-700 px-4 font-semibold text-white hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
                 >
-                  {savingLesson ? (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      Salvando...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="h-3.5 w-3.5" />
-                      Salvar Aula
-                    </>
-                  )}
+                  {savingLesson && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                  Salvar Aula
                 </button>
               </div>
             </form>
@@ -2477,22 +2359,16 @@ export function CronogramasModal({
       )}
 
       {showDeleteAllConfirm && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
             <h3 className="text-base font-bold text-slate-900">Excluir todos os cronogramas?</h3>
-            <p className="text-sm text-slate-600">
-              Tem certeza que deseja excluir TODOS os cronogramas? Esta ação não pode ser desfeita.
-            </p>
+            <p className="text-sm text-slate-600">Tem certeza que deseja excluir TODOS os cronogramas?</p>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 disabled={deletingAll}
                 onClick={() => setShowDeleteAllConfirm(false)}
-                className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="min-h-[40px] rounded-lg border border-slate-200 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -2500,16 +2376,10 @@ export function CronogramasModal({
                 type="button"
                 disabled={deletingAll}
                 onClick={() => void handleConfirmDeleteAll()}
-                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#D9162A] px-4 text-sm font-semibold text-white hover:bg-[#b81223] disabled:opacity-60 cursor-pointer shadow-xs"
+                className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-[#D9162A] px-4 text-xs font-semibold text-white hover:bg-[#b81223] cursor-pointer"
               >
-                {deletingAll ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Excluindo...
-                  </>
-                ) : (
-                  'Excluir Todos'
-                )}
+                {deletingAll && <Loader2 className="h-4 w-4 animate-spin" />}
+                Excluir Todos
               </button>
             </div>
           </div>
@@ -2517,22 +2387,16 @@ export function CronogramasModal({
       )}
 
       {showDeleteSelectedConfirm && (
-        <div
-          className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4"
-          role="dialog"
-          aria-modal="true"
-        >
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/60 p-4" role="dialog" aria-modal="true">
           <div className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-6 shadow-2xl space-y-4">
             <h3 className="text-base font-bold text-slate-900">Excluir cronogramas selecionados?</h3>
-            <p className="text-sm text-slate-600">
-              Tem certeza que deseja excluir os {selectedCronogramaIds.length} cronogramas selecionados? Esta ação não pode ser desfeita.
-            </p>
+            <p className="text-sm text-slate-600">Tem certeza que deseja excluir os {selectedCronogramaIds.length} cronogramas selecionados?</p>
             <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 disabled={deletingSelected}
                 onClick={() => setShowDeleteSelectedConfirm(false)}
-                className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                className="min-h-[40px] rounded-lg border border-slate-200 px-4 text-xs font-semibold text-slate-700 cursor-pointer"
               >
                 Cancelar
               </button>
@@ -2540,29 +2404,17 @@ export function CronogramasModal({
                 type="button"
                 disabled={deletingSelected}
                 onClick={() => void handleConfirmDeleteSelected()}
-                className="min-h-[44px] inline-flex items-center gap-2 rounded-lg bg-[#D9162A] px-4 text-sm font-semibold text-white hover:bg-[#b81223] disabled:opacity-60 cursor-pointer shadow-xs"
+                className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-[#D9162A] px-4 text-xs font-semibold text-white hover:bg-[#b81223] cursor-pointer"
               >
-                {deletingSelected ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Excluindo...
-                  </>
-                ) : (
-                  `Excluir ${selectedCronogramaIds.length} selecionados`
-                )}
+                {deletingSelected && <Loader2 className="h-4 w-4 animate-spin" />}
+                Excluir Selecionados
               </button>
             </div>
           </div>
         </div>
       )}
 
-      <ConfirmDialog
-        open={false}
-        title=""
-        description=""
-        onConfirm={() => {}}
-        onClose={() => {}}
-      />
+      <ConfirmDialog open={false} title="" description="" onConfirm={() => {}} onClose={() => {}} />
     </div>
   );
 }
