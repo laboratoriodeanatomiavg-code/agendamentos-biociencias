@@ -2124,23 +2124,23 @@ export function CronogramasModal({
                                   canEdit && !isScheduled && !isBusy ? 'cursor-pointer' : ''
                                 }`}
                               >
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <p className="font-bold text-slate-900 break-words">
-                                    Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
-                                  </p>
-                                  {isScheduled && (
-                                    <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 shadow-2xs">
-                                      <CheckCircle2 className="h-3 w-3 text-emerald-600 shrink-0" />
-                                      Agendada
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="mt-0.5 text-slate-600 tabular-nums break-words">
-                                  {lesson.data ? formatDateShortPT(lesson.data) : 'Sem data'}
-                                  {lesson.slot_id ? ` · ${slotMap.get(lesson.slot_id) || ''}` : ''}
-                                  {lesson.lab_id ? ` · ${labMap.get(lesson.lab_id) || ''}` : ''}
-                                  {lesson.professor ? ` · ${lesson.professor}` : ''}
-                                </p>
+                                 <p className="font-bold text-slate-900 break-words">
+                                   Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
+                                 </p>
+                                 <div className="mt-0.5 flex flex-wrap items-center gap-1.5 text-slate-600 tabular-nums break-words">
+                                   {isScheduled && (
+                                     <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 shadow-2xs">
+                                       <CheckCircle2 className="h-3 w-3 text-emerald-600 shrink-0" />
+                                       Agendada
+                                     </span>
+                                   )}
+                                   <span>
+                                     {lesson.data ? formatDateShortPT(lesson.data) : 'Sem data'}
+                                     {lesson.slot_id ? ` · ${slotMap.get(lesson.slot_id) || ''}` : ''}
+                                     {lesson.lab_id ? ` · ${labMap.get(lesson.lab_id) || ''}` : ''}
+                                     {lesson.professor ? ` · ${lesson.professor}` : ''}
+                                   </span>
+                                 </div>
                               </div>
                             </div>
                             <div className="flex flex-wrap items-center gap-1.5 w-full sm:w-auto sm:shrink-0 pl-10 sm:pl-0">
