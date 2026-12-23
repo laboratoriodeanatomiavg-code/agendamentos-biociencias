@@ -262,11 +262,12 @@ A tabela do cronograma possui as seguintes colunas organizadas:
 
 REGRAS CRÍTICAS DE EXTRAÇÃO:
 1. 'data': Data da aula (ex: "17/08", "24/08", "19/11/2026").
-2. 'periodo': Turno e período da aula (ex: "Manhã 1º e 2º Período", "Noite 1º e 2º Período", "Tarde", "Manhã", "Noite").
-3. 'tema': O CONTEÚDO REAL DA AULA que está estritamente na coluna 'Tema da Aula' (ex: "Sistema Esquelético – Axial e Apendicular", "Prova Prática Endócrino, Reprodutor e Urinário", "Sistema Nervoso", "Sistema Cardiovascular").
-   ATENÇÃO MÁXIMA: NUNCA inclua no campo 'tema' as palavras da coluna 'Período' (como "Manhã", "Tarde", "Noite", "1º Período", "2º Período", "1º e 2º"). O campo 'tema' deve conter EXCLUSIVAMENTE o conteúdo da aula!
+2. 'periodo': Turno e período da aula (ex: "Matutino", "Vespertino", "Noturno", "Diurno", "Manhã 1º e 2º Período", "Noite 1º e 2º Período", "Tarde", "Manhã", "Noite", "Mat.", "Vesp.", "Not.").
+3. 'tema': O CONTEÚDO REAL DA AULA que está estritamente na coluna 'Tema da Aula' (ex: "OSTEOLOGIA", "AV1 - PRÁTICA", "Sistema Esquelético – Axial e Apendicular", "Prova Prática Endócrino, Reprodutor e Urinário", "Sistema Nervoso", "Sistema Cardiovascular").
+   ATENÇÃO MÁXIMA: NUNCA inclua no campo 'tema' as palavras da coluna 'Período' (como "MATUTINO", "VESPERTINO", "NOTURNO", "DIURNO", "Matutino", "Mat.", "Vesp.", "Not.", "Manhã", "Tarde", "Noite", "1º Período", "2º Período", "1º e 2º") nem prefixos de turma (como "35g", "36B", "36A", "37C", "2A1"). O campo 'tema' deve conter EXCLUSIVAMENTE o conteúdo da aula!
 4. 'laboratorio': Nome do laboratório (ex: "Anatomia", "Anatomia 1", "Anatomia 2", "Biociências").
 5. Cabeçalho geral: extraia 'disciplina', 'curso', 'turma', 'professor' dos campos institucionais do cabeçalho da folha.
+   ATENÇÃO no campo 'professor': extraia APENAS o nome do(a) professor(a), SEM incluir informações após barra ('/') e SEM incluir 'Turma', 'Disciplina', 'Curso', telefone ou e-mail.
 6. Ignore rodapés (normas de laboratório, avisos de ATENÇÃO, etc.) e foque estritamente na tabela de agendamento.
 7. Se houver múltiplas turmas na mesma data, crie um objeto de aula separado para cada uma.
 
@@ -368,24 +369,98 @@ ${textForModel}
       }>;
     };
 
+    const cleanProfessor = (rawProf: string): string => {
+      let p = (rawProf || '').replace(/\s+/g, ' ').trim();
+      if (!p) return '';
+      p = p.replace(/^(?:professor(?:\(a\)|es)?|docente)\s*:\s*/i, '').trim();
+      const slashIdx = p.indexOf('/');
+      if (slashIdx !== -1) p = p.slice(0, slashIdx).trim();
+      const stopKeywordRegex =
+        /(?:^|[\s|;,–—(-]+)(?:turmas?|disciplinas?|cursos?|unidades?\s*curriculares?|telefones?|e-?mails?|matr[íi]culas?|semestres?|m[óo]dulos?|per[íi]odos?|hor[áa]rios?|laborat[óo]rios?|datas?|n[º°o]\s*de\s*alunos?|observa[çc][õo]es?)(?=$|[\s:;|,.\-–—/()])/i;
+      const stopMatch = stopKeywordRegex.exec(p);
+      if (stopMatch) p = p.slice(0, stopMatch.index).trim();
+      if (/^(?:turmas?|disciplinas?|cursos?|unidades?\s*curriculares?)(?=$|[\s:;|,.\-–—/()])/i.test(p)) {
+        return '';
+      }
+      return p.replace(/[\s:;.,/|-]+$/, '').trim();
+    };
+
+    const stripTurmaPrefix = (raw: string): string => {
+      let t = (raw || '').replace(/\s+/g, ' ').trim();
+      if (!t) return '';
+      const turmaPatterns: RegExp[] = [
+        /^turma\s*[:\-–—]?\s*[a-zA-Z0-9ºª°]{1,10}(?:\s*[-–—:|/•·]\s*|\s+)(?=\S)/i,
+        /^\(\s*(?:\d{2,3}[a-zA-Z]{1,4}\d{0,2}|\d[a-zA-Z]\d+[a-zA-Z0-9]*|\d[a-zA-Z]{2,4}\d{0,2}|[1-9][a-ce-gi-zA-CE-GI-Z])\s*\)\s*[-–—:|/•·]?\s*(?=\S)/,
+        /^(?:\d{2,3}[a-zA-Z]{1,4}\d{0,2}|\d[a-zA-Z]\d+[a-zA-Z0-9]*|\d[a-zA-Z]{2,4}\d{0,2}|[1-9][a-ce-gi-zA-CE-GI-Z])(?:\s*[-–—:|/•·]\s*|\s+)(?=\S)/,
+      ];
+      let prevT = '';
+      while (prevT !== t) {
+        prevT = t;
+        for (const rx of turmaPatterns) {
+          t = t.replace(rx, '').trim();
+        }
+        t = t.replace(/^[\s–—:;.,/|-]+(?=\S)/, '').trim();
+      }
+      return t;
+    };
+
+    const cleanTema = (rawTema: string): string => {
+      let tema = (rawTema || '').replace(/\s+/g, ' ').trim();
+      if (!tema) return '';
+      const leadingPatterns: RegExp[] = [
+        /^\(\s*(?:matutin[oa]|vespertin[oa]|noturn[oa]|diurn[oa]|manh[ãa]|tarde|noite|(?:mat|vesp|not|diur|manh)\.?|(?:\d+\s*[ºoªa°]?\s*(?:e\s*\d+\s*[ºoªa°]?\s*)?)?(?:per[íi]odos?|peridos?|m[óo]dulos?|semestres?|turnos?))\s*\)\s*/i,
+        /^(?:matutin[oa]|vespertin[oa]|noturn[oa]|diurn[oa]|manh[ãa]|tarde|noite)(?![a-zA-ZÀ-ÿ])\s*/i,
+        /^(?:mat|vesp|not|diur|manh)\.?(?![a-zA-ZÀ-ÿ])\s*/i,
+        /^(?:per[íi]odos?|peridos?|per\.|m[óo]dulos?|semestres?|turnos?|hor[áa]rios?)(?![a-zA-ZÀ-ÿ])\s*/i,
+        /^\d+\s*[ºoªa°](?:\s*(?:e|,|\/|-)\s*\d+\s*[ºoªa°]?)*(?![a-zA-ZÀ-ÿ])\s*/i,
+        /^\d{1,2}(?:[:h]\d{2}|h)(?:\s*[-–—aà]\s*\d{1,2}(?:[:h]\d{2}|h))?(?![a-zA-ZÀ-ÿ0-9])\s*/i,
+        /^e\s+(?=(?:\d+\s*[ºoªa°]|matutin[oa]|vespertin[oa]|noturn[oa]|diurn[oa]|manh[ãa]|tarde|noite|(?:mat|vesp|not)\.?|per[íi]odo|m[óo]dulo|semestre)(?![a-zA-ZÀ-ÿ]))/i,
+        /^[\s–—:;.,/|-]+/,
+      ];
+      let prev = '';
+      while (prev !== tema) {
+        prev = tema;
+        for (const rx of leadingPatterns) {
+          tema = tema.replace(rx, '').trim();
+        }
+        tema = stripTurmaPrefix(tema);
+      }
+      tema = tema.replace(
+        /\(\s*(?:matutin[oa]|vespertin[oa]|noturn[oa]|diurn[oa]|manh[ãa]|tarde|noite|(?:mat|vesp|not|diur|manh)\.?)\s*\)/gi,
+        ' '
+      );
+      tema = tema.replace(
+        /(?:^|\s)(?:[-–—/|]\s*)?(?:matutin[oa]|vespertin[oa]|noturn[oa]|diurn[oa]|manh[ãa]|tarde|noite|(?:mat|vesp|not)\.)(?=$|[\s–—:;.,/|)-])/gi,
+        ' '
+      );
+      const trailingShiftRx =
+        /(?:\s*[-–—:;.,/|]\s*|\s+)(?:matutin[oa]|vespertin[oa]|noturn[oa]|diurn[oa]|manh[ãa]|tarde|noite|(?:mat|vesp|not)\.?)(?![a-zA-ZÀ-ÿ])\s*$/i;
+      prev = '';
+      while (prev !== tema) {
+        prev = tema;
+        tema = tema.replace(trailingShiftRx, '').trim();
+      }
+      return stripTurmaPrefix(
+        tema
+          .replace(/\s*[-–—]\s*[-–—]\s*/g, ' - ')
+          .replace(/^[\s–—:;.,/|-]+/, '')
+          .replace(/[\s–—:;.,/|-]+$/, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+      );
+    };
+
+    const cleanedGlobalProfessor = cleanProfessor(String(parsed.professor || ''));
+
     const lessons: ParsedScheduleLesson[] = (parsed.aulas || []).map((item) => {
       const rawShift = String(item.periodo || '').toLowerCase();
-      const turno: 'manha' | 'tarde' | 'noite' = rawShift.includes('tarde')
-        ? 'tarde'
-        : rawShift.includes('noite')
-          ? 'noite'
-          : 'manha';
+      const isNoite = /(?:^|[\s.,;()/-])(?:noite|noturn[oa]|not\.?)(?:$|[\s.,;()/-])/i.test(rawShift);
+      const isTarde = /(?:^|[\s.,;()/-])(?:tarde|vespertin[oa]|vesp\.?)(?:$|[\s.,;()/-])/i.test(rawShift);
+      const turno: 'manha' | 'tarde' | 'noite' = isNoite ? 'noite' : isTarde ? 'tarde' : 'manha';
 
-      const horario = rawShift.includes('noite') ? '19:00' : rawShift.includes('tarde') ? '14:00' : '08:00';
+      const horario = turno === 'noite' ? '19:00' : turno === 'tarde' ? '14:00' : '08:00';
 
-      let cleanTema = String(item.tema || '').trim();
-      // Remove any leading period/shift tokens that might have leaked into tema
-      const periodStartRegex = /^\s*(?:manh[ãa]|tarde|noite|\d+[ºoªa]?|e|per[íi]odo|perido|m[óo]dulo|semestre|[\s–—./-])+/i;
-      let prevTema = '';
-      while (prevTema !== cleanTema && periodStartRegex.test(cleanTema)) {
-        prevTema = cleanTema;
-        cleanTema = cleanTema.replace(periodStartRegex, '').trim();
-      }
+      const cleanedTema = cleanTema(String(item.tema || ''));
 
       return {
         data: String(item.data || '').trim(),
@@ -394,8 +469,8 @@ ${textForModel}
         disciplina: String(parsed.disciplina || '').trim(),
         curso: String(parsed.curso || '').trim(),
         turma: String(item.turma || parsed.turma || '').trim(),
-        tema: cleanTema || 'Aula Prática',
-        professor: String(parsed.professor || '').trim(),
+        tema: cleanedTema || 'Aula Prática',
+        professor: cleanedGlobalProfessor,
         laboratorio: String(item.laboratorio || 'Anatomia').trim(),
         materiais: [],
         observacoes: '',
@@ -410,7 +485,7 @@ ${textForModel}
         titulo: `${parsed.disciplina || 'Cronograma'} - ${parsed.turma || parsed.curso || 'UNINOVE'}`,
         disciplina: parsed.disciplina || '',
         curso: parsed.curso || '',
-        professor: parsed.professor || '',
+        professor: cleanedGlobalProfessor,
         turma: parsed.turma || '',
       },
       aulas: lessons,

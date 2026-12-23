@@ -8,6 +8,7 @@ import {
   type ColorTheme,
   type LabFixedColor,
 } from '../utils/colorPalette';
+import { stripTurmaPrefixFromTema } from '../utils/hybridScheduleParser';
 import { toUppercaseTitle, toTitleCase } from '../utils/textUtils';
 
 interface ClassCardProps {
@@ -54,7 +55,7 @@ export function ClassCard({
 }: ClassCardProps) {
   const statusStyle = getStatusStyle(booking.status);
   const displayProfessor = toUppercaseTitle((booking.professor || '').trim() || 'Professor não informado');
-  const displayTheme = toTitleCase((booking.tema || booking.aula || '').trim());
+  const displayTheme = toTitleCase(stripTurmaPrefixFromTema((booking.tema || booking.aula || '').trim()));
   const displayCurso = toUppercaseTitle((booking.curso || '').trim());
   const displayDisciplina = toTitleCase((booking.disciplina || '').trim());
   const displayTurma = toUppercaseTitle((booking.turma || booking.periodo_academico || booking.periodo || '').trim());

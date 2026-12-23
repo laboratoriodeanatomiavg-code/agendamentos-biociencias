@@ -48,6 +48,8 @@ import type {
 } from '../types';
 import { formatBytes, formatDateShortPT } from '../utils/dateUtils';
 import {
+  cleanProfessorField,
+  cleanTemaField,
   detectPeriodPollution,
   type HybridFileResult,
   type HybridImportStats,
@@ -144,20 +146,21 @@ function normalizeDateToISO(raw: string): string {
 }
 
 function matchTimeSlot(turno: string, horario: string, timeSlots: TimeSlot[]): string {
-  const h = (horario || '').toLowerCase();
-  const t = (turno || '').toLowerCase();
-  const byExactHour = timeSlots.find(
-    (slot) => h.includes(slot.horario.toLowerCase()) || slot.rotulo.toLowerCase().includes(h)
-  );
+  const h = (horario || '').trim().toLowerCase();
+  const t = (turno || '').trim().toLowerCase();
+  const byExactHour = h
+    ? timeSlots.find(
+        (slot) => h.includes(slot.horario.toLowerCase()) || slot.rotulo.toLowerCase().includes(h)
+      )
+    : undefined;
   if (byExactHour) return byExactHour.id;
   if (h.includes('12')) return timeSlots.find((s) => s.horario.includes('12'))?.id || timeSlots[0]?.id || '';
   if (h.includes('18')) return timeSlots.find((s) => s.horario.includes('18'))?.id || timeSlots[0]?.id || '';
-  if (h.includes('19') || h.includes('noite')) return timeSlots.find((s) => s.shift === 'noite' && !s.extra)?.id || timeSlots[0]?.id || '';
-  if (h.includes('14') || t.includes('tarde')) {
-    return timeSlots.find((s) => s.shift === 'tarde')?.id || timeSlots[0]?.id || '';
-  }
-  if (t.includes('noite')) {
+  if (h.includes('19') || h.includes('noite') || h.includes('noturn') || t.includes('noite') || t.includes('noturn')) {
     return timeSlots.find((s) => s.shift === 'noite' && !s.extra)?.id || timeSlots[0]?.id || '';
+  }
+  if (h.includes('14') || t.includes('tarde') || t.includes('vespertin')) {
+    return timeSlots.find((s) => s.shift === 'tarde')?.id || timeSlots[0]?.id || '';
   }
   return timeSlots.find((s) => s.shift === 'manha' && !s.extra)?.id || timeSlots[0]?.id || '';
 }
@@ -189,12 +192,15 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
     currentDisciplina = 'ANATOMIA GERAL';
   }
 
+  const atencaoIndex = rawText.toUpperCase().indexOf('ATENÇÃO!');
+  const headerSearchText = atencaoIndex !== -1 ? rawText.slice(0, atencaoIndex) : rawText;
+
   let currentProfessor = '';
-  const profMatch = rawText.match(/professores?[:\s]+([^\n\r]+)/i);
+  const profMatch =
+    headerSearchText.match(/professor(?:\(a\)|es)?\s*:\s*([^\n\r]+)/i) ||
+    headerSearchText.match(/professor(?:\(a\)|es)?[:\s]+([^\n\r]+)/i);
   if (profMatch) {
-    let p = profMatch[1].trim();
-    p = p.split(/telefones?:|telefone:|e-mail:|email:|matrícula:|matricula:|curso:|turma:|semestre:/i)[0].trim();
-    currentProfessor = p;
+    currentProfessor = cleanProfessorField(profMatch[1]);
   }
 
   let currentCurso = '';
@@ -213,7 +219,6 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
     currentTurma = t.split(/\s+/)[0];
   }
 
-  const atencaoIndex = cleanText.toUpperCase().indexOf('ATENÇÃO!');
   if (atencaoIndex !== -1) {
     cleanText = cleanText.slice(0, atencaoIndex);
   }
@@ -253,13 +258,24 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
     if (!isoDate) continue;
 
     const lowerBlock = blockText.toLowerCase();
+    const timeMatch = blockText.match(/\b(\d{1,2}:\d{2})\b/);
+    const extractedHorario = timeMatch ? timeMatch[1] : '';
 
     let turno: 'manha' | 'tarde' | 'noite' = 'manha';
-    if (lowerBlock.includes('noite') || lowerBlock.includes('19:') || lowerBlock.includes('20:')) {
+    if (
+      /(?:^|[\s.,;()/-])(?:noite|noturn[oa]|not\.?)(?:$|[\s.,;()/-])/i.test(lowerBlock) ||
+      /\b(?:18|19|20|21)[:h]\d{0,2}/.test(lowerBlock)
+    ) {
       turno = 'noite';
-    } else if (lowerBlock.includes('tarde') || lowerBlock.includes('14:') || lowerBlock.includes('15:')) {
+    } else if (
+      /(?:^|[\s.,;()/-])(?:tarde|vespertin[oa]|vesp\.?)(?:$|[\s.,;()/-])/i.test(lowerBlock) ||
+      /\b(?:13|14|15|16|17)[:h]\d{0,2}/.test(lowerBlock)
+    ) {
       turno = 'tarde';
-    } else if (lowerBlock.includes('manhã') || lowerBlock.includes('manha') || lowerBlock.includes('07:') || lowerBlock.includes('08:')) {
+    } else if (
+      /(?:^|[\s.,;()/-])(?:manh[ãa]|matutin[oa]|mat\.?|diurn[oa])(?:$|[\s.,;()/-])/i.test(lowerBlock) ||
+      /\b(?:0?7|0?8|0?9|10|11)[:h]\d{0,2}/.test(lowerBlock)
+    ) {
       turno = 'manha';
     }
 
@@ -290,7 +306,7 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
     tema = tema.replace(/^\s*(?:segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)(?:-feira)?\s*/i, '');
 
     const labEndPatterns = [
-      new RegExp(`(?:${foundLabName})\\s*$`, 'i'),
+      new RegExp(`(?:${foundLabName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})\\s*$`, 'i'),
       /(?:anatomia(?:\s*\d+)?|bioci[êe]ncias(?:\s*\d+)?|morfofisiologia|odontologia|ed\.?\s*f[íi]sica|habilidades|simula[çc][ãa]o|laborat[óo]rio(?:\s*\d+)?)\s*$/i,
       /\b(?:anatomia|bioci[êe]ncias|morfofisiologia)\b\s*$/i,
     ];
@@ -304,26 +320,22 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
       .replace(/professores?:.*$/gi, '')
       .replace(/telefones?:.*$/gi, '')
       .replace(/e-mail:.*$/gi, '')
-      .replace(/matrícula:.*$/gi, '');
+      .replace(/matrícula:.*$/gi, '')
+      .replace(/\b(?:curso|disciplina|turma)\s*:.*$/gi, '');
 
-    const periodStartRegex = /^\s*(?:manh[ãa]|tarde|noite|\d+[ºoªa]?|e|per[íi]odo|perido|m[óo]dulo|semestre|[\s–—./-])+/i;
-    let prevTema = '';
-    while (prevTema !== tema && periodStartRegex.test(tema)) {
-      prevTema = tema;
-      tema = tema.replace(periodStartRegex, '').trim();
-    }
+    tema = cleanTemaField(tema);
 
     if (foundLabName) {
-      tema = tema.replace(new RegExp(`\\s*${foundLabName}\\s*$`, 'i'), '').trim();
+      tema = tema.replace(new RegExp(`\\s*${foundLabName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i'), '').trim();
     }
     tema = tema.replace(/\s*anatomia(?:\s*\d+)?\s*$/i, '').trim();
-    tema = tema.replace(/\s+/g, ' ').trim();
+    tema = cleanTemaField(tema);
 
     if (!tema || tema.length < 2) {
       tema = `Aula Prática - ${current.dateStr}`;
     }
 
-    const timeSlotId = matchTimeSlot(turno, turno, timeSlots);
+    const timeSlotId = matchTimeSlot(turno, extractedHorario || turno, timeSlots);
     const labId = matchLab(foundLabName, sectorLabs);
 
     rows.push({
@@ -374,7 +386,7 @@ export function CronogramasModal({
   // Estados do fluxo unificado de importação de cronogramas
   const [importStep, setImportStep] = useState<'none' | 'selector' | 'preview' | 'report'>('none');
   const [importModeType, setImportModeType] = useState<ImportReadMode>('hybrid');
-  const [importSectorId, setImportSectorId] = useState(sectors[0]?.id || 'anatomia');
+  const [importSectorId, setImportSectorId] = useState('');
   const [importTitulo, setImportTitulo] = useState('');
   const [importFiles, setImportFiles] = useState<File[]>([]);
   const [importPastedText, setImportPastedText] = useState('');
@@ -397,6 +409,44 @@ export function CronogramasModal({
   });
   const [report, setReport] = useState<BatchReport | null>(null);
   const [savingBatch, setSavingBatch] = useState(false);
+
+  const resetImportFields = () => {
+    setImportModeType('hybrid');
+    setImportSectorId('');
+    setImportTitulo('');
+    setImportFiles([]);
+    setImportPastedText('');
+    setConvertedWordPdfMap({});
+    setBatchProgress(null);
+    setHybridStats(null);
+    setAiErrorNotice(null);
+    setRows([]);
+    setBulkScheduleEnabled(true);
+    setBulkConflictAction('ignore');
+    setBulkFill({
+      professor: '',
+      lab_id: '',
+      time_slot_id: '',
+      curso: '',
+      disciplina: '',
+      turma: '',
+      tema: '',
+    });
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const resetImportState = () => {
+    resetImportFields();
+    setReport(null);
+    setImportStep('none');
+  };
+
+  const handleCloseModal = () => {
+    resetImportState();
+    onClose();
+  };
 
   // Trava a rolagem da página de fundo quando o modal estiver aberto
   useEffect(() => {
@@ -611,19 +661,7 @@ export function CronogramasModal({
       setShowNewForm(false);
       setIsEditing(false);
       setMobileView('list');
-      setImportStep('none');
-      setImportModeType('hybrid');
-      setImportFiles([]);
-      setImportPastedText('');
-      setImportTitulo('');
-      setConvertedWordPdfMap({});
-      setHybridStats(null);
-      setAiErrorNotice(null);
-      setRows([]);
-      setReport(null);
-      setBulkScheduleEnabled(true);
-      setBulkConflictAction('ignore');
-      if (fileInputRef.current) fileInputRef.current.value = '';
+      resetImportState();
 
       if (
         initialMode === 'selector' ||
@@ -913,28 +951,35 @@ export function CronogramasModal({
       throw new Error(data.error || 'A IA não retornou aulas válidas.');
     }
 
-    const mapped: EditableImportRow[] = data.aulas.map((a: any, idx: number) => ({
-      localId: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${idx}`,
-      data: normalizeDateToISO(a.data),
-      time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
-      lab_id: matchLab(a.laboratorio, effectiveSectorLabs),
-      disciplina: a.disciplina || '',
-      curso: a.curso || '',
-      turma: a.turma || '',
-      professor: a.professor || '',
-      tema: a.tema || '',
-      materiaisText: (a.materiais || []).join(', '),
-      observacoes: 'Extraído e refinado via IA Gemini',
-      source: 'gemini' as const,
-      fileName: file?.name || 'Texto Colado',
-      sourceKey,
-    }));
+    const mapped: EditableImportRow[] = data.aulas.map((a: any, idx: number) => {
+      const cleanedTema = cleanTemaField(a.tema || '');
+      return {
+        localId: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${idx}`,
+        data: normalizeDateToISO(a.data),
+        time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
+        lab_id: matchLab(a.laboratorio, effectiveSectorLabs),
+        disciplina: a.disciplina || '',
+        curso: a.curso || '',
+        turma: a.turma || '',
+        professor: cleanProfessorField(a.professor || ''),
+        tema: cleanedTema || 'Aula Prática',
+        materiaisText: (a.materiais || []).join(', '),
+        observacoes: 'Extraído e refinado via IA Gemini',
+        source: 'gemini' as const,
+        fileName: file?.name || 'Texto Colado',
+        sourceKey,
+      };
+    });
 
     return { rows: mapped, metadata: data.metadata };
   };
 
   // Processar importação unificada (Híbrida [Recomendado], Rápida [Sem IA], ou IA [Gemini])
   const handleProcessImport = async () => {
+    if (!importSectorId) {
+      showToast('warning', 'Selecione o setor de destino', 'Escolha o setor antes de processar o cronograma.');
+      return;
+    }
     const hasFiles = importFiles.length > 0;
     const hasPasted = Boolean(importPastedText.trim());
     if (!hasFiles && !hasPasted) {
@@ -1280,6 +1325,10 @@ export function CronogramasModal({
   // Confirmar e Importar Lote (com conversão de Word para PDF via api/convert-docx em todos os 3 modos)
   const handleConfirmBatchImport = async () => {
     if (!supabase || rows.length === 0) return;
+    if (!importSectorId) {
+      showToast('warning', 'Selecione o setor de destino', 'Escolha o setor antes de confirmar a importação.');
+      return;
+    }
 
     setSavingBatch(true);
     const uploadedPaths: string[] = [];
@@ -1427,6 +1476,8 @@ export function CronogramasModal({
         }
       }
 
+      const wasBulkScheduled = bulkScheduleEnabled;
+      resetImportFields();
       setReport(aggregated);
       setImportStep('report');
       await onRefreshAll();
@@ -1435,7 +1486,7 @@ export function CronogramasModal({
         'Importação concluída com sucesso!',
         anyConvertedFromWord
           ? `${aggregated.inserted_count} aula(s) agendada(s) e documento Word convertido para PDF.`
-          : bulkScheduleEnabled
+          : wasBulkScheduled
             ? `${aggregated.inserted_count} aula(s) agendada(s) no Banco de Cronogramas.`
             : 'Cronograma salvo no Banco de Cronogramas.'
       );
@@ -1467,7 +1518,7 @@ export function CronogramasModal({
       editFileInputRef.current.value = '';
     }
     setIsEditing(true);
-    setImportStep('none');
+    resetImportState();
     setMobileView('details');
   };
 
@@ -1817,7 +1868,7 @@ export function CronogramasModal({
             </div>
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCloseModal}
               aria-label="Fechar"
               className="flex md:hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer"
             >
@@ -1870,12 +1921,11 @@ export function CronogramasModal({
                 type="button"
                 onClick={() => {
                   if (importStep !== 'none') {
-                    setImportStep('none');
+                    resetImportState();
                     setMobileView(selectedId ? 'details' : 'list');
                   } else {
                     setIsEditing(false);
-                    setImportModeType('hybrid');
-                    setAiErrorNotice(null);
+                    resetImportState();
                     setImportStep('selector');
                     setMobileView('form');
                   }
@@ -1888,7 +1938,7 @@ export function CronogramasModal({
             )}
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleCloseModal}
               aria-label="Fechar"
               className="hidden md:flex h-10 w-10 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer"
             >
@@ -1965,7 +2015,7 @@ export function CronogramasModal({
                   <div
                     key={c.id}
                     onClick={() => {
-                      setImportStep('none');
+                      resetImportState();
                       setIsEditing(false);
                       setSelectedId(c.id);
                       setMobileView('details');
@@ -2051,7 +2101,7 @@ export function CronogramasModal({
                 <button
                   type="button"
                   onClick={() => {
-                    setImportStep('none');
+                    resetImportState();
                     setIsEditing(false);
                     setMobileView('list');
                   }}
@@ -2345,7 +2395,7 @@ export function CronogramasModal({
                     <button
                       type="button"
                       onClick={() => {
-                        setImportStep('none');
+                        resetImportState();
                         setMobileView(selectedId ? 'details' : 'list');
                       }}
                       className="min-h-[40px] rounded-lg border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
@@ -2407,24 +2457,6 @@ export function CronogramasModal({
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Nova linha
-                    </button>
-                    <button
-                      type="button"
-                      disabled={savingBatch || rows.length === 0}
-                      onClick={() => void handleConfirmBatchImport()}
-                      className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-4 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer shadow-xs"
-                    >
-                      {savingBatch ? (
-                        <>
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                          Salvando e Agendando...
-                        </>
-                      ) : (
-                        <>
-                          <Save className="h-3.5 w-3.5" />
-                          {bulkScheduleEnabled ? 'Confirmar e Agendar em Massa' : 'Salvar no Banco (Sem Agendar)'}
-                        </>
-                      )}
                     </button>
                   </div>
                 </div>
@@ -2494,9 +2526,9 @@ export function CronogramasModal({
                   )}
                 </div>
 
-                {/* Barra "Preencher todos" por coluna (Professor, Laboratório, Horário, Curso, Disciplina, Turma, Tema) */}
+                {/* Barra "Preencher todos" por coluna (apenas Professor e Turma) */}
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
                     <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
                       <Table2 className="h-3.5 w-3.5 text-[#003B6D]" />
                       Preencher todos por coluna
@@ -2506,166 +2538,53 @@ export function CronogramasModal({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
                     {/* Professor */}
-                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Professor</label>
-                      <div className="flex gap-1">
-                        <input
-                          type="text"
-                          value={bulkFill.professor}
-                          onChange={(e) => setBulkFill((prev) => ({ ...prev, professor: e.target.value }))}
-                          placeholder="Nome do professor"
-                          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
-                        />
+                    <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[10px] font-bold text-slate-600 uppercase">Professor</label>
                         <button
                           type="button"
                           onClick={() => applyBulkField('professor', bulkFill.professor, 'Professor')}
-                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
+                          className="shrink-0 rounded bg-slate-800 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
                         >
                           Preencher todos
                         </button>
                       </div>
-                    </div>
-
-                    {/* Laboratório */}
-                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Laboratório</label>
-                      <div className="flex gap-1">
-                        <select
-                          value={bulkFill.lab_id}
-                          onChange={(e) => setBulkFill((prev) => ({ ...prev, lab_id: e.target.value }))}
-                          className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
-                        >
-                          {labs.map((l) => (
-                            <option key={l.id} value={l.id}>
-                              {l.nome}
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => applyBulkField('lab_id', bulkFill.lab_id, 'Laboratório')}
-                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
-                        >
-                          Preencher todos
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Horário */}
-                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Horário</label>
-                      <div className="flex gap-1">
-                        <select
-                          value={bulkFill.time_slot_id}
-                          onChange={(e) => setBulkFill((prev) => ({ ...prev, time_slot_id: e.target.value }))}
-                          className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
-                        >
-                          {timeSlots.map((slot) => (
-                            <option key={slot.id} value={slot.id}>
-                              {slot.rotulo} ({slot.horario})
-                            </option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={() => applyBulkField('time_slot_id', bulkFill.time_slot_id, 'Horário')}
-                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
-                        >
-                          Preencher todos
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Curso */}
-                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Curso</label>
-                      <div className="flex gap-1">
-                        <input
-                          type="text"
-                          value={bulkFill.curso}
-                          onChange={(e) => setBulkFill((prev) => ({ ...prev, curso: e.target.value }))}
-                          placeholder="Ex.: Medicina"
-                          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => applyBulkField('curso', bulkFill.curso, 'Curso')}
-                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
-                        >
-                          Preencher todos
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Disciplina */}
-                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Disciplina</label>
-                      <div className="flex gap-1">
-                        <input
-                          type="text"
-                          value={bulkFill.disciplina}
-                          onChange={(e) => setBulkFill((prev) => ({ ...prev, disciplina: e.target.value }))}
-                          placeholder="Nome da disciplina"
-                          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => applyBulkField('disciplina', bulkFill.disciplina, 'Disciplina')}
-                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
-                        >
-                          Preencher todos
-                        </button>
-                      </div>
+                      <input
+                        type="text"
+                        value={bulkFill.professor}
+                        onChange={(e) => setBulkFill((prev) => ({ ...prev, professor: e.target.value }))}
+                        placeholder="Nome do professor"
+                        className="w-full min-w-[120px] rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#003B6D] focus:outline-none"
+                      />
                     </div>
 
                     {/* Turma */}
-                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Turma</label>
-                      <div className="flex gap-1">
-                        <input
-                          type="text"
-                          value={bulkFill.turma}
-                          onChange={(e) => setBulkFill((prev) => ({ ...prev, turma: e.target.value }))}
-                          placeholder="Ex.: 2ºA"
-                          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
-                        />
+                    <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <label className="text-[10px] font-bold text-slate-600 uppercase">Turma</label>
                         <button
                           type="button"
                           onClick={() => applyBulkField('turma', bulkFill.turma, 'Turma')}
-                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
+                          className="shrink-0 rounded bg-slate-800 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
                         >
                           Preencher todos
                         </button>
                       </div>
-                    </div>
-
-                    {/* Tema */}
-                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1 sm:col-span-2">
-                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Tema</label>
-                      <div className="flex gap-1">
-                        <input
-                          type="text"
-                          value={bulkFill.tema}
-                          onChange={(e) => setBulkFill((prev) => ({ ...prev, tema: e.target.value }))}
-                          placeholder="Tema padrão da aula"
-                          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => applyBulkField('tema', bulkFill.tema, 'Tema')}
-                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
-                        >
-                          Preencher todos
-                        </button>
-                      </div>
+                      <input
+                        type="text"
+                        value={bulkFill.turma}
+                        onChange={(e) => setBulkFill((prev) => ({ ...prev, turma: e.target.value }))}
+                        placeholder="Ex.: 2ºA"
+                        className="w-full min-w-[120px] rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#003B6D] focus:outline-none"
+                      />
                     </div>
                   </div>
                 </div>
 
                 {/* Lista editável de aulas extraídas */}
-                <div className="max-h-[55vh] overflow-y-auto space-y-2.5 pr-1">
+                <div className="space-y-2.5">
                   {rows.map((row, idx) => (
                     <div
                       key={row.localId}
@@ -2793,6 +2712,40 @@ export function CronogramasModal({
                     </div>
                   ))}
                 </div>
+
+                {/* Rodapé de confirmação no final da lista após revisar todas as aulas */}
+                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4 pb-1">
+                  <span className="text-xs text-slate-500">
+                    Total revisado: <strong className="text-slate-800">{rows.length}</strong> {rows.length === 1 ? 'aula' : 'aulas'}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => setImportStep('selector')}
+                      className="min-h-[40px] rounded-lg border border-slate-200 px-3.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Voltar / Reenviar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={savingBatch || rows.length === 0}
+                      onClick={() => void handleConfirmBatchImport()}
+                      className="min-h-[40px] inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60 cursor-pointer shadow-xs"
+                    >
+                      {savingBatch ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Salvando e Agendando...
+                        </>
+                      ) : (
+                        <>
+                          <Save className="h-4 w-4" />
+                          {bulkScheduleEnabled ? 'Confirmar e Agendar em Massa' : 'Salvar no Banco (Sem Agendar)'}
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
@@ -2854,8 +2807,8 @@ export function CronogramasModal({
                   <button
                     type="button"
                     onClick={() => {
-                      setImportStep('none');
-                      setMobileView('list');
+                      resetImportState();
+                      setMobileView(selectedId ? 'details' : 'list');
                       void onRefreshAll();
                     }}
                     className="min-h-[40px] rounded-lg bg-[#003B6D] px-6 text-xs font-semibold text-white hover:bg-[#002d54] cursor-pointer shadow-xs"
@@ -3193,12 +3146,29 @@ export function CronogramasModal({
                             }`}
                           >
                             <div className="flex items-start gap-2.5 flex-1 min-w-0">
-                              {canEdit && !isScheduled && (
+                              {canEdit && (
                                 <input
                                   type="checkbox"
-                                  checked={isChecked}
-                                  onChange={() => toggleLessonSelection(lesson.id)}
-                                  className="mt-1 h-4 w-4 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                                  checked={isScheduled ? true : isChecked}
+                                  disabled={isScheduled}
+                                  onChange={() => {
+                                    if (!isScheduled) toggleLessonSelection(lesson.id);
+                                  }}
+                                  title={
+                                    isScheduled
+                                      ? 'Aula já agendada na grade'
+                                      : 'Selecionar aula para agendar em lote'
+                                  }
+                                  aria-label={
+                                    isScheduled
+                                      ? `Aula ${lesson.ordem} já agendada na grade`
+                                      : `Selecionar Aula ${lesson.ordem}`
+                                  }
+                                  className={`mt-1 h-4 w-4 shrink-0 rounded border-slate-300 ${
+                                    isScheduled
+                                      ? 'accent-emerald-600 opacity-60 cursor-not-allowed'
+                                      : 'text-blue-600 focus:ring-blue-500 cursor-pointer'
+                                  }`}
                                 />
                               )}
                               <div className="min-w-0">
