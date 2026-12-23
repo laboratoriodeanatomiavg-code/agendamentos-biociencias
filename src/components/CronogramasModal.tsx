@@ -51,6 +51,9 @@ import {
   cleanProfessorField,
   cleanTemaField,
   detectPeriodPollution,
+  extractLeadingTurmaFromTema,
+  normalizeTurmaToken,
+  parseScheduleWithRegex,
   type HybridFileResult,
   type HybridImportStats,
 } from '../utils/hybridScheduleParser';
@@ -174,186 +177,6 @@ function matchLab(rawLab: string, sectorLabs: Lab[]): string {
     (l) => l.nome.toLowerCase().includes(q) || q.includes(l.nome.toLowerCase())
   );
   return partial?.id || sectorLabs[0]?.id || '';
-}
-
-function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: TimeSlot[]): EditableImportRow[] {
-  let cleanText = rawText || '';
-
-  let currentDisciplina = '';
-  const ucMatch = rawText.match(/unidade\s*curricular[:\s]+([^\n\r]+)/i) || rawText.match(/disciplina[:\s]+([^\n\r]+)/i);
-  if (ucMatch) {
-    let d = ucMatch[1].trim();
-    d = d.split(/professores?:|professor:|telefones?:|telefone:|e-mail:|email:|matrícula:|matricula:|curso:|turma:|semestre:/i)[0].trim();
-    if (d.toLowerCase().includes('aula prática de saúde') || d.toLowerCase() === 'aula prática' || !d) {
-      d = 'ANATOMIA GERAL';
-    }
-    currentDisciplina = d.toUpperCase();
-  } else {
-    currentDisciplina = 'ANATOMIA GERAL';
-  }
-
-  const atencaoIndex = rawText.toUpperCase().indexOf('ATENÇÃO!');
-  const headerSearchText = atencaoIndex !== -1 ? rawText.slice(0, atencaoIndex) : rawText;
-
-  let currentProfessor = '';
-  const profMatch =
-    headerSearchText.match(/professor(?:\(a\)|es)?\s*:\s*([^\n\r]+)/i) ||
-    headerSearchText.match(/professor(?:\(a\)|es)?[:\s]+([^\n\r]+)/i);
-  if (profMatch) {
-    currentProfessor = cleanProfessorField(profMatch[1]);
-  }
-
-  let currentCurso = '';
-  const cursoMatch = rawText.match(/curso[:\s]+([^\n\r]+)/i);
-  if (cursoMatch) {
-    let c = cursoMatch[1].trim();
-    c = c.split(/professores?:|professor:|telefones?:|telefone:|e-mail:|email:|matrícula:|matricula:|turma:|semestre:|nº de alunos/i)[0].trim();
-    currentCurso = c;
-  }
-
-  let currentTurma = '';
-  const turmaMatch = rawText.match(/turma[:\s]+([^\n\r]+)/i);
-  if (turmaMatch) {
-    let t = turmaMatch[1].trim();
-    t = t.split(/professores?:|professor:|telefones?:|telefone:|e-mail:|email:|matrícula:|matricula:|curso:|semestre:|nº de alunos/i)[0].trim();
-    currentTurma = t.split(/\s+/)[0];
-  }
-
-  if (atencaoIndex !== -1) {
-    cleanText = cleanText.slice(0, atencaoIndex);
-  }
-
-  const headerMarkers = ['datadata', 'data data', 'períodoperíodo', 'periodoperiodo', 'período período', 'data período'];
-  let headerIndex = -1;
-  const lowerRaw = cleanText.toLowerCase();
-  for (const marker of headerMarkers) {
-    const idx = lowerRaw.indexOf(marker);
-    if (idx !== -1) {
-      headerIndex = Math.max(headerIndex, idx + marker.length);
-    }
-  }
-
-  if (headerIndex !== -1) {
-    cleanText = cleanText.slice(headerIndex);
-  }
-
-  const rows: EditableImportRow[] = [];
-  const dateRegex = /\b(\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)\b/g;
-  const matches: Array<{ dateStr: string; index: number }> = [];
-  let match: RegExpExecArray | null;
-  while ((match = dateRegex.exec(cleanText)) !== null) {
-    matches.push({
-      dateStr: match[1],
-      index: match.index,
-    });
-  }
-
-  for (let i = 0; i < matches.length; i++) {
-    const current = matches[i];
-    const startIndex = current.index;
-    const endIndex = i < matches.length - 1 ? matches[i + 1].index : cleanText.length;
-    const blockText = cleanText.slice(startIndex, endIndex).trim();
-
-    const isoDate = normalizeDateToISO(current.dateStr);
-    if (!isoDate) continue;
-
-    const lowerBlock = blockText.toLowerCase();
-    const timeMatch = blockText.match(/\b(\d{1,2}:\d{2})\b/);
-    const extractedHorario = timeMatch ? timeMatch[1] : '';
-
-    let turno: 'manha' | 'tarde' | 'noite' = 'manha';
-    if (
-      /(?:^|[\s.,;()/-])(?:noite|noturn[oa]|not\.?)(?:$|[\s.,;()/-])/i.test(lowerBlock) ||
-      /\b(?:18|19|20|21)[:h]\d{0,2}/.test(lowerBlock)
-    ) {
-      turno = 'noite';
-    } else if (
-      /(?:^|[\s.,;()/-])(?:tarde|vespertin[oa]|vesp\.?)(?:$|[\s.,;()/-])/i.test(lowerBlock) ||
-      /\b(?:13|14|15|16|17)[:h]\d{0,2}/.test(lowerBlock)
-    ) {
-      turno = 'tarde';
-    } else if (
-      /(?:^|[\s.,;()/-])(?:manh[ãa]|matutin[oa]|mat\.?|diurn[oa])(?:$|[\s.,;()/-])/i.test(lowerBlock) ||
-      /\b(?:0?7|0?8|0?9|10|11)[:h]\d{0,2}/.test(lowerBlock)
-    ) {
-      turno = 'manha';
-    }
-
-    let foundLabName = '';
-    for (const l of sectorLabs) {
-      if (lowerBlock.includes(l.nome.toLowerCase())) {
-        foundLabName = l.nome;
-        break;
-      }
-    }
-    if (!foundLabName) {
-      const labKeywords = ['anatomia', 'morfofisiologia', 'habilidades', 'simulação', 'laboratório', 'lab'];
-      for (const kw of labKeywords) {
-        if (lowerBlock.includes(kw)) {
-          const matchedLab = sectorLabs.find((l) => l.nome.toLowerCase().includes(kw));
-          foundLabName = matchedLab ? matchedLab.nome : kw.charAt(0).toUpperCase() + kw.slice(1);
-          break;
-        }
-      }
-    }
-    if (!foundLabName) {
-      foundLabName = sectorLabs[0]?.nome || 'Anatomia';
-    }
-
-    let tema = blockText;
-    tema = tema.replace(new RegExp(`^\\s*${current.dateStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*`, 'i'), '');
-    tema = tema.replace(current.dateStr, '');
-    tema = tema.replace(/^\s*(?:segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)(?:-feira)?\s*/i, '');
-
-    const labEndPatterns = [
-      new RegExp(`(?:${foundLabName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')})\\s*$`, 'i'),
-      /(?:anatomia(?:\s*\d+)?|bioci[êe]ncias(?:\s*\d+)?|morfofisiologia|odontologia|ed\.?\s*f[íi]sica|habilidades|simula[çc][ãa]o|laborat[óo]rio(?:\s*\d+)?)\s*$/i,
-      /\b(?:anatomia|bioci[êe]ncias|morfofisiologia)\b\s*$/i,
-    ];
-    for (const pat of labEndPatterns) {
-      tema = tema.replace(pat, '').trim();
-    }
-
-    tema = tema
-      .replace(/semestre:.*$/gi, '')
-      .replace(/nº de alunos:.*$/gi, '')
-      .replace(/professores?:.*$/gi, '')
-      .replace(/telefones?:.*$/gi, '')
-      .replace(/e-mail:.*$/gi, '')
-      .replace(/matrícula:.*$/gi, '')
-      .replace(/\b(?:curso|disciplina|turma)\s*:.*$/gi, '');
-
-    tema = cleanTemaField(tema);
-
-    if (foundLabName) {
-      tema = tema.replace(new RegExp(`\\s*${foundLabName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i'), '').trim();
-    }
-    tema = tema.replace(/\s*anatomia(?:\s*\d+)?\s*$/i, '').trim();
-    tema = cleanTemaField(tema);
-
-    if (!tema || tema.length < 2) {
-      tema = `Aula Prática - ${current.dateStr}`;
-    }
-
-    const timeSlotId = matchTimeSlot(turno, extractedHorario || turno, timeSlots);
-    const labId = matchLab(foundLabName, sectorLabs);
-
-    rows.push({
-      localId: `regex-block-${Date.now()}-${i}`,
-      data: isoDate,
-      time_slot_id: timeSlotId,
-      lab_id: labId,
-      disciplina: currentDisciplina || 'Aula Prática de Saúde',
-      curso: currentCurso || '',
-      turma: currentTurma || '',
-      professor: currentProfessor || '',
-      tema: tema,
-      materiaisText: '',
-      observacoes: 'Extraído por Leitura Rápida (UNINOVE)',
-    });
-  }
-
-  return rows;
 }
 
 export function CronogramasModal({
@@ -952,7 +775,10 @@ export function CronogramasModal({
     }
 
     const mapped: EditableImportRow[] = data.aulas.map((a: any, idx: number) => {
-      const cleanedTema = cleanTemaField(a.tema || '');
+      const rawTema = String(a.tema || '');
+      const extractedFromTema = extractLeadingTurmaFromTema(rawTema);
+      const cleanedTema = cleanTemaField(rawTema);
+      const resolvedTurma = normalizeTurmaToken(String(a.turma || '')) || extractedFromTema.turma || '';
       return {
         localId: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${idx}`,
         data: normalizeDateToISO(a.data),
@@ -960,7 +786,7 @@ export function CronogramasModal({
         lab_id: matchLab(a.laboratorio, effectiveSectorLabs),
         disciplina: a.disciplina || '',
         curso: a.curso || '',
-        turma: a.turma || '',
+        turma: resolvedTurma,
         professor: cleanProfessorField(a.professor || ''),
         tema: cleanedTema || 'Aula Prática',
         materiaisText: (a.materiais || []).join(', '),
@@ -1249,6 +1075,9 @@ export function CronogramasModal({
         return;
       }
 
+      const distinctTurmas = Array.from(
+        new Set(allRows.map((r) => (r.turma || '').trim()).filter(Boolean))
+      );
       setRows(allRows);
       setBulkFill({
         professor: allRows.find((r) => r.professor)?.professor || '',
@@ -1256,7 +1085,7 @@ export function CronogramasModal({
         time_slot_id: allRows.find((r) => r.time_slot_id)?.time_slot_id || timeSlots[0]?.id || '',
         curso: allRows.find((r) => r.curso)?.curso || '',
         disciplina: allRows.find((r) => r.disciplina)?.disciplina || '',
-        turma: allRows.find((r) => r.turma)?.turma || '',
+        turma: distinctTurmas.length === 1 ? distinctTurmas[0] : '',
         tema: allRows.find((r) => r.tema)?.tema || '',
       });
 
@@ -1419,13 +1248,16 @@ export function CronogramasModal({
               ? `${importTitulo.trim()} — ${fallbackFileTitle}`
               : fallbackFileTitle;
 
+        const uniqueRowTurmas = Array.from(
+          new Set(group.rows.map((r) => (r.turma || '').trim()).filter(Boolean))
+        );
         const payload = {
           titulo: resolvedTitulo,
           sector_id: importSectorId,
           disciplina: group.rows.find((r) => r.disciplina)?.disciplina || '',
           curso: group.rows.find((r) => r.curso)?.curso || '',
           professor: group.rows.find((r) => r.professor)?.professor || '',
-          turma: group.rows.find((r) => r.turma)?.turma || '',
+          turma: uniqueRowTurmas.join(', '),
           arquivo_path: uploadedPath,
           arquivo_nome: uploadName,
           arquivo_tipo: uploadType,
@@ -3185,6 +3017,7 @@ export function CronogramasModal({
                                   {lesson.data ? formatDateShortPT(lesson.data) : 'Sem data'}
                                   {lesson.slot_id ? ` · ${slotMap.get(lesson.slot_id) || ''}` : ''}
                                   {lesson.lab_id ? ` · ${labMap.get(lesson.lab_id) || ''}` : ''}
+                                  {lesson.turma ? ` · Turma ${lesson.turma}` : ''}
                                   {lesson.professor ? ` · ${lesson.professor}` : ''}
                                 </p>
                               </div>

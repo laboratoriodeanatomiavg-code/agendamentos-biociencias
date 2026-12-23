@@ -29,6 +29,10 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { useToast } from './ToastProvider';
 import { SearchableSelect } from './SearchableSelect';
 import { supabase } from '../lib/supabase';
+import {
+  extractLeadingTurmaFromTema,
+  stripTurmaPrefixFromTema,
+} from '../utils/hybridScheduleParser';
 import { toUppercaseTitle, toTitleCase } from '../utils/textUtils';
 
 function formatFullDateTime(isoString?: string | null): string {
@@ -284,8 +288,11 @@ export function BookingModal({
       setDisciplina(initialBooking.disciplina);
       setProfessor(initialBooking.professor);
       setCurso(initialBooking.curso);
-      setTurma(initialBooking.turma);
-      setTema(initialBooking.tema || initialBooking.aula || '');
+      const rawTema = (initialBooking.tema || initialBooking.aula || '').trim();
+      const extractedTurma = extractLeadingTurmaFromTema(rawTema);
+      const cleanedTema = stripTurmaPrefixFromTema(rawTema);
+      setTurma((initialBooking.turma || '').trim() || extractedTurma.turma || '');
+      setTema(cleanedTema || rawTema);
       setQtdAlunos(initialBooking.qtd_alunos || 0);
       setStatus(isDuplicateMode ? 'agendada' : initialBooking.status);
       setObservacoes(initialBooking.observacoes || '');
@@ -550,6 +557,11 @@ export function BookingModal({
       .map((m) => m.trim())
       .filter(Boolean);
 
+    const rawTemaInput = tema.trim();
+    const extractedFromTemaInput = extractLeadingTurmaFromTema(rawTemaInput);
+    const cleanTemaInput = stripTurmaPrefixFromTema(rawTemaInput) || rawTemaInput;
+    const resolvedTurmaInput = turma.trim() || extractedFromTemaInput.turma || '';
+
     const payload: BookingInput = {
       data,
       shift: targetSlot.shift,
@@ -560,10 +572,10 @@ export function BookingModal({
       disciplina: disciplina.trim(),
       professor: professor.trim(),
       curso: curso.trim(),
-      turma: turma.trim(),
+      turma: resolvedTurmaInput,
       periodo: targetSlot.rotulo,
-      aula: tema.trim(),
-      tema: tema.trim(),
+      aula: cleanTemaInput,
+      tema: cleanTemaInput,
       qtd_alunos: Math.max(0, Number(qtdAlunos) || 0),
       status,
       observacoes: observacoes.trim(),

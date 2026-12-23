@@ -8,7 +8,10 @@ import {
   type ColorTheme,
   type LabFixedColor,
 } from '../utils/colorPalette';
-import { stripTurmaPrefixFromTema } from '../utils/hybridScheduleParser';
+import {
+  extractLeadingTurmaFromTema,
+  stripTurmaPrefixFromTema,
+} from '../utils/hybridScheduleParser';
 import { toUppercaseTitle, toTitleCase } from '../utils/textUtils';
 
 interface ClassCardProps {
@@ -55,10 +58,19 @@ export function ClassCard({
 }: ClassCardProps) {
   const statusStyle = getStatusStyle(booking.status);
   const displayProfessor = toUppercaseTitle((booking.professor || '').trim() || 'Professor não informado');
-  const displayTheme = toTitleCase(stripTurmaPrefixFromTema((booking.tema || booking.aula || '').trim()));
+  const rawTheme = (booking.tema || booking.aula || '').trim();
+  const extractedFromTheme = extractLeadingTurmaFromTema(rawTheme);
+  const displayTheme = toTitleCase(stripTurmaPrefixFromTema(rawTheme));
   const displayCurso = toUppercaseTitle((booking.curso || '').trim());
   const displayDisciplina = toTitleCase((booking.disciplina || '').trim());
-  const displayTurma = toUppercaseTitle((booking.turma || booking.periodo_academico || booking.periodo || '').trim());
+  const displayTurma = toUppercaseTitle(
+    (
+      (booking.turma || '').trim() ||
+      extractedFromTheme.turma ||
+      (booking.periodo_academico || '').trim() ||
+      (booking.periodo || '').trim()
+    ).trim()
+  );
   const [cronogramaMenuOpen, setCronogramaMenuOpen] = useState(false);
 
   // Cor fixa do laboratório pelo setor ou nome

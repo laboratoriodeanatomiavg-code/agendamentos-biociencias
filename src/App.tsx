@@ -63,6 +63,7 @@ import {
   getTodayISO,
 } from './utils/dateUtils';
 import { exportBookingsToPDF, exportCategoryOccupancyPDF } from './utils/pdfExport';
+import { extractLeadingTurmaFromTema, stripTurmaPrefixFromTema } from './utils/hybridScheduleParser';
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Administrador',
@@ -372,6 +373,8 @@ function LabSchedulerWorkspace() {
       labs.find((l) => categoryById.get(l.category_id)?.sector_id === crono.sector_id) ||
       labs[0];
 
+    const extractedFromLesson = extractLeadingTurmaFromTema(lesson.tema || '');
+    const cleanLessonTema = stripTurmaPrefixFromTema(lesson.tema || '') || lesson.tema || '';
     const synthetic: Booking = {
       id: '',
       data: lesson.data || selectedDate,
@@ -383,10 +386,10 @@ function LabSchedulerWorkspace() {
       disciplina: lesson.disciplina || crono.disciplina,
       professor: lesson.professor || crono.professor,
       curso: crono.curso,
-      turma: lesson.turma || crono.turma,
+      turma: (lesson.turma || '').trim() || extractedFromLesson.turma || crono.turma,
       periodo: crono.periodo,
-      aula: lesson.tema,
-      tema: lesson.tema,
+      aula: cleanLessonTema,
+      tema: cleanLessonTema,
       qtd_alunos: 0,
       status: 'agendada',
       status_presenca: 'pendente',
@@ -466,6 +469,9 @@ function LabSchedulerWorkspace() {
     const cat = categoryById.get(targetLab.category_id);
     const sectorId = cat?.sector_id || crono.sector_id;
 
+    const extractedFromLesson = extractLeadingTurmaFromTema(lesson.tema || '');
+    const cleanLessonTema = stripTurmaPrefixFromTema(lesson.tema || '') || lesson.tema || '';
+
     const saved = await saveBooking({
       data: lesson.data,
       shift: targetSlot.shift,
@@ -476,10 +482,10 @@ function LabSchedulerWorkspace() {
       disciplina: lesson.disciplina || crono.disciplina || '',
       professor: lesson.professor || crono.professor || '',
       curso: crono.curso || '',
-      turma: lesson.turma || crono.turma || '',
+      turma: (lesson.turma || '').trim() || extractedFromLesson.turma || crono.turma || '',
       periodo: targetSlot.rotulo,
-      aula: lesson.tema || '',
-      tema: lesson.tema || '',
+      aula: cleanLessonTema,
+      tema: cleanLessonTema,
       qtd_alunos: 0,
       status: 'agendada',
       status_presenca: 'pendente',
