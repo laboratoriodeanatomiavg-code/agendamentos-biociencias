@@ -47,11 +47,18 @@ import type {
   TimeSlot,
 } from '../types';
 import { formatBytes, formatDateShortPT } from '../utils/dateUtils';
+import {
+  detectPeriodPollution,
+  type HybridFileResult,
+  type HybridImportStats,
+} from '../utils/hybridScheduleParser';
 import { ConfirmDialog } from './ConfirmDialog';
 import { useToast } from './ToastProvider';
 import { SearchableSelect } from './SearchableSelect';
 
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.mjs`;
+
+type ImportReadMode = 'hybrid' | 'fast' | 'ai';
 
 interface CronogramasModalProps {
   open: boolean;
@@ -59,7 +66,7 @@ interface CronogramasModalProps {
   isAdmin?: boolean;
   actorName: string;
   initialCronogramaId?: string | null;
-  initialMode?: 'list' | 'selector' | 'fast' | 'ai';
+  initialMode?: 'list' | 'selector' | 'hybrid' | 'fast' | 'ai';
   sectors: Sector[];
   categories?: LabCategory[];
   labs: Lab[];
@@ -87,6 +94,7 @@ interface EditableImportRow {
   observacoes: string;
   source?: 'regex' | 'gemini' | 'manual';
   fileName?: string;
+  sourceKey?: string;
   conflictAction?: 'ignore' | 'replace' | 'waitlist';
 }
 
@@ -277,7 +285,7 @@ function parseScheduleWithRegex(rawText: string, sectorLabs: Lab[], timeSlots: T
     }
 
     let tema = blockText;
-    tema = tema.replace(new RegExp(`^\\s*${current.dateStr.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&')}\\s*`, 'i'), '');
+    tema = tema.replace(new RegExp(`^\\s*${current.dateStr.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*`, 'i'), '');
     tema = tema.replace(current.dateStr, '');
     tema = tema.replace(/^\s*(?:segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo)(?:-feira)?\s*/i, '');
 
@@ -364,16 +372,29 @@ export function CronogramasModal({
   const [mobileView, setMobileView] = useState<'list' | 'details' | 'form'>('list');
 
   // Estados do fluxo unificado de importação de cronogramas
-  const [importStep, setImportStep] = useState<'none' | 'selector' | 'input' | 'preview' | 'report'>('none');
-  const [importModeType, setImportModeType] = useState<'fast' | 'ai' | null>(null);
+  const [importStep, setImportStep] = useState<'none' | 'selector' | 'preview' | 'report'>('none');
+  const [importModeType, setImportModeType] = useState<ImportReadMode>('hybrid');
   const [importSectorId, setImportSectorId] = useState(sectors[0]?.id || 'anatomia');
   const [importTitulo, setImportTitulo] = useState('');
-  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importFiles, setImportFiles] = useState<File[]>([]);
   const [importPastedText, setImportPastedText] = useState('');
+  const [convertedWordPdfMap, setConvertedWordPdfMap] = useState<Record<string, File>>({});
   const [analyzing, setAnalyzing] = useState(false);
   const [batchProgress, setBatchProgress] = useState<{ current: number; total: number; fileName: string; statusText?: string } | null>(null);
+  const [hybridStats, setHybridStats] = useState<HybridImportStats | null>(null);
   const [aiErrorNotice, setAiErrorNotice] = useState<string | null>(null);
   const [rows, setRows] = useState<EditableImportRow[]>([]);
+  const [bulkScheduleEnabled, setBulkScheduleEnabled] = useState(true);
+  const [bulkConflictAction, setBulkConflictAction] = useState<'ignore' | 'replace' | 'waitlist'>('ignore');
+  const [bulkFill, setBulkFill] = useState({
+    professor: '',
+    lab_id: '',
+    time_slot_id: '',
+    curso: '',
+    disciplina: '',
+    turma: '',
+    tema: '',
+  });
   const [report, setReport] = useState<BatchReport | null>(null);
   const [savingBatch, setSavingBatch] = useState(false);
 
@@ -470,6 +491,11 @@ export function CronogramasModal({
       return cat?.sector_id === importSectorId;
     });
   }, [labs, categoryById, importSectorId]);
+
+  const effectiveSectorLabs = useMemo(
+    () => (sectorLabs.length > 0 ? sectorLabs : labs.filter((l) => l.ativo)),
+    [sectorLabs, labs]
+  );
 
   const handleConfirmDeleteSelected = async () => {
     if (!supabase || !isAdmin || selectedCronogramaIds.length === 0) return;
@@ -586,10 +612,29 @@ export function CronogramasModal({
       setIsEditing(false);
       setMobileView('list');
       setImportStep('none');
-      setImportModeType(null);
+      setImportModeType('hybrid');
+      setImportFiles([]);
+      setImportPastedText('');
+      setImportTitulo('');
+      setConvertedWordPdfMap({});
+      setHybridStats(null);
+      setAiErrorNotice(null);
+      setRows([]);
+      setReport(null);
+      setBulkScheduleEnabled(true);
+      setBulkConflictAction('ignore');
+      if (fileInputRef.current) fileInputRef.current.value = '';
 
-      if (initialMode === 'selector' || initialMode === 'fast' || initialMode === 'ai') {
+      if (
+        initialMode === 'selector' ||
+        initialMode === 'hybrid' ||
+        initialMode === 'fast' ||
+        initialMode === 'ai'
+      ) {
         setImportStep('selector');
+        setImportModeType(
+          initialMode === 'fast' || initialMode === 'ai' ? initialMode : 'hybrid'
+        );
         setMobileView('form');
       } else if (initialCronogramaId) {
         setSelectedId(initialCronogramaId);
@@ -779,122 +824,423 @@ export function CronogramasModal({
     return token;
   };
 
-  // Processar Leitura Rápida (sem IA)
-  const handleProcessFastRead = async () => {
-    if (!importFile && !importPastedText.trim()) {
+  const getFileSourceKey = (file: File) =>
+    `${file.name}:${file.size}:${file.lastModified}`;
+
+  const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+  const extractRawTextForFile = async (
+    file: File,
+    sourceKey: string,
+    wordPdfCache: Record<string, File>
+  ): Promise<string> => {
+    const lowerName = file.name.toLowerCase();
+    const isLegacyDoc =
+      (lowerName.endsWith('.doc') && !lowerName.endsWith('.docx')) ||
+      file.type === 'application/msword';
+
+    if (isLegacyDoc) {
+      const cachedPdf = wordPdfCache[sourceKey];
+      if (cachedPdf) {
+        return await extractTextFromFileClient(cachedPdf);
+      }
+      if (!supabase) {
+        throw new Error('Cliente Supabase não configurado para converter ficheiro .doc.');
+      }
+      const token = await getAccessToken();
+      const prepared = await ensurePdfForWordUpload(file, supabase, token);
+      wordPdfCache[sourceKey] = prepared.file;
+      return await extractTextFromFileClient(prepared.file);
+    }
+
+    return await extractTextFromFileClient(file);
+  };
+
+  const callGeminiParse = async (params: {
+    file?: File;
+    sourceKey: string;
+    pastedText?: string;
+    token: string;
+    sectorName: string;
+    wordPdfCache: Record<string, File>;
+  }): Promise<{ rows: EditableImportRow[]; metadata?: { titulo?: string } }> => {
+    const { file, sourceKey, pastedText, token, sectorName, wordPdfCache } = params;
+    let fileForParse = file;
+
+    if (file) {
+      const lowerName = file.name.toLowerCase();
+      const isLegacyDoc =
+        (lowerName.endsWith('.doc') && !lowerName.endsWith('.docx')) ||
+        file.type === 'application/msword';
+
+      if (isLegacyDoc) {
+        if (wordPdfCache[sourceKey]) {
+          fileForParse = wordPdfCache[sourceKey];
+        } else if (supabase) {
+          const prepared = await ensurePdfForWordUpload(file, supabase, token);
+          wordPdfCache[sourceKey] = prepared.file;
+          fileForParse = prepared.file;
+        }
+      }
+    }
+
+    let fileBase64: string | undefined;
+    if (fileForParse) {
+      fileBase64 = await readFileAsBase64(fileForParse);
+    }
+
+    const payloadBody = JSON.stringify({
+      fileName: fileForParse?.name || file?.name || 'Texto Colado',
+      mimeType: fileForParse?.type || file?.type,
+      fileBase64,
+      pastedText: pastedText?.trim() || undefined,
+      sectorName,
+      availableLabs: effectiveSectorLabs.map((l) => l.nome),
+      availableTimeSlots: timeSlots.map((t) => `${t.shift} ${t.rotulo}`),
+    });
+
+    const res = await fetch('/api/parse-schedule', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      },
+      body: payloadBody,
+    });
+
+    const data = await res.json();
+    if (!res.ok || !data.aulas || data.aulas.length === 0) {
+      throw new Error(data.error || 'A IA não retornou aulas válidas.');
+    }
+
+    const mapped: EditableImportRow[] = data.aulas.map((a: any, idx: number) => ({
+      localId: `ai-${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${idx}`,
+      data: normalizeDateToISO(a.data),
+      time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
+      lab_id: matchLab(a.laboratorio, effectiveSectorLabs),
+      disciplina: a.disciplina || '',
+      curso: a.curso || '',
+      turma: a.turma || '',
+      professor: a.professor || '',
+      tema: a.tema || '',
+      materiaisText: (a.materiais || []).join(', '),
+      observacoes: 'Extraído e refinado via IA Gemini',
+      source: 'gemini' as const,
+      fileName: file?.name || 'Texto Colado',
+      sourceKey,
+    }));
+
+    return { rows: mapped, metadata: data.metadata };
+  };
+
+  // Processar importação unificada (Híbrida [Recomendado], Rápida [Sem IA], ou IA [Gemini])
+  const handleProcessImport = async () => {
+    const hasFiles = importFiles.length > 0;
+    const hasPasted = Boolean(importPastedText.trim());
+    if (!hasFiles && !hasPasted) {
       showToast('warning', 'Envie um arquivo ou cole o texto', 'Nenhum conteúdo informado.');
       return;
     }
 
+    type ImportSourceItem =
+      | { kind: 'file'; file: File; fileName: string; sourceKey: string }
+      | { kind: 'text'; pastedText: string; fileName: string; sourceKey: string };
+
+    const itemsToProcess: ImportSourceItem[] = [
+      ...importFiles.map((file) => ({
+        kind: 'file' as const,
+        file,
+        fileName: file.name,
+        sourceKey: getFileSourceKey(file),
+      })),
+      ...(hasPasted
+        ? [
+            {
+              kind: 'text' as const,
+              pastedText: importPastedText.trim(),
+              fileName: 'Texto Colado',
+              sourceKey: 'pasted-text',
+            },
+          ]
+        : []),
+    ];
+
     setAnalyzing(true);
     setAiErrorNotice(null);
+    setHybridStats(null);
+    const wordPdfCache: Record<string, File> = { ...convertedWordPdfMap };
+    const allRows: EditableImportRow[] = [];
+    const fileResults: HybridFileResult[] = [];
+    const warnings: string[] = [];
+    let geminiCallsMade = 0;
+    let cachedToken: string | null = null;
+    const sectorName = sectors.find((s) => s.id === importSectorId)?.nome || importSectorId;
+    let suggestedTitulo = importTitulo.trim();
+
     try {
-      let rawText = importPastedText;
-      if (importFile) {
-        rawText = await extractTextFromFileClient(importFile);
+      for (let idx = 0; idx < itemsToProcess.length; idx++) {
+        const item = itemsToProcess[idx];
+        setBatchProgress({
+          current: idx + 1,
+          total: itemsToProcess.length,
+          fileName: item.fileName,
+          statusText:
+            importModeType === 'ai'
+              ? 'Preparando leitura com IA Gemini...'
+              : 'Extraindo texto do cronograma...',
+        });
+
+        if (importModeType === 'fast') {
+          const rawText =
+            item.kind === 'file'
+              ? await extractRawTextForFile(item.file, item.sourceKey, wordPdfCache)
+              : item.pastedText;
+          const regexRows = parseScheduleWithRegex(rawText, effectiveSectorLabs, timeSlots).map(
+            (r, rIdx) => ({
+              ...r,
+              localId: `fast-${Date.now()}-${idx}-${rIdx}`,
+              source: 'regex' as const,
+              fileName: item.fileName,
+              sourceKey: item.sourceKey,
+              observacoes: 'Extraído por Leitura Rápida (100% sem IA)',
+            })
+          );
+          allRows.push(...regexRows);
+          fileResults.push({
+            fileName: item.fileName,
+            method: 'regex',
+            reason:
+              regexRows.length > 0
+                ? 'Leitura Rápida via Regex (sem uso de IA)'
+                : 'Nenhuma aula detectada pelo Regex',
+            lessonsCount: regexRows.length,
+          });
+          continue;
+        }
+
+        if (importModeType === 'ai') {
+          if (geminiCallsMade > 0) {
+            setBatchProgress({
+              current: idx + 1,
+              total: itemsToProcess.length,
+              fileName: item.fileName,
+              statusText: 'Pausa de 3s entre chamadas ao Gemini para preservar cota...',
+            });
+            await sleep(3000);
+          }
+
+          setBatchProgress({
+            current: idx + 1,
+            total: itemsToProcess.length,
+            fileName: item.fileName,
+            statusText: 'Extraindo aulas com IA Gemini...',
+          });
+
+          if (!cachedToken) cachedToken = await getAccessToken();
+          try {
+            const aiResult = await callGeminiParse({
+              file: item.kind === 'file' ? item.file : undefined,
+              sourceKey: item.sourceKey,
+              pastedText: item.kind === 'text' ? item.pastedText : undefined,
+              token: cachedToken,
+              sectorName,
+              wordPdfCache,
+            });
+            geminiCallsMade += 1;
+            allRows.push(...aiResult.rows);
+            if (!suggestedTitulo && itemsToProcess.length === 1 && aiResult.metadata?.titulo) {
+              suggestedTitulo = aiResult.metadata.titulo;
+            }
+            fileResults.push({
+              fileName: item.fileName,
+              method: 'gemini',
+              reason: 'Leitura direta com IA Gemini',
+              lessonsCount: aiResult.rows.length,
+            });
+          } catch (aiErr) {
+            const msg = aiErr instanceof Error ? aiErr.message : String(aiErr);
+            warnings.push(`${item.fileName}: ${msg}`);
+            if (itemsToProcess.length === 1) {
+              throw aiErr;
+            }
+          }
+          continue;
+        }
+
+        // Modo Híbrido (Recomendado): Regex primeiro, Gemini apenas se misturar período com tema (ou não encontrar aulas)
+        let rawText = '';
+        let regexRows: EditableImportRow[] = [];
+        try {
+          rawText =
+            item.kind === 'file'
+              ? await extractRawTextForFile(item.file, item.sourceKey, wordPdfCache)
+              : item.pastedText;
+          regexRows = parseScheduleWithRegex(rawText, effectiveSectorLabs, timeSlots).map(
+            (r, rIdx) => ({
+              ...r,
+              localId: `hybrid-regex-${Date.now()}-${idx}-${rIdx}`,
+              source: 'regex' as const,
+              fileName: item.fileName,
+              sourceKey: item.sourceKey,
+              observacoes: 'Extraído por Leitura Híbrida (Regex sem uso de IA)',
+            })
+          );
+        } catch (extractErr) {
+          console.warn(`[Leitura Híbrida] Falha na extração local de ${item.fileName}:`, extractErr);
+        }
+
+        const pollutedTermsSet = new Set<string>();
+        for (const r of regexRows) {
+          const check = detectPeriodPollution(r.tema);
+          if (check.polluted) {
+            check.terms.forEach((t) => pollutedTermsSet.add(t));
+          }
+        }
+
+        const needsGemini = regexRows.length === 0 || pollutedTermsSet.size > 0;
+
+        if (!needsGemini) {
+          allRows.push(...regexRows);
+          fileResults.push({
+            fileName: item.fileName,
+            method: 'regex',
+            reason: 'Tema limpo pelo Regex (cota da IA economizada)',
+            lessonsCount: regexRows.length,
+          });
+        } else {
+          const fallbackReason =
+            regexRows.length === 0
+              ? 'Regex não identificou aulas — acionado Gemini'
+              : `Regex misturou período com tema (${Array.from(pollutedTermsSet).join(', ')}) — refinado com Gemini`;
+
+          if (geminiCallsMade > 0) {
+            setBatchProgress({
+              current: idx + 1,
+              total: itemsToProcess.length,
+              fileName: item.fileName,
+              statusText: 'Pausa de 3s entre chamadas ao Gemini...',
+            });
+            await sleep(3000);
+          }
+
+          setBatchProgress({
+            current: idx + 1,
+            total: itemsToProcess.length,
+            fileName: item.fileName,
+            statusText:
+              regexRows.length === 0
+                ? 'Acionando Gemini (Regex sem resultados)...'
+                : 'Mistura período/tema detectada — acionando Gemini...',
+          });
+
+          try {
+            if (!cachedToken) cachedToken = await getAccessToken();
+            const aiResult = await callGeminiParse({
+              file: item.kind === 'file' ? item.file : undefined,
+              sourceKey: item.sourceKey,
+              pastedText: item.kind === 'text' ? item.pastedText : undefined,
+              token: cachedToken,
+              sectorName,
+              wordPdfCache,
+            });
+            geminiCallsMade += 1;
+            allRows.push(...aiResult.rows);
+            if (!suggestedTitulo && itemsToProcess.length === 1 && aiResult.metadata?.titulo) {
+              suggestedTitulo = aiResult.metadata.titulo;
+            }
+            fileResults.push({
+              fileName: item.fileName,
+              method: 'gemini',
+              reason: fallbackReason,
+              lessonsCount: aiResult.rows.length,
+              pollutedTerms: Array.from(pollutedTermsSet),
+            });
+          } catch (aiErr) {
+            const msg = aiErr instanceof Error ? aiErr.message : String(aiErr);
+            if (regexRows.length > 0) {
+              warnings.push(
+                `${item.fileName}: Gemini indisponível (${msg}); mantidas ${regexRows.length} aula(s) do Regex para revisão manual.`
+              );
+              allRows.push(...regexRows);
+              fileResults.push({
+                fileName: item.fileName,
+                method: 'regex',
+                reason: `Fallback para Regex após erro na IA (${msg})`,
+                lessonsCount: regexRows.length,
+                pollutedTerms: Array.from(pollutedTermsSet),
+              });
+            } else {
+              warnings.push(`${item.fileName}: ${msg}`);
+              if (itemsToProcess.length === 1) {
+                throw aiErr;
+              }
+            }
+          }
+        }
       }
 
-      const parsed = parseScheduleWithRegex(rawText, sectorLabs, timeSlots);
-      if (parsed.length === 0) {
-        showToast('warning', 'Nenhuma aula detectada', 'Não foi possível extrair aulas com a Leitura Rápida. Tente o modo com IA.');
-        setAnalyzing(false);
+      setConvertedWordPdfMap(wordPdfCache);
+
+      const stats: HybridImportStats = {
+        totalFiles: fileResults.length,
+        regexCount: fileResults.filter((f) => f.method === 'regex').length,
+        aiCount: fileResults.filter((f) => f.method === 'gemini').length,
+        files: fileResults,
+      };
+      setHybridStats(stats);
+
+      if (warnings.length > 0) {
+        setAiErrorNotice(warnings.join(' | '));
+      }
+
+      if (allRows.length === 0) {
+        showToast(
+          'warning',
+          'Nenhuma aula detectada',
+          importModeType === 'fast'
+            ? 'Não foi possível extrair aulas com a Leitura Rápida. Tente a Leitura Híbrida ou com IA.'
+            : 'Nenhuma aula foi encontrada nos arquivos enviados.'
+        );
         return;
       }
 
-      const tagged: EditableImportRow[] = parsed.map((r, idx) => ({
-        ...r,
-        localId: `fast-${Date.now()}-${idx}`,
-        source: 'regex' as const,
-        fileName: importFile?.name || 'Texto Colado',
-      }));
-
-      setRows(tagged);
-      if (!importTitulo.trim() && importFile) {
-        setImportTitulo(importFile.name.replace(/\.[^.]+$/, ''));
-      }
-      setImportStep('preview');
-      showToast('success', `${tagged.length} aulas extraídas por Leitura Rápida.`);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro na leitura rápida.';
-      showToast('error', 'Erro na Leitura Rápida', msg);
-    } finally {
-      setAnalyzing(false);
-    }
-  };
-
-  // Processar Leitura com IA (Gemini)
-  const handleProcessAiRead = async () => {
-    if (!importFile && !importPastedText.trim()) {
-      showToast('warning', 'Envie um arquivo ou cole o texto', 'Nenhum conteúdo informado.');
-      return;
-    }
-
-    setAnalyzing(true);
-    setAiErrorNotice(null);
-    try {
-      const token = await getAccessToken();
-      const sectorName = sectors.find((s) => s.id === importSectorId)?.nome || importSectorId;
-
-      let fileBase64: string | undefined;
-      if (importFile) {
-        fileBase64 = await readFileAsBase64(importFile);
-      }
-
-      const payloadBody = JSON.stringify({
-        fileName: importFile?.name || 'Texto Colado',
-        mimeType: importFile?.type,
-        fileBase64,
-        pastedText: importPastedText.trim() || undefined,
-        sectorName,
-        availableLabs: sectorLabs.map((l) => l.nome),
-        availableTimeSlots: timeSlots.map((t) => `${t.shift} ${t.rotulo}`),
+      setRows(allRows);
+      setBulkFill({
+        professor: allRows.find((r) => r.professor)?.professor || '',
+        lab_id: allRows.find((r) => r.lab_id)?.lab_id || effectiveSectorLabs[0]?.id || labs[0]?.id || '',
+        time_slot_id: allRows.find((r) => r.time_slot_id)?.time_slot_id || timeSlots[0]?.id || '',
+        curso: allRows.find((r) => r.curso)?.curso || '',
+        disciplina: allRows.find((r) => r.disciplina)?.disciplina || '',
+        turma: allRows.find((r) => r.turma)?.turma || '',
+        tema: allRows.find((r) => r.tema)?.tema || '',
       });
 
-      const res = await fetch('/api/parse-schedule', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
-        body: payloadBody,
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.aulas || data.aulas.length === 0) {
-        throw new Error(data.error || 'A IA não retornou aulas válidas.');
+      if (!suggestedTitulo && importFiles.length === 1) {
+        suggestedTitulo = importFiles[0].name.replace(/\.[^.]+$/, '');
       }
-
-      const mapped: EditableImportRow[] = data.aulas.map((a: any, idx: number) => ({
-        localId: `ai-${Date.now()}-${idx}`,
-        data: normalizeDateToISO(a.data),
-        time_slot_id: matchTimeSlot(a.turno, a.horario, timeSlots),
-        lab_id: matchLab(a.laboratorio, sectorLabs),
-        disciplina: a.disciplina || '',
-        curso: a.curso || '',
-        turma: a.turma || '',
-        professor: a.professor || '',
-        tema: a.tema || '',
-        materiaisText: (a.materiais || []).join(', '),
-        observacoes: 'Extraído e refinado via IA Gemini',
-        source: 'gemini' as const,
-        fileName: importFile?.name || 'Texto Colado',
-      }));
-
-      setRows(mapped);
-      if (!importTitulo.trim() && data.metadata?.titulo) {
-        setImportTitulo(data.metadata.titulo);
-      } else if (!importTitulo.trim() && importFile) {
-        setImportTitulo(importFile.name.replace(/\.[^.]+$/, ''));
+      if (suggestedTitulo) {
+        setImportTitulo(suggestedTitulo);
       }
 
       setImportStep('preview');
-      showToast('success', `${mapped.length} aulas extraídas com IA Gemini!`);
+      if (importModeType === 'hybrid') {
+        showToast(
+          'success',
+          `${allRows.length} aula(s) extraída(s) (Leitura Híbrida)`,
+          `${stats.regexCount} arquivo(s) via Regex · ${stats.aiCount} via IA Gemini.`
+        );
+      } else if (importModeType === 'fast') {
+        showToast('success', `${allRows.length} aula(s) extraída(s) por Leitura Rápida (sem IA).`);
+      } else {
+        showToast('success', `${allRows.length} aula(s) extraída(s) com IA Gemini!`);
+      }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Erro na leitura com IA.';
+      const msg = err instanceof Error ? err.message : 'Erro ao processar cronograma.';
       setAiErrorNotice(msg);
-      showToast('error', 'Erro na Leitura com IA', msg);
+      showToast('error', 'Erro na leitura do cronograma', msg);
     } finally {
       setAnalyzing(false);
+      setBatchProgress(null);
     }
   };
 
@@ -902,99 +1248,203 @@ export function CronogramasModal({
     setRows((prev) => prev.map((r) => (r.localId === localId ? { ...r, ...patch } : r)));
   };
 
-  // Confirmar e Importar Lote (com conversão de Word para PDF se necessário via ensurePdfForWordUpload)
+  const applyBulkField = (
+    field: 'professor' | 'lab_id' | 'time_slot_id' | 'curso' | 'disciplina' | 'turma' | 'tema',
+    value: string,
+    label: string
+  ) => {
+    setRows((prev) => prev.map((r) => ({ ...r, [field]: value })));
+    showToast('success', `"${label}" preenchido em todas as ${rows.length} aula(s).`);
+  };
+
+  const handleAddBlankImportRow = () => {
+    const newRow: EditableImportRow = {
+      localId: `manual-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      data: rows[rows.length - 1]?.data || '',
+      time_slot_id: bulkFill.time_slot_id || timeSlots[0]?.id || '',
+      lab_id: bulkFill.lab_id || effectiveSectorLabs[0]?.id || labs[0]?.id || '',
+      disciplina: bulkFill.disciplina || rows[0]?.disciplina || '',
+      curso: bulkFill.curso || rows[0]?.curso || '',
+      turma: bulkFill.turma || rows[0]?.turma || '',
+      professor: bulkFill.professor || rows[0]?.professor || '',
+      tema: '',
+      materiaisText: '',
+      observacoes: '',
+      source: 'manual',
+      fileName: importFiles[0]?.name || 'Manual',
+      sourceKey: importFiles[0] ? getFileSourceKey(importFiles[0]) : 'pasted-text',
+    };
+    setRows((prev) => [...prev, newRow]);
+  };
+
+  // Confirmar e Importar Lote (com conversão de Word para PDF via api/convert-docx em todos os 3 modos)
   const handleConfirmBatchImport = async () => {
     if (!supabase || rows.length === 0) return;
 
     setSavingBatch(true);
-    let uploadedPath: string | null = null;
-    let uploadName: string | null = importFile?.name || null;
-    let uploadType: string | null = importFile?.type || null;
-    let uploadSize: number | null = importFile?.size || null;
-    let convertedFromWord = false;
+    const uploadedPaths: string[] = [];
 
     try {
-      if (importFile) {
-        const prepared = await ensurePdfForWordUpload(importFile, supabase);
-        const fileToUpload = prepared.file;
-        convertedFromWord = prepared.convertedFromWord;
+      const token = await getAccessToken();
 
-        const safeName = fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, '_');
-        uploadedPath = `${importSectorId}/${Date.now()}_${safeName}`;
-        const contentType =
-          fileToUpload.type ||
-          (fileToUpload.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
+      // Agrupar linhas por arquivo de origem para salvar cada arquivo convertido (Word -> PDF) no Storage
+      const fileByKey = new Map<string, File>();
+      for (const f of importFiles) {
+        fileByKey.set(getFileSourceKey(f), f);
+      }
 
-        const { error: uploadErr } = await supabase.storage
-          .from('cronogramas')
-          .upload(uploadedPath, fileToUpload, {
-            contentType,
-            upsert: false,
+      const groupsMap = new Map<string, { file?: File; label: string; rows: EditableImportRow[] }>();
+      for (const row of rows) {
+        const key = row.sourceKey || (importFiles[0] ? getFileSourceKey(importFiles[0]) : 'pasted-text');
+        const existing = groupsMap.get(key);
+        if (existing) {
+          existing.rows.push(row);
+        } else {
+          groupsMap.set(key, {
+            file: fileByKey.get(key),
+            label: row.fileName || fileByKey.get(key)?.name || 'Texto Colado',
+            rows: [row],
           });
-        if (uploadErr) throw new Error(`Falha no upload: ${uploadErr.message}`);
-
-        uploadName = fileToUpload.name;
-        uploadType = contentType;
-        uploadSize = fileToUpload.size;
-      }
-
-      const payload = {
-        titulo: importTitulo.trim() || uploadName || `Cronograma ${new Date().toLocaleDateString('pt-BR')}`,
-        sector_id: importSectorId,
-        disciplina: rows.find((r) => r.disciplina)?.disciplina || '',
-        curso: rows.find((r) => r.curso)?.curso || '',
-        professor: rows.find((r) => r.professor)?.professor || '',
-        turma: rows.find((r) => r.turma)?.turma || '',
-        arquivo_path: uploadedPath,
-        arquivo_nome: uploadName,
-        arquivo_tipo: uploadType,
-        arquivo_tamanho: uploadSize,
-        create_cronograma: true,
-        create_bookings: true,
-        items: rows.map((r, idx) => ({
-          ordem: idx + 1,
-          data: r.data,
-          time_slot_id: r.time_slot_id,
-          lab_id: r.lab_id,
-          disciplina: r.disciplina,
-          curso: r.curso,
-          turma: r.turma,
-          professor: r.professor,
-          tema: r.tema,
-          aula: r.tema,
-          materiais: r.materiaisText
-            .split(/[,;\n]/)
-            .map((m) => m.trim())
-            .filter(Boolean),
-          observacoes: r.observacoes,
-          status: 'agendada',
-          conflict_action: r.conflictAction || 'ignore',
-        })),
-      };
-
-      const { data, error } = await supabase.rpc('import_schedule_batch', {
-        p_payload: payload,
-      });
-
-      if (error) {
-        if (uploadedPath) {
-          await supabase.storage.from('cronogramas').remove([uploadedPath]);
         }
-        throw new Error(error.message);
       }
 
-      const result = data as BatchReport;
-      setReport(result);
+      const groups = Array.from(groupsMap.entries());
+      const aggregated: BatchReport = {
+        inserted_count: 0,
+        conflicted_count: 0,
+        ignored_count: 0,
+        inserted_items: [],
+        conflicted_items: [],
+        ignored_items: [],
+      };
+      let anyConvertedFromWord = false;
+
+      for (let gIdx = 0; gIdx < groups.length; gIdx++) {
+        const [sourceKey, group] = groups[gIdx];
+        let uploadedPath: string | null = null;
+        let uploadName: string | null = group.file?.name || null;
+        let uploadType: string | null = group.file?.type || null;
+        let uploadSize: number | null = group.file?.size || null;
+
+        if (group.file) {
+          const cachedPdf = convertedWordPdfMap[sourceKey];
+          let fileToUpload: File;
+          if (cachedPdf) {
+            fileToUpload = cachedPdf;
+            anyConvertedFromWord = true;
+          } else {
+            const prepared = await ensurePdfForWordUpload(group.file, supabase, token);
+            fileToUpload = prepared.file;
+            if (prepared.convertedFromWord) anyConvertedFromWord = true;
+          }
+
+          const safeName = fileToUpload.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+          uploadedPath = `${importSectorId}/${Date.now()}_${gIdx}_${safeName}`;
+          const contentType =
+            fileToUpload.type ||
+            (fileToUpload.name.toLowerCase().endsWith('.pdf')
+              ? 'application/pdf'
+              : 'application/octet-stream');
+
+          const { error: uploadErr } = await supabase.storage
+            .from('cronogramas')
+            .upload(uploadedPath, fileToUpload, {
+              contentType,
+              upsert: false,
+            });
+          if (uploadErr) throw new Error(`Falha no upload (${group.label}): ${uploadErr.message}`);
+
+          uploadedPaths.push(uploadedPath);
+          uploadName = fileToUpload.name;
+          uploadType = contentType;
+          uploadSize = fileToUpload.size;
+        }
+
+        const fallbackFileTitle = group.file
+          ? group.file.name.replace(/\.[^.]+$/, '')
+          : `Cronograma ${new Date().toLocaleDateString('pt-BR')}`;
+        const resolvedTitulo =
+          groups.length === 1
+            ? importTitulo.trim() || uploadName || fallbackFileTitle
+            : importTitulo.trim()
+              ? `${importTitulo.trim()} — ${fallbackFileTitle}`
+              : fallbackFileTitle;
+
+        const payload = {
+          titulo: resolvedTitulo,
+          sector_id: importSectorId,
+          disciplina: group.rows.find((r) => r.disciplina)?.disciplina || '',
+          curso: group.rows.find((r) => r.curso)?.curso || '',
+          professor: group.rows.find((r) => r.professor)?.professor || '',
+          turma: group.rows.find((r) => r.turma)?.turma || '',
+          arquivo_path: uploadedPath,
+          arquivo_nome: uploadName,
+          arquivo_tipo: uploadType,
+          arquivo_tamanho: uploadSize,
+          create_cronograma: true,
+          create_bookings: bulkScheduleEnabled,
+          items: group.rows.map((r, idx) => ({
+            ordem: idx + 1,
+            data: r.data,
+            time_slot_id: r.time_slot_id,
+            lab_id: r.lab_id,
+            disciplina: r.disciplina,
+            curso: r.curso,
+            turma: r.turma,
+            professor: r.professor,
+            tema: r.tema,
+            aula: r.tema,
+            materiais: r.materiaisText
+              .split(/[,;\n]/)
+              .map((m) => m.trim())
+              .filter(Boolean),
+            observacoes: r.observacoes,
+            status: 'agendada',
+            conflict_action: r.conflictAction || bulkConflictAction,
+          })),
+        };
+
+        const { data, error } = await supabase.rpc('import_schedule_batch', {
+          p_payload: payload,
+        });
+
+        if (error) {
+          throw new Error(error.message);
+        }
+
+        const res = data as BatchReport;
+        aggregated.inserted_count += res.inserted_count || 0;
+        aggregated.conflicted_count += res.conflicted_count || 0;
+        aggregated.ignored_count += res.ignored_count || 0;
+        if (Array.isArray(res.inserted_items)) {
+          aggregated.inserted_items!.push(...res.inserted_items);
+        }
+        if (Array.isArray(res.conflicted_items)) {
+          aggregated.conflicted_items!.push(...res.conflicted_items);
+        }
+        if (Array.isArray(res.ignored_items)) {
+          aggregated.ignored_items!.push(...res.ignored_items);
+        }
+      }
+
+      setReport(aggregated);
       setImportStep('report');
       await onRefreshAll();
       showToast(
         'success',
         'Importação concluída com sucesso!',
-        convertedFromWord
-          ? `${result.inserted_count} aula(s) agendada(s) e documento Word convertido para PDF.`
-          : `${result.inserted_count} aula(s) agendada(s) no Banco de Cronogramas.`
+        anyConvertedFromWord
+          ? `${aggregated.inserted_count} aula(s) agendada(s) e documento Word convertido para PDF.`
+          : bulkScheduleEnabled
+            ? `${aggregated.inserted_count} aula(s) agendada(s) no Banco de Cronogramas.`
+            : 'Cronograma salvo no Banco de Cronogramas.'
       );
     } catch (err) {
+      if (uploadedPaths.length > 0 && supabase) {
+        try {
+          await supabase.storage.from('cronogramas').remove(uploadedPaths);
+        } catch {}
+      }
       showToast('error', 'Erro ao gravar importação', err instanceof Error ? err.message : '');
     } finally {
       setSavingBatch(false);
@@ -1423,6 +1873,9 @@ export function CronogramasModal({
                     setImportStep('none');
                     setMobileView(selectedId ? 'details' : 'list');
                   } else {
+                    setIsEditing(false);
+                    setImportModeType('hybrid');
+                    setAiErrorNotice(null);
                     setImportStep('selector');
                     setMobileView('form');
                   }
@@ -1593,84 +2046,131 @@ export function CronogramasModal({
               mobileView !== 'list' ? 'block' : 'hidden md:block'
             }`}
           >
-            {importStep === 'selector' && (
-              <div className="space-y-6 max-w-2xl mx-auto py-6">
-                <div className="text-center">
-                  <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-[#003B6D] mb-3">
-                    <FileUp className="h-6 w-6" />
-                  </div>
-                  <h3 className="text-lg font-bold text-slate-900">Selecione o Método de Importação</h3>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Escolha como deseja processar e extrair as aulas do seu cronograma para a grade.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setImportModeType('fast');
-                      setImportStep('input');
-                    }}
-                    className="flex flex-col items-start rounded-xl border-2 border-slate-200 bg-white p-5 text-left hover:border-[#003B6D] hover:bg-blue-50/20 transition-all cursor-pointer shadow-xs group"
-                  >
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 mb-3 group-hover:scale-105 transition-transform">
-                      <Zap className="h-5 w-5" />
-                    </div>
-                    <h4 className="text-sm font-bold text-slate-900 group-hover:text-[#003B6D]">
-                      Leitura Rápida (sem IA)
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                      Extração instantânea via Regex. Ideal para cronogramas padronizados UNINOVE sem gastar cota.
-                    </p>
-                    <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-[#003B6D]">
-                      Selecionar Leitura Rápida →
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setImportModeType('ai');
-                      setImportStep('input');
-                    }}
-                    className="flex flex-col items-start rounded-xl border-2 border-slate-200 bg-white p-5 text-left hover:border-amber-500 hover:bg-amber-50/20 transition-all cursor-pointer shadow-xs group"
-                  >
-                    <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50 text-amber-600 mb-3 group-hover:scale-105 transition-transform">
-                      <Sparkles className="h-5 w-5" />
-                    </div>
-                    <h4 className="text-sm font-bold text-slate-900 group-hover:text-amber-700">
-                      Leitura com IA (Gemini)
-                    </h4>
-                    <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                      Extração avançada inteligente via Inteligência Artificial Gemini para formatos complejos ou variados.
-                    </p>
-                    <span className="mt-4 inline-flex items-center gap-1 text-xs font-semibold text-amber-700">
-                      Selecionar Leitura com IA →
-                    </span>
-                  </button>
-                </div>
+            {mobileView !== 'list' && (
+              <div className="mb-3 md:hidden">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setImportStep('none');
+                    setIsEditing(false);
+                    setMobileView('list');
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Voltar à lista
+                </button>
               </div>
             )}
 
-            {importStep === 'input' && (
-              <div className="space-y-5 max-w-3xl mx-auto py-2">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-200">
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setImportStep('selector')}
-                      className="text-xs font-semibold text-blue-700 hover:underline cursor-pointer"
-                    >
-                      ← Voltar à seleção
-                    </button>
-                    <span className="text-slate-300">|</span>
-                    <span className="text-xs font-bold text-slate-800">
-                      {importModeType === 'fast' ? '⚡ Leitura Rápida (sem IA)' : '✨ Leitura com IA (Gemini)'}
-                    </span>
+            {importStep === 'selector' && (
+              <div className="space-y-5 max-w-4xl mx-auto py-2">
+                <div className="flex items-start gap-3 pb-3 border-b border-slate-200">
+                  <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-[#003B6D]">
+                    <FileUp className="h-5 w-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-base font-bold text-slate-900">
+                      Importar Cronograma — Selecione o Método de Leitura
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Escolha como extrair as aulas (Word .doc/.docx são convertidos automaticamente para PDF).
+                    </p>
                   </div>
                 </div>
 
+                {/* Seletor com 3 opções, sendo a Leitura Híbrida a primeira e pré-selecionada */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                  {/* 1. Leitura Híbrida (Recomendado) — pré-selecionada */}
+                  <button
+                    type="button"
+                    onClick={() => setImportModeType('hybrid')}
+                    aria-pressed={importModeType === 'hybrid'}
+                    className={`flex flex-col items-start rounded-xl border-2 p-4 text-left transition-all cursor-pointer ${
+                      importModeType === 'hybrid'
+                        ? 'border-[#003B6D] bg-blue-50/40 ring-2 ring-[#003B6D]/20 shadow-sm'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2 mb-2.5">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#003B6D] text-white">
+                        <Layers className="h-4 w-4" />
+                      </div>
+                      <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                        {importModeType === 'hybrid' && <CheckCircle2 className="h-3 w-3" />}
+                        Recomendado
+                      </span>
+                    </div>
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900">
+                      Leitura Híbrida (Recomendado)
+                    </h4>
+                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                      Regex primeiro, aciona o Gemini apenas se o Regex misturar período com tema (economiza cota da IA).
+                    </p>
+                  </button>
+
+                  {/* 2. Leitura Rápida (100% sem IA) */}
+                  <button
+                    type="button"
+                    onClick={() => setImportModeType('fast')}
+                    aria-pressed={importModeType === 'fast'}
+                    className={`flex flex-col items-start rounded-xl border-2 p-4 text-left transition-all cursor-pointer ${
+                      importModeType === 'fast'
+                        ? 'border-emerald-600 bg-emerald-50/40 ring-2 ring-emerald-500/20 shadow-sm'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2 mb-2.5">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+                        <Zap className="h-4 w-4" />
+                      </div>
+                      {importModeType === 'fast' && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Selecionado
+                        </span>
+                      )}
+                    </div>
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900">
+                      Leitura Rápida (100% sem IA)
+                    </h4>
+                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                      Usa apenas Regex, sem chamar o Gemini.
+                    </p>
+                  </button>
+
+                  {/* 3. Leitura com IA (Gemini) */}
+                  <button
+                    type="button"
+                    onClick={() => setImportModeType('ai')}
+                    aria-pressed={importModeType === 'ai'}
+                    className={`flex flex-col items-start rounded-xl border-2 p-4 text-left transition-all cursor-pointer ${
+                      importModeType === 'ai'
+                        ? 'border-amber-600 bg-amber-50/40 ring-2 ring-amber-500/20 shadow-sm'
+                        : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60'
+                    }`}
+                  >
+                    <div className="flex w-full items-center justify-between gap-2 mb-2.5">
+                      <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+                        <Sparkles className="h-4 w-4" />
+                      </div>
+                      {importModeType === 'ai' && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                          <CheckCircle2 className="h-3 w-3" />
+                          Selecionado
+                        </span>
+                      )}
+                    </div>
+                    <h4 className="text-xs sm:text-sm font-bold text-slate-900">
+                      Leitura com IA (Gemini)
+                    </h4>
+                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                      Usa o Gemini para extrair as aulas.
+                    </p>
+                  </button>
+                </div>
+
+                {/* Campos de setor, título e envio de arquivos */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-semibold text-slate-700">Setor de destino *</label>
@@ -1697,38 +2197,103 @@ export function CronogramasModal({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4">
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Enviar arquivo (PDF, .docx, .xlsx, .csv, .txt — máx. 10 MB)
-                  </label>
+                <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="block text-xs font-semibold text-slate-700">
+                      Enviar arquivo(s) (PDF, .doc, .docx, .xlsx, .xls, .csv, .txt — máx. 10 MB cada)
+                    </label>
+                    {importFiles.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setImportFiles([]);
+                          if (fileInputRef.current) fileInputRef.current.value = '';
+                        }}
+                        className="text-[11px] font-semibold text-rose-600 hover:underline cursor-pointer"
+                      >
+                        Limpar seleção ({importFiles.length})
+                      </button>
+                    )}
+                  </div>
                   <input
+                    ref={fileInputRef}
                     type="file"
+                    multiple
                     accept=".pdf,.doc,.docx,.xls,.xlsx,.csv,.txt"
                     onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (!f) return;
-                      if (f.size > MAX_UPLOAD_BYTES) {
-                        showToast('error', 'Arquivo muito grande', 'O tamanho máximo é 10 MB.');
-                        return;
+                      const picked: File[] = e.target.files ? Array.from(e.target.files) : [];
+                      if (picked.length === 0) return;
+                      const valid: File[] = [];
+                      for (const f of picked) {
+                        if (f.size > MAX_UPLOAD_BYTES) {
+                          showToast('error', `Arquivo muito grande: ${f.name}`, 'O tamanho máximo por arquivo é 10 MB.');
+                        } else {
+                          valid.push(f);
+                        }
                       }
-                      setImportFile(f);
-                      if (!importTitulo.trim()) {
-                        setImportTitulo(f.name.replace(/\.[^.]+$/, ''));
+                      if (valid.length === 0) return;
+                      setImportFiles((prev) => {
+                        const existingKeys = new Set(prev.map(getFileSourceKey));
+                        const merged = [...prev];
+                        for (const f of valid) {
+                          if (!existingKeys.has(getFileSourceKey(f))) {
+                            merged.push(f);
+                          }
+                        }
+                        return merged;
+                      });
+                      if (!importTitulo.trim() && valid.length === 1 && importFiles.length === 0) {
+                        setImportTitulo(valid[0].name.replace(/\.[^.]+$/, ''));
                       }
                     }}
-                    className="mt-2 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-100 cursor-pointer"
+                    className="block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border file:border-slate-300 file:bg-white file:px-3 file:py-2 file:text-xs file:font-semibold file:text-slate-800 hover:file:bg-slate-100 cursor-pointer"
                   />
-                  {importFile && (
-                    <p className="mt-2 text-xs font-medium text-emerald-700">
-                      Arquivo selecionado: {importFile.name} ({(importFile.size / (1024 * 1024)).toFixed(2)} MB)
-                    </p>
+
+                  {importFiles.length > 0 && (
+                    <div className="space-y-1.5 pt-1">
+                      {importFiles.map((f) => {
+                        const key = getFileSourceKey(f);
+                        const isWord = /\.(docx?|DOCX?)$/i.test(f.name);
+                        return (
+                          <div
+                            key={key}
+                            className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                          >
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FileText className="h-3.5 w-3.5 text-blue-700 shrink-0" />
+                              <span className="font-medium text-slate-800 truncate">{f.name}</span>
+                              <span className="text-[11px] text-slate-500 shrink-0">
+                                ({formatBytes(f.size)})
+                              </span>
+                              {isWord && (
+                                <span className="rounded bg-blue-50 border border-blue-200 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700 shrink-0">
+                                  Word → PDF
+                                </span>
+                              )}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setImportFiles((prev) => prev.filter((item) => getFileSourceKey(item) !== key))
+                              }
+                              className="text-slate-400 hover:text-rose-600 p-0.5 cursor-pointer"
+                              title="Remover arquivo"
+                            >
+                              <X className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
                   )}
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700">Ou cole o texto / tabela do cronograma aqui:</label>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Ou cole o texto / tabela do cronograma aqui:
+                  </label>
                   <textarea
-                    rows={5}
+                    rows={4}
                     value={importPastedText}
                     onChange={(e) => setImportPastedText(e.target.value)}
                     placeholder="Cole o conteúdo do PDF ou linhas de tabela..."
@@ -1736,66 +2301,112 @@ export function CronogramasModal({
                   />
                 </div>
 
+                {batchProgress && (
+                  <div className="rounded-xl border border-blue-200 bg-blue-50 p-3 space-y-1.5 text-xs text-blue-900">
+                    <div className="flex items-center justify-between font-semibold">
+                      <span className="flex items-center gap-2 truncate">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-700 shrink-0" />
+                        Processando {batchProgress.current}/{batchProgress.total}: {batchProgress.fileName}
+                      </span>
+                      <span className="tabular-nums shrink-0">
+                        {Math.round((batchProgress.current / batchProgress.total) * 100)}%
+                      </span>
+                    </div>
+                    {batchProgress.statusText && (
+                      <p className="text-[11px] text-blue-700">{batchProgress.statusText}</p>
+                    )}
+                    <div className="h-1.5 w-full rounded-full bg-blue-200 overflow-hidden">
+                      <div
+                        className="h-full bg-[#003B6D] transition-all duration-300"
+                        style={{ width: `${Math.round((batchProgress.current / batchProgress.total) * 100)}%` }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 {aiErrorNotice && (
                   <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
                     {aiErrorNotice}
                   </div>
                 )}
 
-                <div className="flex justify-end gap-2 pt-3">
-                  <button
-                    type="button"
-                    onClick={() => setImportStep('selector')}
-                    className="min-h-[42px] rounded-lg border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    Cancelar
-                  </button>
-                  <button
-                    type="button"
-                    disabled={analyzing}
-                    onClick={() => {
-                      if (importModeType === 'fast') {
-                        void handleProcessFastRead();
-                      } else {
-                        void handleProcessAiRead();
-                      }
-                    }}
-                    className="min-h-[42px] inline-flex items-center gap-2 rounded-lg bg-[#003B6D] px-6 text-xs font-semibold text-white hover:bg-[#002d54] disabled:opacity-60 cursor-pointer shadow-xs"
-                  >
-                    {analyzing ? (
-                      <>
-                        <Loader2 className="h-4 w-4 animate-spin" />
-                        Processando e Extraindo Aulas...
-                      </>
-                    ) : (
-                      <>
-                        <Sparkles className="h-4 w-4 text-amber-300" />
-                        Processar e Pré-visualizar Aulas
-                      </>
-                    )}
-                  </button>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                  <span className="text-[11px] text-slate-500">
+                    Modo ativo:{' '}
+                    <strong className="text-slate-800">
+                      {importModeType === 'hybrid'
+                        ? 'Leitura Híbrida (Recomendado)'
+                        : importModeType === 'fast'
+                          ? 'Leitura Rápida (100% sem IA)'
+                          : 'Leitura com IA (Gemini)'}
+                    </strong>
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setImportStep('none');
+                        setMobileView(selectedId ? 'details' : 'list');
+                      }}
+                      className="min-h-[40px] rounded-lg border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      disabled={analyzing}
+                      onClick={() => void handleProcessImport()}
+                      className="min-h-[40px] inline-flex items-center gap-2 rounded-lg bg-[#003B6D] px-5 text-xs font-semibold text-white hover:bg-[#002d54] disabled:opacity-60 cursor-pointer shadow-xs"
+                    >
+                      {analyzing ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          Extraindo Aulas...
+                        </>
+                      ) : (
+                        <>
+                          {importModeType === 'hybrid' ? (
+                            <Layers className="h-4 w-4 text-emerald-300" />
+                          ) : importModeType === 'fast' ? (
+                            <Zap className="h-4 w-4 text-emerald-300" />
+                          ) : (
+                            <Sparkles className="h-4 w-4 text-amber-300" />
+                          )}
+                          Processar e Pré-visualizar Aulas
+                        </>
+                      )}
+                    </button>
+                  </div>
                 </div>
               </div>
             )}
 
             {importStep === 'preview' && (
               <div className="space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 border-b border-slate-200 pb-3">
                   <div>
                     <h3 className="text-sm font-bold text-slate-900">
-                      Pré-visualização do Lote Extraído ({rows.length} aulas)
+                      Pré-visualização do Lote Extraído ({rows.length} {rows.length === 1 ? 'aula' : 'aulas'})
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Revise e ajuste os campos das aulas antes de confirmar o agendamento em massa.
+                      Edite os campos por aula ou utilize &quot;Preencher todos&quot; por coluna antes de agendar em massa.
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setImportStep('input')}
+                      onClick={() => setImportStep('selector')}
                       className="min-h-[36px] rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                     >
                       Voltar / Reenviar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleAddBlankImportRow}
+                      className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      Nova linha
                     </button>
                     <button
                       type="button"
@@ -1811,23 +2422,277 @@ export function CronogramasModal({
                       ) : (
                         <>
                           <Save className="h-3.5 w-3.5" />
-                          Confirmar e Agendar no Banco
+                          {bulkScheduleEnabled ? 'Confirmar e Agendar em Massa' : 'Salvar no Banco (Sem Agendar)'}
                         </>
                       )}
                     </button>
                   </div>
                 </div>
 
-                <div className="max-h-[60vh] overflow-y-auto space-y-3 pr-1">
+                {/* Resumo da Leitura Híbrida / Extração */}
+                {hybridStats && hybridStats.files.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-slate-800 flex items-center gap-1.5">
+                        <Layers className="h-3.5 w-3.5 text-[#003B6D]" />
+                        Resumo da Extração ({hybridStats.totalFiles} {hybridStats.totalFiles === 1 ? 'fonte' : 'fontes'})
+                      </span>
+                      <div className="flex items-center gap-2 text-[11px]">
+                        <span className="rounded bg-emerald-100 px-2 py-0.5 font-semibold text-emerald-800">
+                          Regex (sem IA): {hybridStats.regexCount}
+                        </span>
+                        <span className="rounded bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">
+                          IA Gemini: {hybridStats.aiCount}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      {hybridStats.files.map((f, idx) => (
+                        <div key={`${f.fileName}-${idx}`} className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-slate-600">
+                          <span className="font-medium text-slate-800 truncate max-w-[220px]">{f.fileName}</span>
+                          <span className="text-slate-500">
+                            {f.method === 'regex' ? '⚡ Regex' : '✨ Gemini'} · {f.lessonsCount} aula(s) — {f.reason}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {aiErrorNotice && (
+                  <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-800 flex items-start gap-2">
+                    <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                    <span>{aiErrorNotice}</span>
+                  </div>
+                )}
+
+                {/* Opções de Agendamento em Massa */}
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50/40 p-3 text-xs">
+                  <label className="flex items-center gap-2 font-semibold text-slate-800 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={bulkScheduleEnabled}
+                      onChange={(e) => setBulkScheduleEnabled(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-[#003B6D] focus:ring-[#003B6D] cursor-pointer"
+                    />
+                    <span>Agendar todas as aulas em massa na grade automaticamente</span>
+                  </label>
+
+                  {bulkScheduleEnabled && (
+                    <div className="flex items-center gap-2">
+                      <span className="text-[11px] font-semibold text-slate-600">Se houver conflito:</span>
+                      <select
+                        value={bulkConflictAction}
+                        onChange={(e) => setBulkConflictAction(e.target.value as 'ignore' | 'replace' | 'waitlist')}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
+                      >
+                        <option value="ignore">Ignorar conflito (manter existente)</option>
+                        <option value="replace">Substituir aula existente</option>
+                        <option value="waitlist">Enviar para lista de espera</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+
+                {/* Barra "Preencher todos" por coluna (Professor, Laboratório, Horário, Curso, Disciplina, Turma, Tema) */}
+                <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                      <Table2 className="h-3.5 w-3.5 text-[#003B6D]" />
+                      Preencher todos por coluna
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Aplica o valor escolhido a todas as {rows.length} aulas do lote
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-xs">
+                    {/* Professor */}
+                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
+                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Professor</label>
+                      <div className="flex gap-1">
+                        <input
+                          type="text"
+                          value={bulkFill.professor}
+                          onChange={(e) => setBulkFill((prev) => ({ ...prev, professor: e.target.value }))}
+                          placeholder="Nome do professor"
+                          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => applyBulkField('professor', bulkFill.professor, 'Professor')}
+                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
+                        >
+                          Preencher todos
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Laboratório */}
+                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
+                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Laboratório</label>
+                      <div className="flex gap-1">
+                        <select
+                          value={bulkFill.lab_id}
+                          onChange={(e) => setBulkFill((prev) => ({ ...prev, lab_id: e.target.value }))}
+                          className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
+                        >
+                          {labs.map((l) => (
+                            <option key={l.id} value={l.id}>
+                              {l.nome}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => applyBulkField('lab_id', bulkFill.lab_id, 'Laboratório')}
+                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
+                        >
+                          Preencher todos
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Horário */}
+                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
+                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Horário</label>
+                      <div className="flex gap-1">
+                        <select
+                          value={bulkFill.time_slot_id}
+                          onChange={(e) => setBulkFill((prev) => ({ ...prev, time_slot_id: e.target.value }))}
+                          className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1.5 py-1 text-xs"
+                        >
+                          {timeSlots.map((slot) => (
+                            <option key={slot.id} value={slot.id}>
+                              {slot.rotulo} ({slot.horario})
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => applyBulkField('time_slot_id', bulkFill.time_slot_id, 'Horário')}
+                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
+                        >
+                          Preencher todos
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Curso */}
+                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
+                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Curso</label>
+                      <div className="flex gap-1">
+                        <input
+                          type="text"
+                          value={bulkFill.curso}
+                          onChange={(e) => setBulkFill((prev) => ({ ...prev, curso: e.target.value }))}
+                          placeholder="Ex.: Medicina"
+                          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => applyBulkField('curso', bulkFill.curso, 'Curso')}
+                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
+                        >
+                          Preencher todos
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Disciplina */}
+                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
+                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Disciplina</label>
+                      <div className="flex gap-1">
+                        <input
+                          type="text"
+                          value={bulkFill.disciplina}
+                          onChange={(e) => setBulkFill((prev) => ({ ...prev, disciplina: e.target.value }))}
+                          placeholder="Nome da disciplina"
+                          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => applyBulkField('disciplina', bulkFill.disciplina, 'Disciplina')}
+                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
+                        >
+                          Preencher todos
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Turma */}
+                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1">
+                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Turma</label>
+                      <div className="flex gap-1">
+                        <input
+                          type="text"
+                          value={bulkFill.turma}
+                          onChange={(e) => setBulkFill((prev) => ({ ...prev, turma: e.target.value }))}
+                          placeholder="Ex.: 2ºA"
+                          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => applyBulkField('turma', bulkFill.turma, 'Turma')}
+                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
+                        >
+                          Preencher todos
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Tema */}
+                    <div className="rounded-lg border border-slate-200 bg-white p-2 space-y-1 sm:col-span-2">
+                      <label className="block text-[10px] font-bold text-slate-600 uppercase">Tema</label>
+                      <div className="flex gap-1">
+                        <input
+                          type="text"
+                          value={bulkFill.tema}
+                          onChange={(e) => setBulkFill((prev) => ({ ...prev, tema: e.target.value }))}
+                          placeholder="Tema padrão da aula"
+                          className="min-w-0 flex-1 rounded border border-slate-300 px-2 py-1 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => applyBulkField('tema', bulkFill.tema, 'Tema')}
+                          className="shrink-0 rounded bg-slate-800 px-2 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
+                        >
+                          Preencher todos
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Lista editável de aulas extraídas */}
+                <div className="max-h-[55vh] overflow-y-auto space-y-2.5 pr-1">
                   {rows.map((row, idx) => (
                     <div
                       key={row.localId}
-                      className="rounded-xl border border-slate-200 bg-slate-50/50 p-3 space-y-2 text-xs"
+                      className="rounded-xl border border-slate-200 bg-white p-3 space-y-2 text-xs shadow-2xs"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="font-bold text-slate-800">
-                          Aula {idx + 1} {row.fileName ? `· ${row.fileName}` : ''}
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="font-bold text-slate-800">
+                            Aula {idx + 1}
+                          </span>
+                          {row.fileName && (
+                            <span className="text-[11px] text-slate-500 truncate max-w-[200px]">
+                              · {row.fileName}
+                            </span>
+                          )}
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                              row.source === 'gemini'
+                                ? 'bg-amber-100 text-amber-800'
+                                : row.source === 'manual'
+                                  ? 'bg-slate-100 text-slate-700'
+                                  : 'bg-emerald-100 text-emerald-800'
+                            }`}
+                          >
+                            {row.source === 'gemini' ? 'IA Gemini' : row.source === 'manual' ? 'Manual' : 'Regex'}
+                          </span>
+                        </div>
                         <button
                           type="button"
                           onClick={() => setRows((prev) => prev.filter((r) => r.localId !== row.localId))}
@@ -1838,22 +2703,22 @@ export function CronogramasModal({
                         </button>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                         <div>
                           <label className="block text-[10px] font-semibold text-slate-600">Data *</label>
                           <input
                             type="date"
                             value={row.data}
                             onChange={(e) => updateRow(row.localId, { data: e.target.value })}
-                            className="mt-1 w-full rounded border border-slate-300 bg-white p-1 text-xs"
+                            className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                           />
                         </div>
                         <div>
-                          <label className="block text-[10px] font-semibold text-slate-600">Turno / Horário</label>
+                          <label className="block text-[10px] font-semibold text-slate-600">Horário *</label>
                           <select
                             value={row.time_slot_id}
                             onChange={(e) => updateRow(row.localId, { time_slot_id: e.target.value })}
-                            className="mt-1 w-full rounded border border-slate-300 bg-white p-1 text-xs"
+                            className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                           >
                             {timeSlots.map((slot) => (
                               <option key={slot.id} value={slot.id}>
@@ -1863,11 +2728,11 @@ export function CronogramasModal({
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[10px] font-semibold text-slate-600">Laboratório</label>
+                          <label className="block text-[10px] font-semibold text-slate-600">Laboratório *</label>
                           <select
                             value={row.lab_id}
                             onChange={(e) => updateRow(row.localId, { lab_id: e.target.value })}
-                            className="mt-1 w-full rounded border border-slate-300 bg-white p-1 text-xs"
+                            className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                           >
                             {labs.map((l) => (
                               <option key={l.id} value={l.id}>
@@ -1877,44 +2742,52 @@ export function CronogramasModal({
                           </select>
                         </div>
                         <div>
-                          <label className="block text-[10px] font-semibold text-slate-600">Professor(a)</label>
+                          <label className="block text-[10px] font-semibold text-slate-600">Professor</label>
                           <input
                             type="text"
                             value={row.professor}
                             onChange={(e) => updateRow(row.localId, { professor: e.target.value })}
-                            className="mt-1 w-full rounded border border-slate-300 bg-white p-1 text-xs"
+                            className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
                           />
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                        <div className="sm:col-span-2">
-                          <label className="block text-[10px] font-semibold text-slate-600">Tema da Aula *</label>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600">Curso</label>
+                          <input
+                            type="text"
+                            value={row.curso}
+                            onChange={(e) => updateRow(row.localId, { curso: e.target.value })}
+                            className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600">Disciplina</label>
+                          <input
+                            type="text"
+                            value={row.disciplina}
+                            onChange={(e) => updateRow(row.localId, { disciplina: e.target.value })}
+                            className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600">Turma</label>
+                          <input
+                            type="text"
+                            value={row.turma}
+                            onChange={(e) => updateRow(row.localId, { turma: e.target.value })}
+                            className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-slate-600">Tema *</label>
                           <input
                             type="text"
                             value={row.tema}
                             onChange={(e) => updateRow(row.localId, { tema: e.target.value })}
-                            className="mt-1 w-full rounded border border-slate-300 bg-white p-1 text-xs font-semibold"
+                            className="mt-1 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs font-semibold"
                           />
-                        </div>
-                        <div>
-                          <label className="block text-[10px] font-semibold text-slate-600">Turma / Curso</label>
-                          <div className="grid grid-cols-2 gap-1 mt-1">
-                            <input
-                              type="text"
-                              placeholder="Turma"
-                              value={row.turma}
-                              onChange={(e) => updateRow(row.localId, { turma: e.target.value })}
-                              className="rounded border border-slate-300 bg-white p-1 text-xs"
-                            />
-                            <input
-                              type="text"
-                              placeholder="Curso"
-                              value={row.curso}
-                              onChange={(e) => updateRow(row.localId, { curso: e.target.value })}
-                              className="rounded border border-slate-300 bg-white p-1 text-xs"
-                            />
-                          </div>
                         </div>
                       </div>
                     </div>
@@ -1924,16 +2797,60 @@ export function CronogramasModal({
             )}
 
             {importStep === 'report' && report && (
-              <div className="space-y-5 max-w-2xl mx-auto py-6 text-center">
-                <div className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 mb-2">
-                  <CheckCircle2 className="h-8 w-8" />
+              <div className="space-y-5 max-w-2xl mx-auto py-6">
+                <div className="text-center">
+                  <div className="inline-flex h-14 w-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700 mb-2">
+                    <CheckCircle2 className="h-8 w-8" />
+                  </div>
+                  <h3 className="text-lg font-bold text-slate-900">Importação Realizada com Sucesso!</h3>
+                  <p className="text-xs text-slate-600 mt-1">
+                    O cronograma foi registrado no Banco de Cronogramas.
+                  </p>
                 </div>
-                <h3 className="text-lg font-bold text-slate-900">Importação Realizada com Sucesso!</h3>
-                <p className="text-xs text-slate-600">
-                  Total de aulas inseridas no cronograma e na grade: <strong>{report.inserted_count}</strong>
-                </p>
 
-                <div className="flex justify-center gap-3 pt-4">
+                <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-3">
+                    <p className="text-lg font-bold text-emerald-800">{report.inserted_count}</p>
+                    <p className="text-[11px] font-semibold text-emerald-700">Agendadas</p>
+                  </div>
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3">
+                    <p className="text-lg font-bold text-amber-800">{report.conflicted_count}</p>
+                    <p className="text-[11px] font-semibold text-amber-700">Conflitos</p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                    <p className="text-lg font-bold text-slate-800">{report.ignored_count}</p>
+                    <p className="text-[11px] font-semibold text-slate-600">Ignoradas</p>
+                  </div>
+                </div>
+
+                {report.conflicted_items && report.conflicted_items.length > 0 && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-xs space-y-1.5">
+                    <p className="font-bold text-amber-900">Aulas com conflito de horário:</p>
+                    <ul className="space-y-1 text-[11px] text-amber-800 max-h-36 overflow-y-auto">
+                      {report.conflicted_items.map((c, idx) => (
+                        <li key={idx}>
+                          • {c.data ? formatDateShortPT(c.data) : 'Sem data'} · {c.lab_nome || ''} · {c.tema || ''}
+                          {c.ocupado_por ? ` (ocupado por ${c.ocupado_por})` : ''}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {report.ignored_items && report.ignored_items.length > 0 && (
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1.5">
+                    <p className="font-bold text-slate-800">Itens ignorados (dados incompletos):</p>
+                    <ul className="space-y-1 text-[11px] text-slate-600 max-h-36 overflow-y-auto">
+                      {report.ignored_items.map((ig, idx) => (
+                        <li key={idx}>
+                          • {ig.data || 'Sem data'} · {ig.tema || 'Sem tema'} — {ig.motivo || 'Inválido'}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                <div className="flex justify-center gap-3 pt-2">
                   <button
                     type="button"
                     onClick={() => {
@@ -1949,7 +2866,156 @@ export function CronogramasModal({
               </div>
             )}
 
-            {importStep === 'none' && activeCronograma ? (
+            {importStep === 'none' && activeCronograma && isEditing ? (
+              <form onSubmit={handleUpdateCronograma} className="space-y-4 max-w-2xl">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+                  <h3 className="text-base font-bold text-slate-900">Editar Cronograma</h3>
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    className="text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                  <div>
+                    <label className="block font-semibold text-slate-700">Título *</label>
+                    <input
+                      type="text"
+                      required
+                      value={editTitulo}
+                      onChange={(e) => setEditTitulo(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700">Setor</label>
+                    <select
+                      value={editSectorId}
+                      onChange={(e) => setEditSectorId(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-2 text-xs"
+                    >
+                      {sectors.map((s) => (
+                        <option key={s.id} value={s.id}>{s.nome}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700">Disciplina</label>
+                    <input
+                      type="text"
+                      value={editDisciplina}
+                      onChange={(e) => setEditDisciplina(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700">Curso</label>
+                    <input
+                      type="text"
+                      value={editCurso}
+                      onChange={(e) => setEditCurso(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700">Professor(a)</label>
+                    <input
+                      type="text"
+                      value={editProfessor}
+                      onChange={(e) => setEditProfessor(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700">Turma</label>
+                    <input
+                      type="text"
+                      value={editTurma}
+                      onChange={(e) => setEditTurma(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700">Período Acadêmico</label>
+                    <input
+                      type="text"
+                      value={editPeriodoAcademico}
+                      onChange={(e) => setEditPeriodoAcademico(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-700">Substituir Arquivo (PDF ou Word → PDF)</label>
+                    <input
+                      ref={editFileInputRef}
+                      type="file"
+                      accept=".pdf,.doc,.docx,.xls,.xlsx,.csv"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0] || null;
+                        if (f && f.size > MAX_UPLOAD_BYTES) {
+                          showToast('error', 'Arquivo muito grande', 'O limite máximo é 10 MB.');
+                          return;
+                        }
+                        setEditFile(f);
+                        if (f) setEditRemoveFile(false);
+                      }}
+                      className="mt-1 block w-full text-xs text-slate-600"
+                    />
+                  </div>
+                </div>
+
+                <div className="text-xs">
+                  <label className="block font-semibold text-slate-700">Descrição / Observações</label>
+                  <textarea
+                    rows={3}
+                    value={editDescricao}
+                    onChange={(e) => setEditDescricao(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-slate-300 p-2 text-xs"
+                  />
+                </div>
+
+                {activeCronograma.arquivo_path && !editFile && (
+                  <label className="flex items-center gap-2 text-xs text-rose-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={editRemoveFile}
+                      onChange={(e) => setEditRemoveFile(e.target.checked)}
+                    />
+                    <span>Remover arquivo anexado ({activeCronograma.arquivo_nome})</span>
+                  </label>
+                )}
+
+                <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={syncLinkedBookings}
+                    onChange={(e) => setSyncLinkedBookings(e.target.checked)}
+                  />
+                  <span>Sincronizar alterações de disciplina/professor/curso/turma nos agendamentos vinculados</span>
+                </label>
+
+                <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditing(false)}
+                    className="min-h-[38px] rounded-lg border border-slate-200 px-4 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEdit}
+                    className="min-h-[38px] inline-flex items-center gap-1.5 rounded-lg bg-[#003B6D] px-5 text-xs font-semibold text-white hover:bg-[#002d54] disabled:opacity-60 cursor-pointer"
+                  >
+                    {savingEdit && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                    Salvar Alterações
+                  </button>
+                </div>
+              </form>
+            ) : importStep === 'none' && activeCronograma ? (
               /* Detalhes do Cronograma Selecionado (mantido intacto conforme requisito 6) */
               <div className="space-y-4">
                 <div className="flex items-start justify-between gap-3 border-b border-slate-200 pb-3">
@@ -2080,6 +3146,35 @@ export function CronogramasModal({
                       </div>
                     )}
                   </div>
+
+                  {batchProgressSchedule && (
+                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-2.5 text-xs text-blue-900 flex items-center gap-2">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-700 shrink-0" />
+                      <span>
+                        Agendando {batchProgressSchedule.current}/{batchProgressSchedule.total}: {batchProgressSchedule.label}
+                      </span>
+                    </div>
+                  )}
+
+                  {batchSummary && (
+                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
+                      <p className="font-bold text-slate-800">
+                        Resumo do agendamento: {batchSummary.successCount}/{batchSummary.total} agendada(s)
+                        {batchSummary.conflicts.length > 0 ? ` · ${batchSummary.conflicts.length} conflito(s)` : ''}
+                        {batchSummary.errors.length > 0 ? ` · ${batchSummary.errors.length} erro(s)` : ''}
+                      </p>
+                      {batchSummary.conflicts.map((c, idx) => (
+                        <p key={idx} className="text-[11px] text-amber-800">
+                          • Aula {c.lesson.ordem}: {c.reason}
+                        </p>
+                      ))}
+                      {batchSummary.errors.map((e, idx) => (
+                        <p key={idx} className="text-[11px] text-rose-700">
+                          • Aula {e.lesson.ordem}: {e.reason}
+                        </p>
+                      ))}
+                    </div>
+                  )}
 
                   {activeLessons.length === 0 ? (
                     <p className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-xs text-slate-500 text-center">

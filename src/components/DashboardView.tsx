@@ -14,7 +14,6 @@ import {
   Plus,
   Printer,
   Search,
-  Sparkles,
   X,
 } from 'lucide-react';
 import type { Booking, BookingStatus, Cronograma, Lab, LabCategory, Sector, ShiftId, TimeSlot } from '../types';
@@ -43,7 +42,6 @@ interface DashboardViewProps {
   onUpdatePresence?: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
   onOpenGrid: (sectorId?: string, date?: string) => void;
   onOpenCadastros?: () => void;
-  onOpenImport: () => void;
   onOpenExport: () => void;
   onCustomExport?: (
     period: 'hoje' | 'semana' | 'mes' | 'todos',
@@ -73,7 +71,6 @@ export function DashboardView({
   onUpdatePresence,
   onOpenGrid,
   onOpenCadastros,
-  onOpenImport,
   onOpenExport,
   onOpenCronogramas,
   onOpenByProfessor,
@@ -663,19 +660,6 @@ export function DashboardView({
             >
               <Plus className="h-3.5 w-3.5 text-white shrink-0" />
               <span className="truncate">Nova Aula</span>
-            </button>
-          )}
-
-          {/* Botão 'Importar com IA' */}
-          {canEdit && (
-            <button
-              type="button"
-              onClick={onOpenImport}
-              className="min-h-[36px] h-9 px-3 rounded-lg inline-flex items-center justify-center gap-1.5 text-xs sm:text-sm font-semibold border border-gray-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300 transition-colors shadow-2xs active:scale-[0.98] cursor-pointer min-w-0 sm:shrink-0"
-              title="Importar cronogramas com Gemini IA"
-            >
-              <Sparkles className="h-3.5 w-3.5 text-amber-600 shrink-0" />
-              <span className="truncate">Importar com IA</span>
             </button>
           )}
 

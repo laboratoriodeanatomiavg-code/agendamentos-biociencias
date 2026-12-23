@@ -26,7 +26,6 @@ import {
   RefreshCw,
   Search,
   Smartphone,
-  Sparkles,
   Trash2,
   Users,
   Wifi,
@@ -240,7 +239,7 @@ function LabSchedulerWorkspace() {
   const [cronogramasState, setCronogramasState] = useState<{
     open: boolean;
     initialId: string | null;
-    initialMode?: 'list' | 'selector' | 'fast' | 'ai';
+    initialMode?: 'list' | 'selector' | 'hybrid' | 'fast' | 'ai';
   }>({ open: false, initialId: null, initialMode: 'list' });
   const [byProfessorOpen, setByProfessorOpen] = useState(false);
   const [auditOpen, setAuditOpen] = useState(false);
@@ -980,20 +979,6 @@ function LabSchedulerWorkspace() {
                     </button>
                   )}
 
-                  {canEdit && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActionsMenuOpen(false);
-                        setCronogramasState({ open: true, initialId: null, initialMode: 'selector' });
-                      }}
-                      className="flex w-full min-h-[40px] items-center gap-2.5 rounded-lg px-3 text-left font-semibold text-slate-800 hover:bg-slate-100 transition-colors"
-                    >
-                      <Sparkles className="h-4 w-4 text-amber-600" />
-                      <span>Importar Cronograma (IA / Rápida)</span>
-                    </button>
-                  )}
-
                   <div className="my-1 border-t border-slate-100" />
 
                   <div className="rounded-lg hover:bg-slate-100 transition-colors">
@@ -1450,7 +1435,6 @@ function LabSchedulerWorkspace() {
               setViewMode('day');
               setWorkspaceView('grid');
             }}
-            onOpenImport={() => setCronogramasState({ open: true, initialId: null, initialMode: 'selector' })}
             onOpenExport={() => handleExportPDF('periodo')}
             onCustomExport={handleCustomExport}
             onOpenCronogramas={(initialId?: string) => setCronogramasState({ open: true, initialId: initialId || null })}
