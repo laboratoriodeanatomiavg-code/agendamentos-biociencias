@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AlertTriangle, Loader2, Trash2, X } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import type { Sector } from '../types';
@@ -25,9 +25,27 @@ export function ClearDataModal({
   const [confirmWord, setConfirmWord] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
+  const resetFields = () => {
+    setSectorId('all');
+    setStartDate('');
+    setEndDate('');
+    setConfirmWord('');
+  };
+
+  useEffect(() => {
+    if (open) {
+      resetFields();
+    }
+  }, [open]);
+
   if (!open) return null;
 
-  const canConfirm = confirmWord.trim().toUpperCase() === 'LIMPAR';
+  const canConfirm = confirmWord.trim() === 'LIMPAR';
+
+  const handleClose = () => {
+    resetFields();
+    onClose();
+  };
 
   const handleClear = async () => {
     if (!supabase || !canConfirm) return;
@@ -41,7 +59,7 @@ export function ClearDataModal({
 
       if (error) throw new Error(error.message);
       await onRefreshAll();
-      setConfirmWord('');
+      resetFields();
       showToast('success', 'Limpeza concluída', `${Number(data || 0)} agendamento(s) excluído(s).`);
       onClose();
     } catch (err) {
@@ -73,7 +91,7 @@ export function ClearDataModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             aria-label="Fechar"
             className="flex h-8 w-8 items-center justify-center rounded-md text-slate-400 hover:bg-slate-100"
           >
@@ -130,7 +148,7 @@ export function ClearDataModal({
               value={confirmWord}
               onChange={(e) => setConfirmWord(e.target.value)}
               placeholder="LIMPAR"
-              className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 font-mono text-sm uppercase focus:border-rose-600 focus:outline-none"
+              className="mt-1 w-full min-h-[44px] rounded-lg border border-slate-300 px-3 font-mono text-sm focus:border-rose-600 focus:outline-none"
             />
           </div>
         </div>
@@ -138,7 +156,7 @@ export function ClearDataModal({
         <div className="mt-6 flex justify-end gap-2">
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="min-h-[44px] rounded-lg border border-slate-200 px-4 text-sm font-semibold text-slate-700"
           >
             Cancelar

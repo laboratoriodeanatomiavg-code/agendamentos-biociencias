@@ -22,6 +22,7 @@ interface ClassCardProps {
   labTheme?: ColorTheme;
   labName?: string;
   sectorId?: string;
+  isHighlighted?: boolean;
   onEdit: (booking: Booking) => void;
   onQuickStatusChange: (bookingId: string, status: BookingStatus) => void;
   onUpdatePresence?: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
@@ -50,6 +51,7 @@ export function ClassCard({
   labColor,
   labName,
   sectorId,
+  isHighlighted,
   onEdit,
   onQuickStatusChange,
   onOpenCronograma,
@@ -136,9 +138,21 @@ export function ClassCard({
 
   const statusConfig = getStatusCardConfig(booking.status);
   const isCanceled = booking.status === 'cancelada';
+  const cardRef = React.useRef<HTMLDivElement>(null);
+
+  React.useEffect(() => {
+    if (isHighlighted && cardRef.current) {
+      cardRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+        inline: 'center',
+      });
+    }
+  }, [isHighlighted]);
 
   return (
     <div
+      ref={cardRef}
       draggable={canEdit}
       onDragStart={(e) => onDragStart?.(e, booking)}
       onClick={() => onEdit(booking)}
@@ -156,7 +170,11 @@ export function ClassCard({
         borderLeftWidth: '4px',
         borderLeftStyle: 'solid',
       }}
-      className={`group relative flex flex-col gap-0.5 sm:gap-1 rounded-lg border border-l-4 ${statusConfig.border} ${statusConfig.bg} ${statusConfig.textColor} ${activeLabColor.borderLeft} !border-l-4 ${activeLabColor.borderLeft ? `!${activeLabColor.borderLeft}` : ''} p-2 sm:p-2.5 text-left transition-colors cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 print-break-inside-avoid shadow-2xs`}
+      className={`group relative flex flex-col gap-0.5 sm:gap-1 rounded-lg border border-l-4 ${statusConfig.border} ${statusConfig.bg} ${statusConfig.textColor} ${activeLabColor.borderLeft} !border-l-4 ${activeLabColor.borderLeft ? `!${activeLabColor.borderLeft}` : ''} p-2 sm:p-2.5 text-left transition-all cursor-pointer focus:outline-none focus:ring-2 focus:ring-slate-900 print-break-inside-avoid shadow-2xs ${
+        isHighlighted
+          ? 'ring-4 ring-offset-2 ring-[#003B6D] scale-[1.03] shadow-xl z-30 animate-pulse'
+          : ''
+      }`}
     >
       {/* Linha 1: Nome do Professor (em negrito, destaque) + Ícone do cronograma no canto superior direito */}
       <div className="flex items-start justify-between gap-1.5">

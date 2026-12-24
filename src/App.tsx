@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -271,6 +271,78 @@ function LabSchedulerWorkspace() {
     [categories]
   );
 
+  const [highlightedBookingId, setHighlightedBookingId] = useState<string | null>(null);
+
+  const openGridAtBooking = useCallback((booking: Booking) => {
+    // 1. Muda workspaceView para 'grid' (Grade) e modo diário
+    setWorkspaceView('grid');
+    setViewMode('day');
+
+    // 2. Define selectedDate para booking.data
+    if (booking.data) {
+      setSelectedDate(booking.data);
+    }
+
+    // 3. Define selectedSectorId para o setor da aula
+    // (via booking.sector_id ou booking.categoria → category.sector_id ou lab_id)
+    let targetSectorId: string | undefined = booking.sector_id;
+    let targetCategoryId: string = 'all';
+
+    if (booking.categoria) {
+      const cat = categories.find((c) => c.id === booking.categoria);
+      if (cat) {
+        if (!targetSectorId) targetSectorId = cat.sector_id;
+        targetCategoryId = cat.id;
+      }
+    }
+
+    if ((!targetSectorId || targetCategoryId === 'all') && booking.lab_id) {
+      const lab = labs.find((l) => l.id === booking.lab_id);
+      if (lab) {
+        const cat = categories.find((c) => c.id === lab.category_id);
+        if (cat) {
+          if (!targetSectorId) targetSectorId = cat.sector_id;
+          if (targetCategoryId === 'all') targetCategoryId = cat.id;
+        }
+      }
+    }
+
+    // Valida e aplica o setor
+    if (targetSectorId && sectors.some((s) => s.id === targetSectorId)) {
+      setSelectedSectorId(targetSectorId);
+    } else {
+      setSelectedSectorId('all');
+    }
+
+    // Valida e aplica a categoria (se aplicável)
+    if (targetCategoryId !== 'all' && categories.some((c) => c.id === targetCategoryId)) {
+      setSelectedCategoryId(targetCategoryId);
+    } else {
+      setSelectedCategoryId('all');
+    }
+
+    // Destaque visual e scroll suave para a aula selecionada na grade
+    if (booking.id) {
+      setHighlightedBookingId(booking.id);
+      setTimeout(() => {
+        setHighlightedBookingId((prev) => (prev === booking.id ? null : prev));
+      }, 4000);
+    }
+
+    // 4. Fecha qualquer modal aberto
+    setBookingModalState({ open: false, booking: null });
+    setByProfessorOpen(false);
+    setCronogramasState({ open: false, initialId: null, initialMode: 'list' });
+    setAuditOpen(false);
+    setClearOpen(false);
+    setChangePinOpen(false);
+    setNotificationPopoverOpen(false);
+    setActionsMenuOpen(false);
+    setPresencePopoverOpen(false);
+    setExportMenuOpen(false);
+    setCalendarOpen(false);
+  }, [categories, labs, sectors]);
+
   const handleQuickStatusChange = async (bookingId: string, nextStatus: BookingStatus) => {
     if (!canEdit) return;
     try {
@@ -351,7 +423,6 @@ function LabSchedulerWorkspace() {
     lesson: CronogramaLesson,
     crono: Cronograma
   ) => {
-    setCronogramasState({ open: false, initialId: null });
     let existing = lesson.booking_id ? bookings.find((b) => b.id === lesson.booking_id) : undefined;
     if (!existing) {
       existing = bookings.find(
@@ -363,10 +434,11 @@ function LabSchedulerWorkspace() {
       );
     }
     if (existing) {
-      setSelectedDate(existing.data);
-      setBookingModalState({ open: true, booking: existing });
+      openGridAtBooking(existing);
       return;
     }
+
+    setCronogramasState({ open: false, initialId: null });
 
     const fallbackLab =
       labs.find((l) => l.id === lesson.lab_id) ||
@@ -867,21 +939,41 @@ function LabSchedulerWorkspace() {
                         Nenhuma notificação por enquanto.
                       </div>
                     ) : (
-                      notifications.map((n) => (
-                        <div
-                          key={n.id}
-                          className={`rounded-lg border p-2.5 text-xs transition-colors ${
-                            n.lida
-                              ? 'border-slate-100 bg-slate-50/50 text-slate-600'
-                              : 'border-blue-100 bg-blue-50/40 text-slate-900 font-medium'
-                          }`}
-                        >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                {!n.lida && <span className="h-2 w-2 rounded-full bg-[#D9162A] shrink-0" />}
-                                <p className="font-bold text-slate-900 truncate">{n.titulo}</p>
-                              </div>
+                      notifications.map((n) => {
+                        const matchedBooking = bookings.find(
+                          (b) =>
+                            (n.mensagem &&
+                              ((b.tema && n.mensagem.includes(b.tema)) ||
+                                (b.aula && n.mensagem.includes(b.aula)) ||
+                                (b.professor && n.mensagem.includes(b.professor)))) ||
+                            (n.titulo &&
+                              ((b.tema && n.titulo.includes(b.tema)) ||
+                                (b.aula && n.titulo.includes(b.aula))))
+                        );
+                        return (
+                          <div
+                            key={n.id}
+                            onClick={() => {
+                              if (matchedBooking) {
+                                void markNotificationRead(n.id);
+                                openGridAtBooking(matchedBooking);
+                              }
+                            }}
+                            className={`rounded-lg border p-2.5 text-xs transition-colors ${
+                              matchedBooking ? 'cursor-pointer hover:border-blue-300' : ''
+                            } ${
+                              n.lida
+                                ? 'border-slate-100 bg-slate-50/50 text-slate-600'
+                                : 'border-blue-100 bg-blue-50/40 text-slate-900 font-medium'
+                            }`}
+                            title={matchedBooking ? 'Ver aula na grade' : undefined}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-1.5">
+                                  {!n.lida && <span className="h-2 w-2 rounded-full bg-[#D9162A] shrink-0" />}
+                                  <p className="font-bold text-slate-900 truncate">{n.titulo}</p>
+                                </div>
                               <p className="mt-1 text-slate-600 text-[11px] leading-relaxed">{n.mensagem}</p>
                               <p className="mt-1.5 text-[10px] text-slate-400">
                                 {new Date(n.created_at).toLocaleString('pt-BR')}
@@ -909,8 +1001,9 @@ function LabSchedulerWorkspace() {
                             </div>
                           </div>
                         </div>
-                      ))
-                    )}
+                      );
+                    })
+                  )}
                   </div>
                 </div>
               )}
@@ -1417,7 +1510,8 @@ function LabSchedulerWorkspace() {
             canEdit={canEdit}
             isAdmin={isAdmin}
             onOpenCadastros={() => setWorkspaceView('cadastros')}
-            onEditBooking={(b) => setBookingModalState({ open: true, booking: b })}
+            onEditBooking={openGridAtBooking}
+            onOpenGridAtBooking={openGridAtBooking}
             onCreateBooking={(date, slotId, labId) =>
               setBookingModalState({
                 open: true,
@@ -1487,6 +1581,7 @@ function LabSchedulerWorkspace() {
             selectedSectorId={selectedSectorId}
             selectedCategoryId={selectedCategoryId}
             statusFilter={statusFilter}
+            highlightedBookingId={highlightedBookingId}
 
             isLoading={loading}
             onCellCreate={(dateISO, slotId, labId) =>
@@ -1639,6 +1734,7 @@ function LabSchedulerWorkspace() {
         onRefreshAll={() => refreshAll(true)}
         onScheduleLesson={handleScheduleCronogramaLesson}
         onScheduleLessonDirect={handleScheduleCronogramaLessonDirect}
+        onOpenGridAtBooking={openGridAtBooking}
         onClose={() => setCronogramasState({ open: false, initialId: null, initialMode: 'list' })}
       />
 
@@ -1647,10 +1743,7 @@ function LabSchedulerWorkspace() {
         bookings={bookings}
         sectors={sectors}
         timeSlots={timeSlots}
-        onSelectBooking={(b) => {
-          setSelectedDate(b.data);
-          setBookingModalState({ open: true, booking: b });
-        }}
+        onSelectBooking={openGridAtBooking}
         onClose={() => setByProfessorOpen(false)}
         onExportPDF={() => handleExportPDF('professor')}
       />

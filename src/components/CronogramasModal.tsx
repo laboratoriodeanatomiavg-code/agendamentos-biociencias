@@ -82,6 +82,7 @@ interface CronogramasModalProps {
   onRefreshAll: () => Promise<void>;
   onScheduleLesson: (lesson: CronogramaLesson, cronograma: Cronograma) => void;
   onScheduleLessonDirect: (lesson: CronogramaLesson, cronograma: Cronograma) => Promise<void>;
+  onOpenGridAtBooking?: (booking: Booking) => void;
   onClose: () => void;
 }
 
@@ -196,6 +197,7 @@ export function CronogramasModal({
   onRefreshAll,
   onScheduleLesson,
   onScheduleLessonDirect,
+  onOpenGridAtBooking,
   onClose,
 }: CronogramasModalProps) {
   const { showToast } = useToast();
@@ -536,6 +538,8 @@ export function CronogramasModal({
   const isLessonScheduled = (lesson: CronogramaLesson): boolean => {
     return Boolean(lesson.booking_id || getLinkedBooking(lesson));
   };
+
+  const schedulableLessons = activeLessons.filter((l) => !isLessonScheduled(l));
 
   React.useEffect(() => {
     setSelectedLessonIds([]);
@@ -1575,10 +1579,11 @@ export function CronogramasModal({
     );
   };
 
-  const handleBatchScheduleSelected = async () => {
+  const handleBatchScheduleSelected = async (overrideLessonIds?: string[]) => {
     if (!canEdit || !activeCronograma || batchProgressSchedule) return;
+    const idsToProcess = Array.isArray(overrideLessonIds) ? overrideLessonIds : selectedLessonIds;
     const targetLessons = activeLessons.filter(
-      (l) => !l.booking_id && selectedLessonIds.includes(l.id)
+      (l) => !isLessonScheduled(l) && idsToProcess.includes(l.id)
     );
     if (targetLessons.length === 0) return;
 
@@ -1635,6 +1640,14 @@ export function CronogramasModal({
     } else {
       showToast('warning', 'Resumo do agendamento em lote', `${successCount} agendada(s), ${conflicts.length} conflito(s).`);
     }
+  };
+
+  const handleBatchScheduleAll = async () => {
+    if (!canEdit || !activeCronograma || batchProgressSchedule) return;
+    const allSchedulableIds = schedulableLessons.map((l) => l.id);
+    if (allSchedulableIds.length === 0) return;
+    setSelectedLessonIds(allSchedulableIds);
+    await handleBatchScheduleSelected(allSchedulableIds);
   };
 
   const handleOpenSignedFile = async (crono: Cronograma, download = false) => {
@@ -1854,8 +1867,10 @@ export function CronogramasModal({
                     }}
                     className={`w-full rounded-lg border p-3 text-left transition-colors cursor-pointer flex items-start gap-2.5 select-none ${
                       isSelected
-                        ? 'border-[#003B6D] bg-blue-50/50 shadow-xs ring-1 ring-[#003B6D]/30'
-                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                        ? 'border-white bg-[#163A5C] shadow-lg ring-2 ring-white/80'
+                        : index % 2 === 0
+                          ? 'border-[#254B82] bg-[#1F4E79] hover:bg-[#254B82]'
+                          : 'border-[#254B82] bg-[#2E75B6] hover:bg-[#254B82]'
                     }`}
                   >
                     {isAdmin && (
@@ -1871,13 +1886,13 @@ export function CronogramasModal({
                           }
                         }}
                         onClick={(e) => e.stopPropagation()}
-                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                        className="mt-0.5 h-4 w-4 shrink-0 rounded border-white/80 bg-white/90 text-[#1F4E79] focus:ring-white cursor-pointer"
                       />
                     )}
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start justify-between gap-1.5">
-                        <p className="text-xs font-bold text-slate-900 line-clamp-2">
-                          <span className="text-slate-400 font-normal mr-1">{index + 1} -</span>
+                        <p className="text-xs font-bold text-white line-clamp-2">
+                          <span className="text-blue-100 font-normal mr-1">{index + 1} -</span>
                           {c.titulo}
                         </p>
                         {c.arquivo_path && (
@@ -1887,13 +1902,7 @@ export function CronogramasModal({
                               e.stopPropagation();
                               void handleOpenSignedFile(c, false);
                             }}
-                            className={`shrink-0 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${
-                              itemIsPdf
-                                ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100'
-                                : itemIsDownloadOnly
-                                  ? 'bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100'
-                                  : 'bg-slate-100 text-slate-700 border border-slate-200 hover:bg-slate-200'
-                            } cursor-pointer transition-colors`}
+                            className="shrink-0 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold bg-white/15 text-white border border-white/35 hover:bg-white/25 cursor-pointer transition-colors"
                           >
                             {isOpeningItem ? (
                               <Loader2 className="h-2.5 w-2.5 animate-spin" />
@@ -1906,12 +1915,12 @@ export function CronogramasModal({
                           </button>
                         )}
                       </div>
-                      <p className="mt-1 text-[11px] text-slate-500">
+                      <p className="mt-0.5 text-[11px] text-blue-100">
                         {sectorMap.get(c.sector_id) || c.sector_id}
                         {c.turma ? ` · ${c.turma}` : ''}
                       </p>
                       {c.arquivo_nome && (
-                        <p className="mt-1 truncate font-mono text-[10px] text-blue-700">
+                        <p className="mt-0.5 truncate font-mono text-[10px] font-semibold text-rose-300">
                           {c.arquivo_nome}
                         </p>
                       )}
@@ -2358,7 +2367,7 @@ export function CronogramasModal({
                   )}
                 </div>
 
-                {/* Barra "Preencher todos" por coluna (apenas Professor e Turma) */}
+                {/* Barra "Preencher todos" por coluna (apenas Professor) */}
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-1">
                     <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
@@ -2370,7 +2379,7 @@ export function CronogramasModal({
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                  <div className="grid grid-cols-1 gap-2.5 text-xs">
                     {/* Professor */}
                     <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
                       <div className="flex items-center justify-between gap-2">
@@ -2388,27 +2397,6 @@ export function CronogramasModal({
                         value={bulkFill.professor}
                         onChange={(e) => setBulkFill((prev) => ({ ...prev, professor: e.target.value }))}
                         placeholder="Nome do professor"
-                        className="w-full min-w-[120px] rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#003B6D] focus:outline-none"
-                      />
-                    </div>
-
-                    {/* Turma */}
-                    <div className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
-                        <label className="text-[10px] font-bold text-slate-600 uppercase">Turma</label>
-                        <button
-                          type="button"
-                          onClick={() => applyBulkField('turma', bulkFill.turma, 'Turma')}
-                          className="shrink-0 rounded bg-slate-800 px-2.5 py-1 text-[10px] font-semibold text-white hover:bg-slate-700 cursor-pointer"
-                        >
-                          Preencher todos
-                        </button>
-                      </div>
-                      <input
-                        type="text"
-                        value={bulkFill.turma}
-                        onChange={(e) => setBulkFill((prev) => ({ ...prev, turma: e.target.value }))}
-                        placeholder="Ex.: 2ºA"
                         className="w-full min-w-[120px] rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 focus:border-[#003B6D] focus:outline-none"
                       />
                     </div>
@@ -2903,29 +2891,40 @@ export function CronogramasModal({
 
                 {/* Aulas registradas no cronograma */}
                 <div className="space-y-2">
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
                       Aulas Registradas no Cronograma ({activeLessons.length})
                     </h4>
                     {canEdit && (
-                      <div className="flex items-center gap-2">
-                        {activeLessons.filter((l) => !isLessonScheduled(l)).length > 0 && (
-                          <button
-                            type="button"
-                            disabled={selectedLessonIds.length === 0 || Boolean(batchProgressSchedule)}
-                            onClick={() => void handleBatchScheduleSelected()}
-                            className="min-h-[32px] inline-flex items-center gap-1.5 rounded-lg bg-[#003B6D] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#002d54] disabled:opacity-40 cursor-pointer shadow-xs"
-                          >
-                            <CalendarPlus className="h-3.5 w-3.5" />
-                            <span>Agendar Selecionadas ({selectedLessonIds.length})</span>
-                          </button>
+                      <div className="flex flex-wrap items-center gap-2">
+                        {schedulableLessons.length > 0 && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={selectedLessonIds.length === 0 || Boolean(batchProgressSchedule)}
+                              onClick={() => void handleBatchScheduleSelected()}
+                              className="flex-1 sm:flex-initial min-h-[40px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#003B6D] px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs font-semibold text-white hover:bg-[#002d54] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-xs"
+                            >
+                              <CalendarPlus className="h-3.5 w-3.5 shrink-0" />
+                              <span className="whitespace-nowrap">Agendar Selecionadas ({selectedLessonIds.length})</span>
+                            </button>
+                            <button
+                              type="button"
+                              disabled={Boolean(batchProgressSchedule) || schedulableLessons.length === 0}
+                              onClick={() => void handleBatchScheduleAll()}
+                              className="flex-1 sm:flex-initial min-h-[40px] sm:min-h-[34px] inline-flex items-center justify-center gap-1.5 rounded-lg bg-emerald-700 px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs font-semibold text-white hover:bg-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shadow-xs"
+                            >
+                              <CalendarPlus className="h-3.5 w-3.5 shrink-0" />
+                              <span className="whitespace-nowrap">Agendar Todos ({schedulableLessons.length})</span>
+                            </button>
+                          </>
                         )}
                         <button
                           type="button"
                           onClick={handleStartAddLesson}
-                          className="min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
+                          className="min-h-[40px] sm:min-h-[34px] inline-flex items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 sm:px-2.5 sm:py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                         >
-                          <Plus className="h-3.5 w-3.5" />
+                          <Plus className="h-3.5 w-3.5 shrink-0" />
                           <span>Nova Aula</span>
                         </button>
                       </div>
@@ -2933,11 +2932,24 @@ export function CronogramasModal({
                   </div>
 
                   {batchProgressSchedule && (
-                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-2.5 text-xs text-blue-900 flex items-center gap-2">
-                      <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-700 shrink-0" />
-                      <span>
-                        Agendando {batchProgressSchedule.current}/{batchProgressSchedule.total}: {batchProgressSchedule.label}
-                      </span>
+                    <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 space-y-1.5 text-xs text-blue-900">
+                      <div className="flex items-center justify-between gap-2 font-semibold">
+                        <span className="flex items-center gap-2 min-w-0 truncate">
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-700 shrink-0" />
+                          <span className="truncate">
+                            Agendando {batchProgressSchedule.current} de {batchProgressSchedule.total}: {batchProgressSchedule.label}
+                          </span>
+                        </span>
+                        <span className="tabular-nums shrink-0">
+                          {Math.round((batchProgressSchedule.current / batchProgressSchedule.total) * 100)}%
+                        </span>
+                      </div>
+                      <div className="h-1.5 w-full rounded-full bg-blue-200 overflow-hidden">
+                        <div
+                          className="h-full bg-[#003B6D] transition-all duration-300"
+                          style={{ width: `${Math.round((batchProgressSchedule.current / batchProgressSchedule.total) * 100)}%` }}
+                        />
+                      </div>
                     </div>
                   )}
 
@@ -3003,13 +3015,29 @@ export function CronogramasModal({
                                   }`}
                                 />
                               )}
-                              <div className="min-w-0">
-                                <p className="font-bold text-slate-900">
+                              <div
+                                className={`min-w-0 ${isScheduled ? 'cursor-pointer group/lesson' : ''}`}
+                                onClick={() => {
+                                  if (isScheduled) {
+                                    const linked = getLinkedBooking(lesson);
+                                    if (linked) {
+                                      if (onOpenGridAtBooking) {
+                                        onOpenGridAtBooking(linked);
+                                        onClose();
+                                      } else if (activeCronograma) {
+                                        onScheduleLesson(lesson, activeCronograma);
+                                      }
+                                    }
+                                  }
+                                }}
+                                title={isScheduled ? 'Ver aula na grade' : undefined}
+                              >
+                                <p className={`font-bold text-slate-900 ${isScheduled ? 'group-hover/lesson:text-[#003B6D] transition-colors' : ''}`}>
                                   Aula {lesson.ordem} · {lesson.tema || 'Sem tema'}
                                 </p>
                                 <p className="mt-0.5 text-slate-600">
                                   {isScheduled && (
-                                    <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 mr-2">
+                                    <span className="inline-flex items-center gap-1 rounded bg-emerald-50 border border-emerald-200 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700 mr-2 group-hover/lesson:bg-emerald-100 transition-colors">
                                       <CheckCircle2 className="h-3 w-3 text-emerald-600" />
                                       Agendada
                                     </span>
@@ -3044,7 +3072,19 @@ export function CronogramasModal({
                               )}
                               <button
                                 type="button"
-                                onClick={() => onScheduleLesson(lesson, activeCronograma)}
+                                onClick={() => {
+                                  if (isScheduled) {
+                                    const linked = getLinkedBooking(lesson);
+                                    if (linked && onOpenGridAtBooking) {
+                                      onOpenGridAtBooking(linked);
+                                      onClose();
+                                      return;
+                                    }
+                                  }
+                                  if (activeCronograma) {
+                                    onScheduleLesson(lesson, activeCronograma);
+                                  }
+                                }}
                                 className="min-h-[32px] inline-flex items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-50 cursor-pointer"
                               >
                                 <CalendarPlus className="h-3.5 w-3.5" />

@@ -37,6 +37,7 @@ interface DashboardViewProps {
   canEdit: boolean;
   isAdmin?: boolean;
   onEditBooking: (booking: Booking) => void;
+  onOpenGridAtBooking?: (booking: Booking) => void;
   onCreateBooking: (date?: string, slotId?: string, labId?: string) => void;
   onQuickStatusChange?: (bookingId: string, status: BookingStatus) => void;
   onUpdatePresence?: (bookingId: string, statusPresenca: 'pendente' | 'presente' | 'falta') => void;
@@ -66,6 +67,7 @@ export function DashboardView({
   canEdit,
   isAdmin,
   onEditBooking,
+  onOpenGridAtBooking,
   onCreateBooking,
   onQuickStatusChange,
   onUpdatePresence,
@@ -79,7 +81,7 @@ export function DashboardView({
 }: DashboardViewProps) {
   const { showToast } = useToast();
   const [labPeriodFilter, setLabPeriodFilter] = useState<'semester' | 'month' | 'all'>('semester');
-  const [expandedCategoryIds, setExpandedCategoryIds] = useState<Set<string>>(new Set());
+  const [expandedCategoryId, setExpandedCategoryId] = useState<string | null>(null);
   const [isOcupacaoExpanded, setIsOcupacaoExpanded] = useState(false);
   // Mapeamentos rápidos
   const sectorById = useMemo(() => new Map(sectors.map((s) => [s.id, s])), [sectors]);
@@ -163,15 +165,7 @@ export function DashboardView({
 
 
   const toggleCategoryExpanded = (categoryId: string) => {
-    setExpandedCategoryIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(categoryId)) {
-        next.delete(categoryId);
-      } else {
-        next.add(categoryId);
-      }
-      return next;
-    });
+    setExpandedCategoryId((prev) => (prev === categoryId ? null : categoryId));
   };
 
 
@@ -571,6 +565,14 @@ export function DashboardView({
     });
   }, [bookings, searchQuery, labById]);
 
+  const handleBookingClick = (booking: Booking) => {
+    if (onOpenGridAtBooking) {
+      onOpenGridAtBooking(booking);
+    } else {
+      onEditBooking(booking);
+    }
+  };
+
   return (
     <div className="space-y-2 sm:space-y-3 bg-slate-200 p-2 sm:p-4 lg:p-5 rounded-xl sm:rounded-2xl border border-gray-200/60">
       {/* 1. Barra de boas-vindas, busca e ações rápidas no topo */}
@@ -715,8 +717,9 @@ export function DashboardView({
                 return (
                   <div
                     key={b.id}
-                    onClick={() => onEditBooking(b)}
+                    onClick={() => handleBookingClick(b)}
                     className="p-3 rounded-xl bg-slate-50 hover:bg-blue-50/50 border border-slate-200 hover:border-blue-200 transition-colors cursor-pointer text-xs space-y-1.5 shadow-2xs"
+                    title="Ver aula na grade"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-bold text-[#003B6D] bg-white px-2 py-0.5 rounded border border-slate-200">
@@ -778,6 +781,43 @@ export function DashboardView({
                   <span className="font-semibold text-slate-600 tabular-nums">{bookings.length}</span>
                 </div>
               </div>
+
+              {dayBookings.length > 0 && (
+                <div className="mt-2 space-y-1.5">
+                  {dayBookings.slice(0, 3).map((b) => {
+                    const slot = slotById.get(b.time_slot_id);
+                    const sec = sectorById.get(b.sector_id);
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleBookingClick(b);
+                        }}
+                        className="w-full flex items-center justify-between gap-2 sm:gap-3 p-1.5 sm:p-2 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 cursor-pointer transition-colors text-[11px] sm:text-xs text-left shadow-2xs group"
+                        title={`Ver aula na grade: ${b.lab_nome} - ${b.tema || b.disciplina || 'Sem tema'}`}
+                      >
+                        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                          <span className="inline-flex items-center gap-1 rounded bg-slate-50 group-hover:bg-white border border-slate-200 px-1.5 sm:px-2 py-0.5 font-bold text-slate-800 tabular-nums shrink-0 transition-colors">
+                            <Clock className="h-2.5 w-2.5 sm:h-3 sm:w-3 text-slate-500" />
+                            {slot?.rotulo || b.periodo || 'Horário'}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="font-bold text-slate-900 truncate">{b.lab_nome}</p>
+                            <p className="text-[10px] sm:text-[11px] text-slate-500 truncate">{b.tema || b.disciplina || 'Sem tema'}</p>
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <span className="text-[10px] font-semibold text-slate-600 bg-slate-50 group-hover:bg-white border border-slate-200 px-1.5 sm:px-2 py-0.5 rounded transition-colors">
+                            {sec?.nome || b.curso || 'Geral'}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </div>
 
             {/* Navegação Rápida por Setor */}
@@ -847,10 +887,10 @@ export function DashboardView({
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          onEditBooking(booking);
+                          handleBookingClick(booking);
                         }}
                         className="w-full flex items-center justify-between gap-2 sm:gap-3 p-2 sm:p-2.5 rounded-lg border border-slate-200/90 bg-white hover:bg-slate-50 cursor-pointer transition-colors text-[11px] sm:text-xs text-left shadow-2xs group"
-                        title={`Editar aula: ${booking.lab_nome} - ${booking.tema || booking.disciplina || 'Sem tema'}`}
+                        title={`Ver aula na grade: ${booking.lab_nome} - ${booking.tema || booking.disciplina || 'Sem tema'}`}
                       >
                         <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
                           <span className="inline-flex items-center gap-1 rounded bg-slate-50 group-hover:bg-white border border-slate-200 px-1.5 sm:px-2 py-0.5 font-bold text-slate-800 tabular-nums shrink-0 transition-colors">
@@ -1133,7 +1173,7 @@ export function DashboardView({
           categoryOccupancyStats.length === 0 ? (
             <p className="text-xs text-slate-500 py-6 text-center">Nenhuma categoria de laboratório cadastrada.</p>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-1.5 sm:gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 sm:gap-3 items-start">
               {categoryOccupancyStats.map(({ category, sector, labs: catLabs, total }) => {
                 const sectorColors = getCategorySectorColors(
                   category.id,
@@ -1144,32 +1184,37 @@ export function DashboardView({
                 );
                 const maxTotal = categoryOccupancyStats[0]?.total || 1;
                 const percent = maxTotal > 0 ? Math.round((total / maxTotal) * 100) : 0;
-                const isExpanded = expandedCategoryIds.has(category.id);
+                const canExpand = total > 0 && catLabs.length > 0;
+                const isExpanded = canExpand && expandedCategoryId === category.id;
 
                 return (
                   <div
                     key={category.id}
-                    className={`rounded-xl border border-slate-200 border-t-4 ${sectorColors.borderTop} bg-white p-2.5 sm:p-3 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col justify-between ${
+                    className={`rounded-xl border border-slate-200 border-t-4 ${sectorColors.borderTop} bg-white p-2 sm:p-2.5 shadow-sm hover:shadow-md transition-all duration-200 flex flex-col ${
                       isExpanded ? 'ring-1 ring-slate-300' : ''
                     }`}
                   >
-                    <div className="space-y-1.5 sm:space-y-2">
+                    <div>
                       {/* Linha 1: Nome da Categoria (com pontinho colorido), Contagem de Aulas e Seta */}
                       <div
-                        className="flex items-center justify-between gap-2 cursor-pointer select-none group/cardhead"
-                        onClick={() => catLabs.length > 0 && toggleCategoryExpanded(category.id)}
+                        className={`mb-1 flex items-center justify-between gap-2 select-none ${
+                          canExpand ? 'cursor-pointer group/cardhead' : ''
+                        }`}
+                        onClick={() => canExpand && toggleCategoryExpanded(category.id)}
                         title={
-                          catLabs.length > 0
+                          canExpand
                             ? isExpanded
                               ? 'Recolher relação dos laboratórios'
                               : `Abrir relação dos laboratórios (${catLabs.length})`
                             : undefined
                         }
                       >
-                        <div className="min-w-0 flex-1 flex items-center gap-1.5 sm:gap-2">
-                          <span className={`h-2 w-2 sm:h-2.5 sm:w-2.5 rounded-full ${sectorColors.dot} shrink-0`} />
+                        <div className="min-w-0 flex-1 flex items-center gap-1.5">
+                          <span className={`h-2 w-2 rounded-full ${sectorColors.dot} shrink-0`} />
                           <h4
-                            className="text-xs sm:text-sm font-bold text-slate-800 group-hover/cardhead:text-[#003B6D] transition-colors truncate"
+                            className={`text-xs sm:text-sm font-bold text-slate-800 transition-colors truncate ${
+                              canExpand ? 'group-hover/cardhead:text-[#003B6D]' : ''
+                            }`}
                             title={category.nome}
                           >
                             {category.nome}
@@ -1180,7 +1225,7 @@ export function DashboardView({
                           <span className="text-[11px] sm:text-xs font-semibold text-slate-700 tabular-nums whitespace-nowrap">
                             {total} {total === 1 ? 'aula' : 'aulas'}
                           </span>
-                          {catLabs.length > 0 && (
+                          {canExpand && (
                             <button
                               type="button"
                               onClick={(e) => {
@@ -1202,6 +1247,7 @@ export function DashboardView({
                                   ? 'Ocultar relação dos laboratórios'
                                   : `Abrir relação dos laboratórios (${catLabs.length})`
                               }
+                              aria-expanded={isExpanded}
                             >
                               <ChevronDown
                                 className={`h-3.5 w-3.5 transition-transform duration-200 ${
@@ -1214,67 +1260,77 @@ export function DashboardView({
                       </div>
 
                       {/* Linha 2: Barra de progresso com a cor do setor e percentagem */}
-                      <div className="flex items-center gap-2 sm:gap-2.5">
+                      <div className="flex items-center gap-2">
                         <div className="flex-1 bg-slate-100 rounded-full h-1.5 overflow-hidden">
                           <div
                             className={`h-full rounded-full transition-all duration-500 ${sectorColors.bar}`}
                             style={{ width: `${total > 0 ? Math.max(percent, 4) : 0}%` }}
                           />
                         </div>
-                        <span className="text-[11px] sm:text-xs font-semibold text-slate-600 tabular-nums shrink-0 w-9 text-right">
+                        <span className="text-[11px] font-semibold text-slate-600 tabular-nums shrink-0 w-8 text-right">
                           {percent}%
                         </span>
                       </div>
                     </div>
 
-                    {/* Linha separada: Link 'Ver detalhe das salas (X)' em text-xs */}
-                    {catLabs.length > 0 && (
-                      <div className="mt-2 pt-1.5 sm:mt-2.5 sm:pt-2 border-t border-slate-100">
+                    {/* Linha separada: Link 'Ver detalhe das salas (X)' apenas quando há aulas (> 0) */}
+                    {canExpand && (
+                      <div className="mt-1.5 pt-1.5 border-t border-slate-100">
                         <button
                           type="button"
                           onClick={() => toggleCategoryExpanded(category.id)}
-                          className="w-full flex items-center justify-between text-[11px] sm:text-xs font-medium text-slate-500 hover:text-[#003B6D] transition-colors cursor-pointer"
+                          aria-expanded={isExpanded}
+                          className="w-full flex items-center justify-between py-0.5 text-[11px] font-medium text-slate-500 hover:text-[#003B6D] transition-colors cursor-pointer"
                         >
                           <span className="inline-flex items-center gap-1.5">
-                            <FlaskConical className="h-3.5 w-3.5 text-slate-400" />
+                            <FlaskConical className="h-3.5 w-3.5 text-slate-400 shrink-0" />
                             <span>
                               {isExpanded ? 'Ocultar salas' : `Ver detalhe das salas (${catLabs.length})`}
                             </span>
                           </span>
                           {isExpanded ? (
-                            <ChevronUp className="h-3.5 w-3.5 text-slate-500" />
+                            <ChevronUp className="h-3.5 w-3.5 text-slate-500 shrink-0 transition-transform duration-200" />
                           ) : (
-                            <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+                            <ChevronDown className="h-3.5 w-3.5 text-slate-400 shrink-0 transition-transform duration-200" />
                           )}
                         </button>
 
-                        {/* Painel expandido com contagem individual de cada laboratório */}
-                        {isExpanded && (
-                          <div className="mt-2 pt-2 border-t border-slate-100 space-y-1 bg-white">
-                            {catLabs.map(({ lab, count }) => {
-                              const labShare = total > 0 ? Math.round((count / total) * 100) : 0;
-                              return (
-                                <div
-                                  key={lab.id}
-                                  className="flex items-center justify-between py-1 px-1.5 rounded hover:bg-slate-50 text-xs transition-colors"
-                                >
-                                  <div className="min-w-0 pr-2">
-                                    <div className="font-medium text-slate-800 truncate">{lab.nome}</div>
-                                    <div className="text-[11px] text-slate-400">
-                                      {lab.andar ? `${lab.andar} · ` : ''}Cap: {lab.capacidade || 30}
+                        {/* Painel expandido com scroll interno e transição suave */}
+                        <div
+                          className={`grid transition-all duration-200 ${
+                            isExpanded
+                              ? 'grid-rows-[1fr] opacity-100 mt-1.5 pt-1.5 border-t border-slate-100'
+                              : 'grid-rows-[0fr] opacity-0 pointer-events-none'
+                          }`}
+                          aria-hidden={!isExpanded}
+                        >
+                          <div className="min-h-0 overflow-hidden">
+                            <div className="max-h-[200px] sm:max-h-[240px] overflow-y-auto space-y-1 bg-white pr-0.5">
+                              {catLabs.map(({ lab, count }) => {
+                                const labShare = total > 0 ? Math.round((count / total) * 100) : 0;
+                                return (
+                                  <div
+                                    key={lab.id}
+                                    className="flex items-center justify-between py-1 px-1.5 rounded hover:bg-slate-50 text-xs transition-colors"
+                                  >
+                                    <div className="min-w-0 pr-2">
+                                      <div className="font-medium text-slate-800 truncate">{lab.nome}</div>
+                                      <div className="text-[11px] text-slate-400">
+                                        {lab.andar ? `${lab.andar} · ` : ''}Cap: {lab.capacidade || 30}
+                                      </div>
+                                    </div>
+                                    <div className="text-right shrink-0">
+                                      <span className="font-bold text-slate-800 tabular-nums">{count}</span>
+                                      <span className="text-[11px] text-slate-500 ml-1">
+                                        {count === 1 ? 'aula' : 'aulas'} {total > 0 && `(${labShare}%)`}
+                                      </span>
                                     </div>
                                   </div>
-                                  <div className="text-right shrink-0">
-                                    <span className="font-bold text-slate-800 tabular-nums">{count}</span>
-                                    <span className="text-[11px] text-slate-500 ml-1">
-                                      {count === 1 ? 'aula' : 'aulas'} {total > 0 && `(${labShare}%)`}
-                                    </span>
-                                  </div>
-                                </div>
-                              );
-                            })}
+                                );
+                              })}
+                            </div>
                           </div>
-                        )}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1354,10 +1410,11 @@ export function DashboardView({
                     <div
                       key={b.id}
                       onClick={() => {
-                        onEditBooking(b);
+                        handleBookingClick(b);
                         setMobileSearchModalOpen(false);
                       }}
                       className="p-3 rounded-xl bg-slate-50 hover:bg-blue-50 border border-slate-100 transition-colors cursor-pointer text-xs space-y-1"
+                      title="Ver aula na grade"
                     >
                       <div className="flex items-center justify-between">
                         <span className="font-bold text-[#003B6D]">{formatDateShortPT(b.data)}</span>
@@ -1483,7 +1540,15 @@ export function DashboardView({
                       const lab = labById.get(b.lab_id);
                       const sec = sectorById.get(b.sector_id);
                       return (
-                        <div key={b.id} className="bg-white p-2.5 rounded-lg border border-slate-200 flex items-center justify-between text-xs shadow-2xs">
+                        <div
+                          key={b.id}
+                          onClick={() => {
+                            handleBookingClick(b);
+                            setExportDropdownOpen(false);
+                          }}
+                          className="bg-white hover:bg-blue-50/50 p-2.5 rounded-lg border border-slate-200 flex items-center justify-between text-xs shadow-2xs cursor-pointer transition-colors"
+                          title="Ver aula na grade"
+                        >
                           <div className="min-w-0 pr-2">
                             <div className="font-bold text-slate-900 truncate">
                               {lab?.nome || b.lab_nome} · <span className="text-[#003B6D]">{b.periodo || 'Horário padrão'}</span>

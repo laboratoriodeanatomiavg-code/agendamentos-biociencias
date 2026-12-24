@@ -46,6 +46,7 @@ interface ScheduleGridProps {
   selectedSectorId: string;
   selectedCategoryId: string;
   statusFilter: string;
+  highlightedBookingId?: string | null;
   isLoading?: boolean;
   onCellCreate: (dateISO: string, timeSlotId: string, labId: string) => void;
   onEditBooking: (booking: Booking) => void;
@@ -70,6 +71,7 @@ export function ScheduleGrid({
   selectedSectorId,
   selectedCategoryId,
   statusFilter,
+  highlightedBookingId,
   isLoading,
   onCellCreate,
   onEditBooking,
@@ -276,6 +278,7 @@ export function ScheduleGrid({
                                   labColor={getLabFixedColorForBooking(b)}
                                   labName={getLabNameForBooking(b)}
                                   sectorId={b.sector_id}
+                                  isHighlighted={Boolean(highlightedBookingId && highlightedBookingId === b.id)}
                                   onEdit={onEditBooking}
                                   onDuplicate={onDuplicateBooking}
                                   onQuickStatusChange={onQuickStatusChange}
@@ -407,6 +410,7 @@ export function ScheduleGrid({
                                 labColor={labColor}
                                 labName={getLabNameForBooking(booking)}
                                 sectorId={sector?.id || cat?.sector_id || booking.sector_id}
+                                isHighlighted={Boolean(highlightedBookingId && highlightedBookingId === booking.id)}
                                 onEdit={onEditBooking}
                                 onDuplicate={onDuplicateBooking}
                                 onQuickStatusChange={onQuickStatusChange}
